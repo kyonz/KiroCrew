@@ -318,6 +318,7 @@ ROUTES: list[Route] = [
         "updateMember",
         "Change a member's role or status",
         access=ACCESS_ADMIN,
+        session_only=True,
         tag="admin",
         body=api_admin.UPDATE_MEMBER_BODY,
         response=wrap("member", ref("Member")),
@@ -339,6 +340,7 @@ ROUTES: list[Route] = [
         "deleteRunner",
         "Remove a runner; its token stops working",
         access=ACCESS_ADMIN,
+        session_only=True,
         tag="admin",
         status=204,
     ),
@@ -349,6 +351,7 @@ ROUTES: list[Route] = [
         "createRegistrationToken",
         "A one-time token that registers a runner, with the command that uses it",
         access=ACCESS_ADMIN,
+        session_only=True,
         tag="admin",
         body=api_admin.REGISTRATION_TOKEN_BODY,
         response={

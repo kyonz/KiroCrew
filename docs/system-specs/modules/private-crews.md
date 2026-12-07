@@ -608,6 +608,14 @@ nested one for clients written to the dashboard's error contract.
 | `POST /api/v1/admin/settings/sign_in/test` | admin | try a provider before saving it |
 | `GET/POST /api/v1/admin/settings/users`, `POST .../users/{member_id}/reset` | admin | local accounts |
 
+Every admin route that writes (`PATCH` a member, a runner's `DELETE`, a
+registration token, an account, a reset, a settings save, revert or provider
+test) is session only: an API token, an admin's included, is refused
+`session_required`. A token that could create an admin account, promote a
+member or add itself to `auth.admins` would turn one leaked token into a
+permanent way in, as a token that could mint tokens would.
+`test_every_admin_write_needs_a_browser_session` holds every such row to it.
+
 The portal (`private_crews.portal`) is two things, both built only on this API.
 
 **The portal page** is the Kiro Crew web app itself: a second Vite entry,

@@ -295,3 +295,33 @@ def test_every_settings_route_is_in_the_document(tmp_path: Path) -> None:
         assert path in doc["paths"], path
     assert doc["paths"]["/admin/settings/{section}"]["put"]["x-pcs-admin"] is True
     assert "SettingsSection" in doc["components"]["schemas"]
+
+
+def test_every_admin_write_needs_a_browser_session() -> None:
+    """A leaked admin token must not mint an account or settings that outlive it."""
+    from kiro_crew.private_crews.api_common import ACCESS_ADMIN
+
+    writes = [r for r in api.ROUTES if r.access == ACCESS_ADMIN and r.method != "GET"]
+    assert len(writes) >= 8
+    assert [f"{r.method} {r.path}" for r in writes if not r.session_only] == []
+
+
+@pytest.mark.asyncio
+async def test_an_admin_token_cannot_make_an_admin_account(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        browser = await admin(client)
+        status, made, _ = await browser.post("/api/v1/tokens", {"name": "leaked"})
+        assert status == 201
+        robot = Browser(client)
+        robot.token = made["secret"]
+        assert (await robot.get(f"{SETTINGS}/users"))[0] == 200
+        status, body, _ = await robot.post(
+            f"{SETTINGS}/users", {"username": "backdoor", "role": "admin"}
+        )
+        assert status == 403 and body["error"]["code"] == "session_required"
+        status, body, _ = await robot.request(
+            "PUT", f"{SETTINGS}/sign_in", json_body={"settings": {"admins": ["x@corp.example"]}}
+        )
+        assert status == 403 and body["error"]["code"] == "session_required"
+    assert ctx.store.local_accounts() == []
