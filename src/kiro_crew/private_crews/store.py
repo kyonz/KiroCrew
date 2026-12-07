@@ -82,6 +82,7 @@ CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "fa
 GRANTEE_MEMBER = "member"
 GRANTEE_GROUP = "group"
 WORK_STATES = ("queued", "claimed", "done", "failed")
+_LOST_DETAIL = "the runner took this work and never reported back"
 
 T = TypeVar("T")
 
@@ -205,6 +206,7 @@ CREATE TABLE IF NOT EXISTS runner_work (
     state TEXT NOT NULL DEFAULT 'queued',
     created_at REAL NOT NULL,
     claimed_at REAL NOT NULL DEFAULT 0,
+    claims INTEGER NOT NULL DEFAULT 0,
     result_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS runner_work_queue ON runner_work (runner_id, state);
@@ -440,6 +442,8 @@ class RunnerWork:
     created_at: float
     claimed_at: float
     result: dict[str, Any] = field(compare=False)
+    #: How many polls this item was handed to.
+    claims: int = 0
 
 
 @dataclass(frozen=True)
@@ -542,6 +546,7 @@ def _work(row: sqlite3.Row) -> RunnerWork:
         created_at=row["created_at"],
         claimed_at=row["claimed_at"],
         result=_loads(row["result_json"], {}),
+        claims=row["claims"],
     )
 
 
@@ -1313,10 +1318,48 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             ).fetchall()
             for row in rows:
                 db.execute(
-                    "UPDATE runner_work SET state = 'claimed', claimed_at = ? WHERE id = ?",
+                    "UPDATE runner_work SET state = 'claimed', claimed_at = ?,"
+                    " claims = claims + 1 WHERE id = ?",
                     (now, row["id"]),
                 )
-        return [_work(r) for r in rows]
+            claimed = [
+                db.execute("SELECT * FROM runner_work WHERE id = ?", (r["id"],)).fetchone()
+                for r in rows
+            ]
+        return [_work(r) for r in claimed]
+
+    def reclaim_lost_work(
+        self, runner_id: str, claimed_before: float, max_claims: int
+    ) -> list[RunnerWork]:
+        """Put back the work ``runner_id`` claimed before ``claimed_before`` and never
+        reported; the items that failed instead.
+
+        A runner reports what it did before it polls again, so work it still holds
+        claimed when its next poll begins was lost on the way (the poll answer
+        dropped, the runner killed). Each item goes back to the queue, or fails
+        with ``lost`` once it was handed out ``max_claims`` times.
+        """
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT * FROM runner_work WHERE runner_id = ? AND state = 'claimed'"
+                " AND claimed_at < ? ORDER BY id",
+                (runner_id, claimed_before),
+            ).fetchall()
+            failed: list[int] = []
+            for row in rows:
+                if row["claims"] >= max_claims:
+                    failed.append(row["id"])
+                    db.execute(
+                        "UPDATE runner_work SET state = 'failed', result_json = ? WHERE id = ?",
+                        (json.dumps({"error": "lost", "detail": _LOST_DETAIL}), row["id"]),
+                    )
+                else:
+                    db.execute("UPDATE runner_work SET state = 'queued' WHERE id = ?", (row["id"],))
+            done = [
+                db.execute("SELECT * FROM runner_work WHERE id = ?", (i,)).fetchone()
+                for i in failed
+            ]
+        return [_work(r) for r in done]
 
     def finish_work(
         self, runner_id: str, work_id: int, ok: bool, result: dict[str, Any]

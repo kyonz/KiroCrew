@@ -61,6 +61,8 @@ BODY_MAX_BYTES = 256 * 1024
 OBSERVED_MAX = 1000
 #: Crews whose status one store call reads in a batch.
 STATUS_CHUNK = 200
+#: Polls one work item is handed to before a runner that keeps losing it fails it.
+MAX_WORK_CLAIMS = 3
 
 ACTION_START = "start"
 ACTION_STOP = "stop"
@@ -269,7 +271,8 @@ class RunnerBackend:
         if runner is None:
             return SandboxReport(SANDBOX_MISSING)
         latest = _latest(self.ctx.store.work_for_crew(crew.id, limit=5))
-        if latest is not None:
+        if latest is not None and not (latest.state == "claimed" and not self._online(runner)):
+            # Work an offline runner holds waits for it to come back and poll.
             if latest.state in _PENDING:
                 if latest.action == ACTION_START:
                     verb = "queued on" if latest.state == "queued" else "starting on"
@@ -450,12 +453,14 @@ class RunnerApi:
         )
 
     async def poll(self, request: web.Request) -> web.StreamResponse:
+        started = self.ctx.clock()
         try:
             runner = await self._runner(request)
             body = await _body(request)
         except _Refused as refused:
             return refused.response
         await self._seen(runner, body)
+        await self._reclaim(runner, started)
         wait = body.get("wait", self.long_poll_seconds)
         if isinstance(wait, bool) or not isinstance(wait, (int, float)):
             wait = self.long_poll_seconds
@@ -512,6 +517,22 @@ class RunnerApi:
             for crew_id in dict.fromkeys(woken):
                 self.ctx.orchestrator.wake(crew_id)
         return web.json_response({"finished": finished})
+
+    async def _reclaim(self, runner: Runner, started: float) -> None:
+        """Requeue what the runner claimed before this poll and never reported.
+
+        The runner agent reports every item of a poll before it polls again, so
+        an item still claimed when the next poll starts was lost with its poll
+        answer; left claimed, its Crew would wait on it forever.
+        """
+        store = self.ctx.store
+        failed = await store.call(store.reclaim_lost_work, runner.id, started, MAX_WORK_CLAIMS)
+        for work in failed:
+            self.ctx.audit(
+                "runner:" + runner.id, "runner.work_lost", work.crew_id, work=work.action
+            )
+            if self.ctx.orchestrator is not None:
+                self.ctx.orchestrator.wake(work.crew_id)
 
     async def _seen(self, runner: Runner, body: dict[str, Any]) -> None:
         store = self.ctx.store

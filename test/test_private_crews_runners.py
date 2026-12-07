@@ -21,6 +21,8 @@ from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes import base
 from kiro_crew.private_crews.sandboxes.base import LaunchSpec
 from kiro_crew.private_crews.sandboxes.runners import (
+    MAX_WORK_CLAIMS,
+    ONLINE_SECONDS,
     POLL_PATH,
     REGISTER_PATH,
     REPORT_PATH,
@@ -515,3 +517,82 @@ async def test_a_batch_of_statuses_answers_as_each_crew_alone(tmp_path: Path) ->
         assert batch == {c.id: await world.backend.status(c, profile) for c in [*crews, never]}
         assert batch[crews[0].id].state == base.SANDBOX_RUNNING
         assert batch[never.id].state == base.SANDBOX_MISSING
+
+
+async def test_work_a_lost_poll_answer_took_is_handed_out_again(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        (first,) = answer["work"]
+        # The answer never reached the runner, which polls again later.
+        world.clock.now += 30
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        assert status == 200
+        (again,) = answer["work"]
+        assert again["id"] == first["id"] and again["action"] == "start"
+        new_key = again["secrets"][base.ENV_KEY]
+        assert new_key != first["secrets"][base.ENV_KEY]
+        assert world.store.crew_for_key(new_key).id == crew.id
+        assert world.store.crew_for_key(first["secrets"][base.ENV_KEY]) is None
+
+
+async def test_work_lost_on_every_claim_fails_and_says_so(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        crew = world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        for _ in range(MAX_WORK_CLAIMS):
+            status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+            assert len(answer["work"]) == 1
+            world.clock.now += 30
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        assert status == 200 and answer["work"] == []
+        (work,) = world.store.work_for_crew(crew.id)
+        assert work.state == "failed" and work.result["error"] == "lost"
+        status_now = await world.backend.status(crew, world.ctx.config.profile("std"))
+        assert status_now.state == base.SANDBOX_FAILED
+        assert "never reported back" in status_now.detail
+        assert "runner.work_lost" in [e.action for e in world.store.audit_entries(limit=20)]
+
+
+async def test_a_reported_item_is_not_reclaimed(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        (item,) = answer["work"]
+        status, done = await world.post(
+            REPORT_PATH, {"results": [{"id": item["id"], "ok": True}]}, token=token
+        )
+        assert status == 200 and done["finished"] == 1
+        world.clock.now += 30
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        assert answer["work"] == []
+        assert world.store.work_for_crew(crew.id)[0].state == "done"
+
+
+async def test_work_held_by_an_offline_runner_reads_offline(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        crew = world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        await world.post(POLL_PATH, {"wait": 0}, token=token)
+        profile = world.ctx.config.profile("std")
+        assert "starting on runner a" in (await world.backend.status(crew, profile)).detail
+        world.clock.now += ONLINE_SECONDS + 1
+        assert (await world.backend.status(crew, profile)).detail == "runner a is offline"
