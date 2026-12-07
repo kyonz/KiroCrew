@@ -20,8 +20,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from kiro_crew.private_crews.config import parse_config
-from kiro_crew.private_crews.sandboxes import base
-from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxError
+from kiro_crew.private_crews.sandboxes import base, kubernetes
+from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxError, SandboxReport
 from kiro_crew.private_crews.sandboxes.kube_client import KubeConnection
 from kiro_crew.private_crews.sandboxes.kubernetes import KubernetesBackend, pod_report
 from kiro_crew.private_crews.store import Crew
@@ -85,6 +85,8 @@ class FakeKube:
         if refused is not None:
             return refused
         kind = request.match_info["kind"]
+        if request.method == "GET":
+            return self._list(request, kind)
         assert request.method == "POST" and kind in KINDS
         name = body["metadata"]["name"]
         if (kind, name) in self.objects:
@@ -118,6 +120,21 @@ class FakeKube:
             obj["metadata"].update(body.get("metadata") or {})
             return web.json_response(obj)
         return web.json_response({}, status=405)
+
+    def _list(self, request: web.Request, kind: str) -> web.Response:
+        wanted = dict(
+            part.split("=", 1) for part in request.query.get("labelSelector", "").split(",") if part
+        )
+        items = [
+            obj
+            for (k, _name), obj in sorted(self.objects.items())
+            if k == kind
+            and all((obj["metadata"].get("labels") or {}).get(a) == b for a, b in wanted.items())
+        ]
+        start = int(request.query.get("continue") or 0)
+        limit = int(request.query.get("limit") or 0) or len(items) or 1
+        meta = {"continue": str(start + limit)} if start + limit < len(items) else {}
+        return web.json_response({"items": items[start : start + limit], "metadata": meta})
 
     def pod(self, name: str) -> Optional[dict[str, Any]]:
         return self.objects.get(("pods", name))
@@ -474,3 +491,41 @@ def test_in_cluster_credentials_are_read_from_the_service_account(tmp_path: Path
         {"api_url": "http://127.0.0.1:6443"}, environ={}, service_account_dir=sa
     )
     assert connection.headers() == {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.mark.asyncio
+async def test_a_pass_reads_every_pod_from_paged_lists_not_one_get_each(
+    world, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kube, backend, config, profile = world
+    monkeypatch.setattr(kubernetes, "LIST_PAGE_SIZE", 1)
+    crews = [_crew() for _ in range(5)]
+    for crew in crews[:3] + crews[4:]:
+        await backend.ensure_running(
+            crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+        )
+    running = kube.pod(base.sandbox_name(crews[0].id))
+    assert running is not None
+    running["status"] = {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}]}
+    stopped = crews[1]
+    del kube.objects[("pods", base.sandbox_name(stopped.id))]
+    # Someone else's Pod under a Crew's name is never read as the Crew's.
+    foreign = crews[2]
+    kube.objects[("pods", base.sandbox_name(foreign.id))]["metadata"]["labels"] = {}
+    never = crews[3]
+    kube.requests.clear()
+
+    reports = await backend.statuses(crews, profile)
+
+    # Only Crews whose own Pod is up are answered; the rest are asked alone.
+    assert reports == {
+        crews[0].id: SandboxReport(base.SANDBOX_RUNNING),
+        crews[4].id: SandboxReport(base.SANDBOX_PROVISIONING, "the pod is starting"),
+    }
+    assert [(r["method"], r["path"]) for r in kube.requests] == [
+        ("GET", "/api/v1/namespaces/crews/pods")
+    ] * 2
+    assert (await backend.status(stopped, profile)).state == base.SANDBOX_STOPPED
+    with pytest.raises(SandboxError):
+        await backend.status(foreign, profile)
+    assert (await backend.status(never, profile)).state == base.SANDBOX_MISSING

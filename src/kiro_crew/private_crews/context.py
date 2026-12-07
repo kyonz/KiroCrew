@@ -66,8 +66,8 @@ class Orchestrator(Protocol):
         """Remove the Crew's sandbox and its storage, then its record."""
         ...
 
-    def wake(self) -> None:
-        """Run a reconcile pass soon."""
+    def wake(self, crew_id: Optional[str] = None) -> None:
+        """Reconcile *crew_id* soon; with none, every Crew (a full pass)."""
         ...
 
 

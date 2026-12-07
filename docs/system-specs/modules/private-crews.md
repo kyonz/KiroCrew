@@ -364,9 +364,20 @@ One loop compares each Crew's `desired` with what its backend reports and acts:
 start a missing sandbox, stop one that should be stopped, mark a Crew `failed` with
 the backend's reason after three failed starts in a row (and stop its sandbox);
 only an explicit start resets the count. Each Crew is reconciled under its own
-lock, so a pass and a start, stop or delete never interleave on it. The loop
-runs on `wake()` and every 30 s; its clock and the sleeper between passes are
-injected. A Crew is `running` only while it holds a host connection
+lock, so a pass and a start, stop or delete never interleave on it, and at most
+`CONCURRENCY` Crews are in flight; the gate is taken before a Crew's task is made,
+so a pass of thousands of Crews that need no backend call still yields the event
+loop between them. A full pass runs every 30 s and on `wake()`; `wake(crew_id)`
+reconciles that Crew alone at once (start, stop, restart and a runner's report
+wake their own Crew), so a busy server does not re-read every sandbox per click.
+A full pass reads each profile's sandboxes in one paged list call when the
+backend offers `BatchStatusBackend.statuses` (Kubernetes lists the Pods carrying
+`managed-by`, E2B lists sandboxes by metadata, runners read their own state
+table) and asks `status` only for a Crew the list did not answer, whose row
+changed since the list, or that the pass already acted on. Only the holder of the
+store's `sandbox-reconciler` leader lease (90 s, renewed each pass, released on
+close) reconciles, so two server processes on one database never act on one
+sandbox twice. Its clock and the sleeper between passes are injected. A Crew is `running` only while it holds a host connection
 (`hub.is_connected`, which the relay hub decides); a sandbox up without one is
 `provisioning` or `starting`. A connected Crew with no relayed request (and no
 new connection) for `idle_stop_minutes` is stopped and its `desired` set to
@@ -944,3 +955,96 @@ or not, its hint, and *Save* or *Remove*; the key is typed into a secret field
 and never shown again. The component `kc-kiro-key` is the same card for a
 console.
 
+## 9. Capacity and scaling
+
+### The load model
+
+`scripts/private_crews_loadtest/run.py` measures one server process against
+simulated Crews and people on loopback (its docstring says how to run it). The
+sizing target is 5000 member accounts and 3000 Crews running at once. Per second,
+at 3000 Crews with 3000 people active:
+
+| Source | Rate | What the server does |
+|---|---|---|
+| Lease renewals (`/cps`) | Crews / 57 s, about 53/s | a store read and a lease write; an ES256 host token minted about every fourth renewal |
+| Host connections | 3000 WebSockets | a ping each way every 25 s; every relayed frame |
+| Viewer streams | 1 SSE and 1 WebSocket per active person, an event every 2 s each (3000/s together) | relay frames both ways, no store call |
+| Relayed HTTP | 1 per person every 10 s (300/s) | viewer `authenticate` (four indexed reads), a fresh access token per request |
+| Portal crew list | 1 per person every 15 s (200/s) | `crews_visible_to` plus the views |
+| Opens, sign-ins, machine viewers | 5/s, 2/s, 2/s | a ticket; a scrypt hash off the loop; an API token check and an access token |
+| Reconciler | a full pass every 30 s | one paged list per profile, `status` for the rest |
+
+### Where one process stops
+
+The whole server is one asyncio event loop. Every store call runs inline on
+that loop under the store's lock (a call is an indexed SQLite statement, tens of
+microseconds), because handing each one to a thread pool queued every request
+behind the pool and the GIL and collapsed the server near 2000 Crews. The rest of
+the design keeps any single loop turn short:
+
+* hot lookups are indexed (`crews_visible_to` is a union of three indexed arms,
+  never a scan of `crews`), and the plan of each is pinned by a test;
+* repeated writes are coalesced: Crew activity once per 5 s for all Crews, an
+  API token's `last_used_at` at most once a minute, `runner_load` is one grouped
+  query;
+* WAL checkpoints run on the store's own checkpointer thread and connection,
+  never inside a request's commit, and `prune` deletes in bounded batches;
+* a reconcile pass yields between Crews and reads each profile's sandboxes in
+  one paged call instead of one call per Crew;
+* `tune_gc` freezes the start heap and raises the young-generation threshold:
+  with the interpreter's default, a full collection walked every connection's
+  objects about three times a minute and held the loop for most of a second.
+
+The limit is then the loop's single core. `test/test_private_crews_scale.py`
+pins each of these properties; the harness measures them.
+
+### Measured (4 vCPU, 15 GB, Crews and people simulated on the same machine)
+
+| Crews | Build | relayed HTTP p50 / p99 | crew list p99 | lease p99 | SSE lag p99 | errors | CPU % | RSS MB | write tx/s | loop lag max |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 500 | before | 2 / 13 | 18 | 13 | 3 | 0 | 51 | 151 | 36 | 8 |
+| 500 | after | 2 / 5 | 3 | 3 | 2 | 0 | 39 | 179 | 21 | 23 |
+| 1500 | before | 13 / 387 | 593 | 428 | 141 | 0 | 114 | 263 | 88 | 574 |
+| 1500 | after | 2 / 43 | 26 | 25 | 29 | 0 | 67 | 280 | 47 | 52 |
+| 3000 | before | 8.7 s / 18.8 s | 26.2 s | 19.1 s | 1.6 s | 44 | 126 | 512 | 177 | 1.8 s |
+| 3000 | after | 6 / 187 | 80 | 83 | 105 | 0 | 105 | 436 | 82 | 184 |
+| 5000 | before | 11.9 s / 27.0 s | 39.2 s | 27.0 s | 2.0 s | 135 | 128 | 625 | 185 | 2.0 s |
+| 5000 | after | 11 / 313 | 140 | 137 | 177 | 0 | 107 | 511 | 118 | 269 |
+
+Times are milliseconds unless marked, over a 90 s window after a 60 s ramp and
+a 30 s settle, with 3000 people active at 3000 Crews and above; *before* is the
+server without the changes above. CPU is the server process (100 % is one core;
+scrypt runs on threads); *write tx/s* counts write transactions.
+
+### Sizing one node
+
+One server process serves 3000 Crews with 3000 people active, and 5000 Crews,
+within a 350 ms p99 and no errors, at about one core. Give it 4 vCPU and 8 GB
+(the loop's core, scrypt and checkpoint threads, TLS if the server terminates
+it, and headroom for every Crew redialling at once after a restart), an
+open-file limit of at least 65536 (a Crew holds one socket, each viewer stream
+one more), and the store on a local SSD. Past about 5000 Crews or 3000 active
+people the loop's core is the ceiling: run more nodes.
+
+### More than one node
+
+What one process keeps in memory, and what a second process would need instead:
+
+| In memory | Why it is per process | With more nodes |
+|---|---|---|
+| Host connections (`relay.hub`) | the WebSocket itself | route a Crew's viewer requests to the node holding its host connection |
+| Viewer streams | ride the host connection | same |
+| Runner long-poll wakes | an `asyncio.Event` | a runner polls any node; a wake on another node waits out the poll (25 s) |
+| Sign-in rate limits, pending sign-ins, the SAML replay set | dictionaries | move to the store, or pin sign-in to one node |
+| The Crew activity buffer | written every 5 s | already safe: each node writes its own |
+| The reconciler | one loop | `leader_leases`: one node reconciles, another takes over 90 s after it stops |
+
+The design: nodes share one database (SQLite on one host serves one node; more
+nodes need a networked database behind the same `Store` interface), and the
+load balancer sends `/_relay/host` and every `<endpoint>.<crew_domain>` request
+to a node chosen by the endpoint id (consistent hashing on the `Host` name; the
+host leg would dial its own Crew host name so both legs hash alike). A node that
+receives a Crew-host request for an endpoint it does not hold answers
+`crew_not_connected` today; forwarding it to the holder needs the holder's
+address recorded beside the lease. Of this, the leader lease is in place; the
+rest is not.

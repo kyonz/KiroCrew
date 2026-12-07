@@ -26,7 +26,21 @@ launches it again with what the Crew is set to now (its ``run_as`` among it).
 (``ctx.hub.is_connected``). The hub may set it itself as the connection comes up;
 the reconciler only agrees with it. Every lifecycle action is an audit row.
 
-The loop wakes on :meth:`SandboxOrchestrator.wake` or every ``interval`` seconds.
+The loop runs a full pass every ``interval`` seconds and on
+:meth:`SandboxOrchestrator.wake` with no Crew. ``wake(crew_id)`` (a start, stop,
+restart or a runner's report) reconciles that Crew alone before the next full
+pass, so a busy server's lifecycle changes never turn into back-to-back passes
+over every Crew. A full pass reads each profile's sandboxes in one batch from a
+:class:`~kiro_crew.private_crews.sandboxes.base.BatchStatusBackend` (one list
+call instead of one call per Crew), and asks a Crew alone only when the batch
+left it out or something acted on its sandbox since the batch was read.
+
+With ``leader`` set, a pass runs only while this process holds the reconciler's
+leader lease in the database (:meth:`~kiro_crew.private_crews.store.Store.hold_leader`),
+so several server processes sharing one database never reconcile the same Crew
+twice; another process takes over within :data:`LEADER_TTL_SECONDS` of the
+holder stopping.
+
 The clock and the sleeper between passes are injected, so a test drives idle
 stops by setting time and steps the loop pass by pass instead of waiting.
 """
@@ -36,6 +50,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import uuid
 from typing import Awaitable, Callable, Mapping, Optional
 
 from kiro_crew.private_crews import run_as as run_as_identity
@@ -48,6 +63,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_RUNNING,
     SANDBOX_STARTING,
     SANDBOX_STOPPING,
+    BatchStatusBackend,
     KeepaliveBackend,
     LaunchSpec,
     SandboxBackend,
@@ -69,6 +85,9 @@ DEFAULT_KEEPALIVE_SECONDS = 300.0
 CONCURRENCY = 8
 #: Close code for the host connection of a Crew that is stopped or deleted.
 CLOSE_STOPPED = 4000
+#: The reconciler's leader lease: its name, and how long one pass holds it.
+LEADER_NAME = "sandbox-reconciler"
+LEADER_TTL_SECONDS = 90.0
 
 ACTOR = "sandboxes"
 
@@ -93,6 +112,7 @@ class SandboxOrchestrator:
         keepalive_seconds: float = DEFAULT_KEEPALIVE_SECONDS,
         clock: Optional[Callable[[], float]] = None,
         sleeper: Sleeper = wait_for_wake,
+        leader: bool = False,
     ) -> None:
         self.ctx = ctx
         self.backends = dict(backends)
@@ -105,6 +125,14 @@ class SandboxOrchestrator:
         self._last_keepalive: dict[str, float] = {}
         self._task: Optional[asyncio.Task[None]] = None
         self._closing = False
+        #: Crews a ``wake(crew_id)`` asked for, reconciled before the next full pass.
+        self._dirty: set[str] = set()
+        self._full_requested = False
+        #: What the last batch read saw, and the Crews acted on since it was read.
+        self._seen: dict[str, tuple[float, SandboxReport]] = {}
+        self._acted: set[str] = set()
+        self.leader = leader
+        self.holder = f"{uuid.uuid4()}"
 
     # -- the Orchestrator protocol ---------------------------------------------------
     async def start(self, crew: Crew, *, actor: str) -> Crew:
@@ -118,7 +146,7 @@ class SandboxOrchestrator:
                 fields.update(state="stopped", state_detail="")
             updated = await store.call(store.update_crew, crew.id, **fields)
         self.ctx.audit(actor, "crew.start", crew.id)
-        self.wake()
+        self.wake(crew.id)
         return updated or current
 
     async def restart(self, crew: Crew, *, actor: str) -> Crew:
@@ -131,6 +159,7 @@ class SandboxOrchestrator:
             fields: dict[str, object] = {"desired": DESIRED_RUNNING, "failures": 0}
             profile, backend, _problem = self._resolve(current)
             if profile is not None and backend is not None and current.state != "stopped":
+                self._acted.add(crew.id)
                 try:
                     report = await backend.ensure_stopped(current, profile)
                 except Exception as exc:  # noqa: BLE001 - shown; a start follows anyway
@@ -146,7 +175,7 @@ class SandboxOrchestrator:
                 fields.update(state="stopped", state_detail="")
             updated = await store.call(store.update_crew, crew.id, **fields)
         self.ctx.audit(actor, "crew.restart", crew.id)
-        self.wake()
+        self.wake(crew.id)
         return updated or current
 
     async def stop(self, crew: Crew, *, actor: str) -> Crew:
@@ -156,7 +185,7 @@ class SandboxOrchestrator:
         if updated is None:
             raise StoreError("not_found", "no such Crew")
         self.ctx.audit(actor, "crew.stop", crew.id)
-        self.wake()
+        self.wake(crew.id)
         return updated
 
     async def destroy(self, crew: Crew, *, actor: str) -> None:
@@ -172,6 +201,7 @@ class SandboxOrchestrator:
             profile = self.ctx.config.profile(current.profile_id)
             backend = self.backends.get(profile.backend) if profile else None
             if profile is not None and backend is not None:
+                self._acted.add(crew.id)
                 try:
                     await backend.destroy(current, profile)
                 except Exception as exc:  # noqa: BLE001 - reported, record kept
@@ -188,7 +218,11 @@ class SandboxOrchestrator:
         self._last_keepalive.pop(crew.id, None)
         self.ctx.audit(actor, "crew.delete", crew.id)
 
-    def wake(self) -> None:
+    def wake(self, crew_id: Optional[str] = None) -> None:
+        if crew_id is None:
+            self._full_requested = True
+        else:
+            self._dirty.add(crew_id)
         self._wake.set()
 
     # -- the loop --------------------------------------------------------------------
@@ -206,33 +240,114 @@ class SandboxOrchestrator:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        if self.leader:
+            store = self.ctx.store
+            with contextlib.suppress(Exception):
+                await store.call(store.release_leader, LEADER_NAME, self.holder)
 
     async def run(self) -> None:
+        loop = asyncio.get_running_loop()
+        full, deadline = True, 0.0
         while not self._closing:
+            full = full or self._full_requested
             self._wake.clear()
+            dirty, self._dirty = self._dirty, set()
+            if full:
+                self._full_requested = False
             try:
-                await self.reconcile_once()
+                if await self._leading():
+                    if full:
+                        await self.reconcile_once()
+                    else:
+                        await self._reconcile_each(sorted(dirty))
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - one bad pass never ends the loop
                 logger.exception("private crews: a reconcile pass failed")
-            await self.sleeper(self._wake, self.interval)
+            if full:
+                deadline = loop.time() + self.interval
+                wait = self.interval
+            else:
+                wait = max(0.0, deadline - loop.time())
+            await self.sleeper(self._wake, wait)
+            # Woken for named Crews only: reconcile those; otherwise the interval ran out.
+            full = not self._wake.is_set() or self._full_requested
+
+    async def _leading(self) -> bool:
+        if not self.leader:
+            return True
+        store = self.ctx.store
+        return bool(
+            await store.call(store.hold_leader, LEADER_NAME, self.holder, LEADER_TTL_SECONDS)
+        )
 
     async def reconcile_once(self) -> None:
+        """One full pass: every Crew, each profile's sandboxes read in one batch."""
         store = self.ctx.store
         crews = await store.call(store.all_crews)
+        self._acted.clear()
+        self._seen = await self._read_batches(crews)
+        try:
+            await self._reconcile_each([c.id for c in crews])
+        finally:
+            self._seen = {}
+
+    async def _read_batches(self, crews: list[Crew]) -> dict[str, tuple[float, SandboxReport]]:
+        """Each batch-read Crew's report, with the ``updated_at`` of the row it was read for."""
+        wanted: dict[str, list[Crew]] = {}
+        for crew in crews:
+            if crew.desired == DESIRED_RUNNING and not (
+                crew.state == "failed" and crew.failures >= MAX_FAILURES
+            ):
+                wanted.setdefault(crew.profile_id, []).append(crew)
+        seen: dict[str, tuple[float, SandboxReport]] = {}
+        for profile_id, group in wanted.items():
+            profile = self.ctx.config.profile(profile_id)
+            backend = self.backends.get(profile.backend) if profile else None
+            if profile is None or not isinstance(backend, BatchStatusBackend):
+                continue
+            try:
+                reports = await backend.statuses(group, profile)
+                seen.update((c.id, (c.updated_at, reports[c.id])) for c in group if c.id in reports)
+            except Exception as exc:  # noqa: BLE001 - each Crew is then asked alone
+                logger.warning(
+                    "private crews: reading %s sandboxes failed: %s",
+                    profile_id,
+                    _failure_text(exc),
+                )
+        return seen
+
+    async def _reconcile_each(self, crew_ids: list[str]) -> None:
+        """Reconcile at most ``CONCURRENCY`` Crews at a time.
+
+        The gate is taken before each Crew's task exists, not inside it: a Crew whose
+        reconcile does no network I/O never suspends, so thousands of tasks started
+        at once would all run in one turn of the event loop and stall every
+        connection the server holds for the length of the pass.
+        """
         gate = asyncio.Semaphore(CONCURRENCY)
 
-        async def one(crew: Crew) -> None:
-            async with gate:
-                try:
-                    await self.reconcile_crew(crew.id)
-                except asyncio.CancelledError:
-                    raise
-                except Exception:  # noqa: BLE001 - one Crew never stops the pass
-                    logger.exception("private crews: reconciling %s failed", crew.id)
+        async def one(crew_id: str) -> None:
+            try:
+                await self.reconcile_crew(crew_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - one Crew never stops the pass
+                logger.exception("private crews: reconciling %s failed", crew_id)
+            finally:
+                gate.release()
 
-        await asyncio.gather(*(one(c) for c in crews))
+        tasks: list[asyncio.Future[None]] = []
+        try:
+            for crew_id in crew_ids:
+                await gate.acquire()
+                tasks.append(asyncio.ensure_future(one(crew_id)))
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        await asyncio.gather(*tasks)
 
     async def reconcile_crew(self, crew_id: str) -> None:
         store = self.ctx.store
@@ -284,11 +399,18 @@ class SandboxOrchestrator:
                 await self._set(crew, state="failed", state_detail=problem)
                 self.ctx.audit(ACTOR, "crew.failed", crew.id, detail=problem)
             return
-        try:
-            seen = await backend.status(crew, profile)
-        except Exception as exc:  # noqa: BLE001 - a status that cannot be read is a failure
-            await self._failed_attempt(crew, profile, backend, _failure_text(exc))
-            return
+        # The batch read stands only for the row it was read with: a Crew acted on
+        # since (restarted, launched, stopping) is asked again.
+        batch = self._seen.get(crew.id)
+        seen: Optional[SandboxReport] = None
+        if batch is not None and batch[0] == crew.updated_at and crew.id not in self._acted:
+            seen = batch[1]
+        if seen is None:
+            try:
+                seen = await backend.status(crew, profile)
+            except Exception as exc:  # noqa: BLE001 - a status that cannot be read is a failure
+                await self._failed_attempt(crew, profile, backend, _failure_text(exc))
+                return
         if seen.state == SANDBOX_FAILED:
             await self._failed_attempt(crew, profile, backend, seen.detail, retry=True)
             return
@@ -335,6 +457,7 @@ class SandboxOrchestrator:
         async def identity() -> dict[str, str]:
             return await run_as_identity.resolve_identity(self.ctx, crew)
 
+        self._acted.add(crew.id)
         launch = LaunchSpec.build(self.ctx.config, crew, profile, mint, identity)
         self.ctx.audit(ACTOR, "crew.launch", crew.id, profile=profile.id, backend=profile.backend)
         try:
@@ -382,6 +505,7 @@ class SandboxOrchestrator:
         await self._set(crew, failures=failures, state="failed", state_detail=detail)
         self.ctx.audit(ACTOR, "crew.failed", crew.id, detail=detail)
         # Nothing should keep restarting a Crew that is given up on.
+        self._acted.add(crew.id)
         try:
             await backend.ensure_stopped(crew, profile)
         except Exception as exc:  # noqa: BLE001 - best effort; the Crew is failed already
@@ -429,6 +553,7 @@ class SandboxOrchestrator:
             await self._set(crew, state="stopped", state_detail="")
             await self._disconnect(crew, "the Crew was stopped")
             return
+        self._acted.add(crew.id)
         if crew.state != "stopping":
             self.ctx.audit(ACTOR, "crew.stopping", crew.id)
         crew = await self._set(crew, state="stopping", state_detail="")

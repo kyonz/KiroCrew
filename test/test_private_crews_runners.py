@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import aiohttp
 import pytest
@@ -465,3 +465,53 @@ async def test_an_identity_that_cannot_be_resolved_fails_the_work_without_a_key(
         placed = world.store.crew(crew.id)
         report = await world.backend.status(placed, world.ctx.config.profile("std"))
         assert report.state == base.SANDBOX_FAILED and "Bot" in report.detail
+
+
+class _Woken:
+    def __init__(self) -> None:
+        self.crews: list[Optional[str]] = []
+
+    def wake(self, crew_id: Optional[str] = None) -> None:
+        self.crews.append(crew_id)
+
+
+async def test_a_report_wakes_only_the_crews_whose_work_finished(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        woken = _Woken()
+        world.ctx.orchestrator = woken  # type: ignore[assignment]
+        _runner_id, token = await world.register("a", ["gpu"])
+        crew, idle = world.crew(), world.crew()
+        profile = world.ctx.config.profile("std")
+        await world.backend.ensure_running(crew, profile, world.launch(crew))
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        work_id = answer["work"][0]["id"]
+        await world.post(REPORT_PATH, {"results": [], "crews": {}}, token=token)
+        assert woken.crews == []
+        await world.post(
+            REPORT_PATH, {"results": [{"id": work_id, "ok": True}], "crews": {}}, token=token
+        )
+        assert woken.crews == [crew.id] and idle.id not in woken.crews
+
+
+async def test_a_batch_of_statuses_answers_as_each_crew_alone(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _runner_id, token = await world.register("a", ["gpu"], capacity=8)
+        profile = world.ctx.config.profile("std")
+        crews = []
+        for _ in range(3):
+            crew = world.crew()
+            report = await world.backend.ensure_running(crew, profile, world.launch(crew))
+            crews.append(world.store.update_crew(crew.id, sandbox=report.sandbox_ref))
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        first = next(w for w in answer["work"] if w["crew_id"] == crews[0].id)
+        observed = {crews[0].id: {"state": "running", "detail": ""}}
+        await world.post(
+            REPORT_PATH,
+            {"results": [{"id": first["id"], "ok": True}], "crews": observed},
+            token=token,
+        )
+        never = world.crew()
+        batch = await world.backend.statuses([*crews, never], profile)
+        assert batch == {c.id: await world.backend.status(c, profile) for c in [*crews, never]}
+        assert batch[crews[0].id].state == base.SANDBOX_RUNNING
+        assert batch[never.id].state == base.SANDBOX_MISSING

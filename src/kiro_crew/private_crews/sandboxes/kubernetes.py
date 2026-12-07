@@ -21,12 +21,16 @@ touched.
 
 Status reads the Pod: its phase and its containers' waiting reasons, so an
 ``ImagePullBackOff`` or a ``CrashLoopBackOff`` reaches the Crew's owner as the
-reason it failed.
+reason it failed. A reconcile pass reads every Crew's Pod at once
+(:meth:`KubernetesBackend.statuses`): one list of the namespace's Pods carrying
+this server's ``managed-by`` label, :data:`LIST_PAGE_SIZE` at a time, instead of
+a GET per Crew, so a pass over thousands of Crews is a handful of API calls.
 """
 
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional, Sequence
+from urllib.parse import quote
 
 from kiro_crew.private_crews.config import SandboxProfile
 from kiro_crew.private_crews.sandboxes.base import (
@@ -54,6 +58,8 @@ DEFAULT_DISK = "10Gi"
 CREW_UID = 1000
 STOP_GRACE_SECONDS = 30
 CONTAINER_NAME = "crew"
+#: Objects one list call asks for; the API server pages the rest.
+LIST_PAGE_SIZE = 500
 
 #: Container waiting reasons that do not pass on their own.
 FAILED_REASONS = frozenset(
@@ -343,6 +349,42 @@ class KubernetesBackend:
         await self._delete_ours(kube, _pods(ns), name, crew, grace=0)
         await self._delete_ours(kube, _secrets(ns), f"{name}-launch", crew)
         await self._delete_ours(kube, _claims(ns), f"{name}-data", crew)
+
+    async def _list_ours(self, kube: KubeClient, collection: str) -> dict[str, dict[str, Any]]:
+        """Every object in ``collection`` this server manages, by name, a page at a time."""
+        selector = quote(f"{MANAGED_BY_LABEL}={MANAGED_BY}", safe="")
+        found: dict[str, dict[str, Any]] = {}
+        token = ""
+        while True:
+            query = f"?labelSelector={selector}&limit={LIST_PAGE_SIZE}"
+            if token:
+                query += f"&continue={quote(token, safe='')}"
+            page = await kube.request("GET", collection + query) or {}
+            for item in page.get("items") or []:
+                name = (item.get("metadata") or {}).get("name") if isinstance(item, dict) else None
+                if isinstance(name, str):
+                    found[name] = item
+            token = str((page.get("metadata") or {}).get("continue") or "")
+            if not token:
+                return found
+
+    async def statuses(
+        self, crews: Sequence[Crew], profile: SandboxProfile
+    ) -> dict[str, SandboxReport]:
+        """Every Crew whose Pod is up, from one paged list of this server's Pods.
+
+        A Crew with no Pod in the list (stopped, never started, or its name taken
+        by an object this server did not make) is left out, so it is asked alone
+        and answered exactly as :meth:`status` answers.
+        """
+        kube, ns = self.client(profile), self._ns(profile)
+        pods = await self._list_ours(kube, _pods(ns))
+        reports: dict[str, SandboxReport] = {}
+        for crew in crews:
+            pod = pods.get(sandbox_name(crew.id))
+            if pod is not None and _ours(pod, crew):
+                reports[crew.id] = pod_report(pod)
+        return reports
 
     async def status(self, crew: Crew, profile: SandboxProfile) -> SandboxReport:
         kube, ns, name = self.client(profile), self._ns(profile), sandbox_name(crew.id)

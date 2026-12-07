@@ -24,7 +24,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Mapping, Optional, Protocol, runtime_checkable
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Mapping,
+    Optional,
+    Protocol,
+    Sequence,
+    runtime_checkable,
+)
 from urllib.parse import urlsplit
 
 from kiro_crew.private_crews.config import (
@@ -328,3 +337,18 @@ class KeepaliveBackend(Protocol):
     """A backend whose sandboxes end on their own unless told the Crew is in use."""
 
     async def keepalive(self, crew: Crew, profile: SandboxProfile) -> None: ...
+
+
+@runtime_checkable
+class BatchStatusBackend(Protocol):
+    """A backend that reads many Crews' sandboxes in a few calls.
+
+    The reconciler asks once per profile per pass instead of once per Crew, so
+    a pass over thousands of Crews costs a few list calls to the backend's API,
+    not one call each. A Crew the answer leaves out is asked alone with
+    :meth:`SandboxBackend.status`, so an answer only ever saves calls.
+    """
+
+    async def statuses(
+        self, crews: Sequence[Crew], profile: SandboxProfile
+    ) -> dict[str, SandboxReport]: ...

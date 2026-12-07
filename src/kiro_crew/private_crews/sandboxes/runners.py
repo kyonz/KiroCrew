@@ -26,7 +26,7 @@ import asyncio
 import contextlib
 import json
 import re
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from aiohttp import web
 
@@ -58,6 +58,8 @@ LONG_POLL_SECONDS = 25.0
 BODY_MAX_BYTES = 256 * 1024
 #: Crews one runner may report on in one call.
 OBSERVED_MAX = 1000
+#: Crews whose status one store call reads in a batch.
+STATUS_CHUNK = 200
 
 ACTION_START = "start"
 ACTION_STOP = "stop"
@@ -235,8 +237,34 @@ class RunnerBackend:
     async def status(self, crew: Crew, profile: SandboxProfile) -> SandboxReport:
         return await self.ctx.store.call(self._status, crew)
 
-    def _status(self, crew: Crew) -> SandboxReport:
-        runner = self._placed(crew)
+    async def statuses(
+        self, crews: Sequence[Crew], profile: SandboxProfile
+    ) -> dict[str, SandboxReport]:
+        """Every Crew's sandbox, reading each runner (and what it reported) once."""
+
+        store = self.ctx.store
+        runners = {r.id: r for r in await store.call(store.runners)}
+
+        def read(chunk: Sequence[Crew]) -> dict[str, SandboxReport]:
+            return {crew.id: self._status(crew, runners) for crew in chunk}
+
+        reports: dict[str, SandboxReport] = {}
+        for start in range(0, len(crews), STATUS_CHUNK):
+            # A chunk at a time, so a pass over many Crews never holds the event loop.
+            reports.update(await store.call(read, crews[start : start + STATUS_CHUNK]))
+            await asyncio.sleep(0)
+        return reports
+
+    def _status(self, crew: Crew, runners: Optional[dict[str, Runner]] = None) -> SandboxReport:
+        if runners is None:
+            runner = self._placed(crew)
+        else:
+            runner_id = crew.sandbox.get("runner_id")
+            runner = (
+                runners.get(runner_id)
+                if crew.sandbox.get("backend") == "runner" and isinstance(runner_id, str)
+                else None
+            )
         if runner is None:
             return SandboxReport(SANDBOX_MISSING)
         latest = _latest(self.ctx.store.work_for_crew(crew.id, limit=5))
@@ -461,6 +489,7 @@ class RunnerApi:
         store = self.ctx.store
         results = body.get("results")
         finished = 0
+        woken: list[str] = []
         for result in results if isinstance(results, list) else []:
             if not isinstance(result, dict):
                 continue
@@ -476,6 +505,7 @@ class RunnerApi:
             done = await store.call(store.finish_work, runner.id, work_id, ok, outcome)
             if done is not None:
                 finished += 1
+                woken.append(done.crew_id)
                 if not ok:
                     self.ctx.audit(
                         "runner:" + runner.id,
@@ -486,7 +516,8 @@ class RunnerApi:
                     )
         await self._seen(runner, body)
         if self.ctx.orchestrator is not None:
-            self.ctx.orchestrator.wake()
+            for crew_id in dict.fromkeys(woken):
+                self.ctx.orchestrator.wake(crew_id)
         return web.json_response({"finished": finished})
 
     async def _seen(self, runner: Runner, body: dict[str, Any]) -> None:

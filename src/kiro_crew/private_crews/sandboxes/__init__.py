@@ -44,7 +44,8 @@ def install(app: web.Application, ctx: ServerContext) -> None:
     """Build the backends and the reconciler, register the runner API, run the loop."""
     queue = RunnerQueue()
     backends = build_backends(ctx, queue)
-    orchestrator = SandboxOrchestrator(ctx, backends)
+    # Leader-leased, so server processes sharing one database reconcile once.
+    orchestrator = SandboxOrchestrator(ctx, backends, leader=True)
     # A context that already names an orchestrator (a test's fake) keeps it; the
     # runner API still serves, so runners can register against it.
     if ctx.orchestrator is None:

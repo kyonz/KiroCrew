@@ -109,7 +109,7 @@ class FakeOrchestrator:
         self.calls.append(("destroy", crew.id, actor))
         self.ctx.store.delete_crew(crew.id)
 
-    def wake(self) -> None:
+    def wake(self, crew_id: Optional[str] = None) -> None:
         self.wakes += 1
 
 

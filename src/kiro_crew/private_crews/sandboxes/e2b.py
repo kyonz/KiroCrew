@@ -10,7 +10,9 @@ differs only in its paths is a table change:
   (this server's marker and the Crew id) and ``envVars`` (the public launch
   environment);
 * find: ``GET /sandboxes/{id}``, and ``GET /v2/sandboxes?metadata=...`` to adopt
-  a sandbox this server created but did not get to record;
+  a sandbox this server created but did not get to record, and, paged with
+  ``limit`` and ``nextToken``, to read every Crew's sandbox in one reconcile pass
+  (:meth:`E2BBackend.statuses`) instead of one GET per Crew;
 * stop: ``POST /sandboxes/{id}/pause``, which keeps the disk and the memory;
 * start again: ``POST /sandboxes/{id}/connect``, which resumes a paused sandbox;
 * keep alive: ``POST /sandboxes/{id}/timeout``;
@@ -36,7 +38,7 @@ import base64
 import hashlib
 import json
 import struct
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import quote, urlencode
 
 import aiohttp
@@ -76,6 +78,9 @@ JOIN_COMMAND = ("kirocrew", "private-crews", "join")
 META_MANAGED_BY = "kirocrew_managed_by"
 META_CREW = "kirocrew_crew"
 REQUEST_TIMEOUT = 60.0
+#: Sandboxes one list call asks for, and the answer header naming the next page.
+LIST_PAGE_SIZE = 100
+NEXT_TOKEN_HEADER = "x-next-token"
 #: The largest Connect frame read from envd while waiting for the start event.
 ENVD_FRAME_MAX = 1024 * 1024
 
@@ -93,6 +98,19 @@ class E2BApiError(SandboxError):
     def __init__(self, message: str, status: int = 0) -> None:
         super().__init__(message)
         self.status = status
+
+
+def _report(ref: Mapping[str, Any], sandbox: Mapping[str, Any]) -> SandboxReport:
+    """What one sandbox's record (from a GET or a list) says about its Crew."""
+    state = sandbox.get("state")
+    if state == "paused":
+        return SandboxReport(SANDBOX_STOPPED)
+    if state == "running":
+        if not ref.get("joined"):
+            # The Crew in it was never started: a fresh launch starts it.
+            return SandboxReport(SANDBOX_STOPPED, "the Crew in the sandbox is not started")
+        return SandboxReport(SANDBOX_RUNNING)
+    return SandboxReport(SANDBOX_STARTING, f"the E2B sandbox is {state}")
 
 
 class E2BBackend:
@@ -137,12 +155,28 @@ class E2BBackend:
         *,
         sandbox_id: str = "",
         body: Optional[Mapping[str, Any]] = None,
-        query: Optional[Mapping[str, str]] = None,
+        query: Optional[Mapping[str, Any]] = None,
     ) -> tuple[int, Any]:
+        status, data, _next = await self._request(
+            profile, method, op, sandbox_id=sandbox_id, body=body, query=query
+        )
+        return status, data
+
+    async def _request(
+        self,
+        profile: SandboxProfile,
+        method: str,
+        op: str,
+        *,
+        sandbox_id: str = "",
+        body: Optional[Mapping[str, Any]] = None,
+        query: Optional[Mapping[str, Any]] = None,
+    ) -> tuple[int, Any, str]:
+        """The status, the decoded body and a list answer's ``x-next-token``."""
         path = PATHS[op].replace("{id}", quote(sandbox_id, safe=""))
         url = str(profile.settings.get("api_url") or "").rstrip("/") + path
         if query:
-            url += "?" + urlencode(query)
+            url += "?" + urlencode(query, doseq=True)
         headers = {"X-API-Key": self._api_key(profile), "Accept": "application/json"}
         try:
             async with self._http().request(
@@ -150,13 +184,14 @@ class E2BBackend:
             ) as resp:
                 text = await resp.text(encoding="utf-8", errors="replace")
                 status = resp.status
+                next_token = resp.headers.get(NEXT_TOKEN_HEADER, "")
         except (aiohttp.ClientError, TimeoutError) as exc:
             raise E2BApiError(f"the E2B API is unreachable ({type(exc).__name__})") from None
         try:
             data = json.loads(text) if text else None
         except ValueError:
             data = None
-        return status, data
+        return status, data, next_token
 
     @staticmethod
     def _fail(op: str, status: int, data: Any) -> E2BApiError:
@@ -214,7 +249,46 @@ class E2BBackend:
                 return item
         return None
 
+    async def _list_ours(self, profile: SandboxProfile) -> dict[str, dict[str, Any]]:
+        """Every running or paused sandbox this server made, by id, a page at a time."""
+        found: dict[str, dict[str, Any]] = {}
+        token = ""
+        while True:
+            query: dict[str, Any] = {
+                "metadata": urlencode({META_MANAGED_BY: MANAGED_BY}),
+                "state": ["running", "paused"],
+                "limit": LIST_PAGE_SIZE,
+            }
+            if token:
+                query["nextToken"] = token
+            status, data, token = await self._request(profile, "GET", "list", query=query)
+            if status != 200 or not isinstance(data, list):
+                raise self._fail("list", status, data)
+            for item in data:
+                sandbox_id = item.get("sandboxID") if isinstance(item, dict) else None
+                if isinstance(sandbox_id, str):
+                    found[sandbox_id] = item
+            if not token or not data:
+                return found
+
     # -- the backend ---------------------------------------------------------------------
+    async def statuses(
+        self, crews: Sequence[Crew], profile: SandboxProfile
+    ) -> dict[str, SandboxReport]:
+        """Every Crew's sandbox from one paged list; a Crew not in it is asked alone."""
+        listed = await self._list_ours(profile)
+        reports: dict[str, SandboxReport] = {}
+        for crew in crews:
+            try:
+                ref = self._recorded(crew, profile)
+            except SandboxError:
+                continue
+            if ref is None:
+                reports[crew.id] = SandboxReport(SANDBOX_MISSING)
+            elif ref["sandbox_id"] in listed:
+                reports[crew.id] = _report(ref, listed[ref["sandbox_id"]])
+        return reports
+
     async def status(self, crew: Crew, profile: SandboxProfile) -> SandboxReport:
         ref = self._recorded(crew, profile)
         if ref is None:
@@ -222,15 +296,7 @@ class E2BBackend:
         sandbox = await self._get(profile, ref["sandbox_id"])
         if sandbox is None:
             return SandboxReport(SANDBOX_MISSING, "the E2B sandbox is gone")
-        state = sandbox.get("state")
-        if state == "paused":
-            return SandboxReport(SANDBOX_STOPPED)
-        if state == "running":
-            if not ref.get("joined"):
-                # The Crew in it was never started: a fresh launch starts it.
-                return SandboxReport(SANDBOX_STOPPED, "the Crew in the sandbox is not started")
-            return SandboxReport(SANDBOX_RUNNING)
-        return SandboxReport(SANDBOX_STARTING, f"the E2B sandbox is {state}")
+        return _report(ref, sandbox)
 
     async def ensure_running(
         self, crew: Crew, profile: SandboxProfile, launch: LaunchSpec

@@ -14,7 +14,7 @@ import pytest
 
 from kiro_crew.private_crews.config import SandboxProfile, parse_config
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.sandboxes import base
+from kiro_crew.private_crews.sandboxes import base, orchestrator
 from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxError, SandboxReport
 from kiro_crew.private_crews.sandboxes.orchestrator import MAX_FAILURES, SandboxOrchestrator
 from kiro_crew.private_crews.store import Crew, Store, StoreError
@@ -399,3 +399,150 @@ async def test_the_loop_reconciles_again_after_each_interval(world) -> None:
         await orch.close()
     assert slept == [42.0, 42.0, 42.0]
     assert backend.calls.count("status") == 3 and backend.calls.count("start") == 1
+
+
+class BatchFake(FakeBackend):
+    """A backend that also answers many Crews at once, for the Crews it is told to."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.batches: list[list[str]] = []
+        self.answers: set[str] = set()
+        self.batch_error: Optional[Exception] = None
+
+    async def statuses(self, crews: list[Crew], profile: SandboxProfile):
+        self.batches.append([c.id for c in crews])
+        if self.batch_error is not None:
+            raise self.batch_error
+        return {c.id: SandboxReport(self.state, self.detail) for c in crews if c.id in self.answers}
+
+
+def _batch_world(world) -> tuple[ServerContext, SandboxOrchestrator, BatchFake, Any, Any]:
+    ctx, _orch, _backend, keep, hub, owner = world
+    batch = BatchFake()
+    return ctx, SandboxOrchestrator(ctx, {"runner": batch, "e2b": keep}), batch, hub, owner
+
+
+async def test_a_full_pass_reads_sandboxes_in_one_batch_and_asks_only_the_rest(world) -> None:
+    ctx, orch, batch, hub, owner = _batch_world(world)
+    listed, unlisted, idle = (_crew(ctx, owner) for _ in range(3))
+    for crew in (listed, unlisted):
+        ctx.store.update_crew(crew.id, desired="running", state="starting")
+        hub.connected.add(crew.endpoint_id)
+    batch.state = base.SANDBOX_RUNNING
+    batch.answers = {listed.id}
+
+    await orch.reconcile_once()
+
+    # One batch for the profile, with every Crew that wants to run and no other.
+    assert [sorted(b) for b in batch.batches] == [sorted([listed.id, unlisted.id])]
+    assert batch.calls == ["status"]
+    assert ctx.store.crew(listed.id).state == "running"
+    assert ctx.store.crew(unlisted.id).state == "running"
+    assert ctx.store.crew(idle.id).state == "stopped"
+
+
+async def test_a_failed_batch_falls_back_to_asking_each_crew(world) -> None:
+    ctx, orch, batch, hub, owner = _batch_world(world)
+    crew = _crew(ctx, owner)
+    ctx.store.update_crew(crew.id, desired="running", state="starting")
+    hub.connected.add(crew.endpoint_id)
+    batch.state = base.SANDBOX_RUNNING
+    batch.batch_error = SandboxError("the list call failed")
+
+    await orch.reconcile_once()
+
+    assert batch.calls == ["status"]
+    assert ctx.store.crew(crew.id).state == "running"
+
+
+async def test_a_crew_changed_since_the_batch_was_read_is_asked_again(world, clock) -> None:
+    ctx, orch, batch, hub, owner = _batch_world(world)
+    crew = _crew(ctx, owner)
+    ctx.store.update_crew(crew.id, desired="running", state="starting")
+    batch.answers = {crew.id}
+    batch.state = base.SANDBOX_RUNNING
+    real = batch.statuses
+
+    async def statuses_then_restart(crews: list[Crew], profile: SandboxProfile):
+        answer = await real(crews, profile)
+        # A restart lands between the batch read and the Crew's turn in the pass.
+        clock.now += 1
+        ctx.store.update_crew(crew.id, state="stopped")
+        batch.state = base.SANDBOX_STOPPED
+        return answer
+
+    batch.statuses = statuses_then_restart  # type: ignore[method-assign]
+    await orch.reconcile_once()
+
+    # The batch said running; the Crew's own answer (stopped) is the one acted on.
+    assert batch.calls == ["status", "start"]
+
+
+async def test_wake_with_a_crew_reconciles_that_crew_alone(world) -> None:
+    ctx, orch, batch, _hub, owner = _batch_world(world)
+    woken, other = _crew(ctx, owner), _crew(ctx, owner)
+    for crew in (woken, other):
+        ctx.store.update_crew(crew.id, desired="running", state="starting")
+    passes: asyncio.Queue[float] = asyncio.Queue()
+
+    async def sleeper(event: asyncio.Event, timeout: float) -> None:
+        passes.put_nowait(timeout)
+        await event.wait()
+
+    orch.sleeper = sleeper
+    orch.interval = 3600
+    orch.begin()
+    try:
+        assert await asyncio.wait_for(passes.get(), timeout=10) == 3600
+        assert len(batch.batches) == 1 and "start" in batch.calls
+        batch.calls.clear()
+        batch.state = base.SANDBOX_MISSING
+        orch.wake(woken.id)
+        await asyncio.wait_for(passes.get(), timeout=10)
+    finally:
+        await orch.close()
+    # No second full pass: only the woken Crew was read (alone) and launched again.
+    assert len(batch.batches) == 1
+    assert batch.calls == ["status", "start"]
+
+
+async def test_only_the_leader_reconciles_and_another_takes_over_when_it_ends(world, clock) -> None:
+    ctx, _orch, batch, _hub, owner = _batch_world(world)
+    crew = _crew(ctx, owner)
+    ctx.store.update_crew(crew.id, desired="running", state="starting")
+    first = SandboxOrchestrator(ctx, {"runner": batch}, leader=True)
+    second = SandboxOrchestrator(ctx, {"runner": batch}, leader=True)
+    assert await first._leading() and not await second._leading()
+    clock.now += orchestrator.LEADER_TTL_SECONDS + 1
+    assert await second._leading() and not await first._leading()
+    await second.close()
+    assert await first._leading()
+
+
+async def test_a_pass_lets_the_event_loop_run_between_crews(world) -> None:
+    _ctx, orch, *_rest = world
+    done: list[str] = []
+
+    async def reconcile_crew(crew_id: str) -> None:
+        # Never suspends, as a Crew answered from the batch does not.
+        done.append(crew_id)
+
+    orch.reconcile_crew = reconcile_crew
+    ticks = 0
+    stop = asyncio.Event()
+
+    async def ticker() -> None:
+        nonlocal ticks
+        while not stop.is_set():
+            ticks += 1
+            await asyncio.sleep(0)
+
+    beat = asyncio.ensure_future(ticker())
+    ids = [f"c{i}" for i in range(orchestrator.CONCURRENCY * 20)]
+    await orch._reconcile_each(ids)
+    stop.set()
+    await beat
+    assert sorted(done) == sorted(ids)
+    # Another task ran at least once for every gate-full of Crews.
+    assert ticks >= 20

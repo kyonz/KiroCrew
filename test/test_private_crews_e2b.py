@@ -23,7 +23,7 @@ from aiohttp.test_utils import TestServer
 
 from kiro_crew.private_crews.config import parse_config
 from kiro_crew.private_crews.sandboxes import base, e2b
-from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxError
+from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxError, SandboxReport
 from kiro_crew.private_crews.sandboxes.e2b import E2BApiError, E2BBackend, key_fingerprint
 from kiro_crew.private_crews.store import Crew
 
@@ -126,7 +126,13 @@ class FakeE2B:
             for s in self.sandboxes.values()
             if all(s["metadata"].get(k) == v for k, v in wanted.items())
         ]
-        return web.json_response(found)
+        states = request.query.getall("state", [])
+        if states:
+            found = [s for s in found if s["state"] in states]
+        start = int(request.query.get("nextToken") or 0)
+        limit = int(request.query.get("limit") or 0) or len(found) or 1
+        headers = {"x-next-token": str(start + limit)} if start + limit < len(found) else {}
+        return web.json_response(found[start : start + limit], headers=headers)
 
     def _sandbox(self, request: web.Request) -> Optional[dict[str, Any]]:
         return self.sandboxes.get(request.match_info["id"])
@@ -387,3 +393,33 @@ async def test_a_refused_create_reads_as_the_api_message(world) -> None:
     assert "400" in str(caught.value) and "template kirocrew-crew not found" in str(caught.value)
     assert API_KEY not in str(caught.value)
     assert fake.starts == []
+
+
+@pytest.mark.asyncio
+async def test_a_pass_reads_every_sandbox_from_paged_lists_not_one_get_each(
+    world, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake, backend, config, profile = world
+    monkeypatch.setattr(e2b, "LIST_PAGE_SIZE", 2)
+    crews = [await _start(backend, config, profile, _crew()) for _ in range(3)]
+    stopped = crews[2]
+    await backend.ensure_stopped(stopped, profile)
+    never = _crew()
+    gone = dataclasses.replace(crews[1], sandbox={**crews[1].sandbox, "sandbox_id": "sbx-gone"})
+    fake.requests.clear()
+
+    reports = await backend.statuses([crews[0], gone, stopped, never], profile)
+
+    assert reports == {
+        crews[0].id: SandboxReport(base.SANDBOX_RUNNING),
+        stopped.id: SandboxReport(base.SANDBOX_STOPPED),
+        never.id: SandboxReport(base.SANDBOX_MISSING),
+    }
+    # One sandbox the list did not name is left to be asked alone.
+    assert gone.id not in reports
+    assert {r["path"] for r in fake.requests} == {"/v2/sandboxes"}
+    assert len(fake.requests) == 2
+    assert all(r["query"]["limit"] == "2" for r in fake.requests)
+    assert fake.requests[1]["query"]["nextToken"] == "2"
+    for crew in (crews[0], stopped, never):
+        assert await backend.status(crew, profile) == reports[crew.id]
