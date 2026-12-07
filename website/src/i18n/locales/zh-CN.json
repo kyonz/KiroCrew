@@ -12598,7 +12598,13 @@
         "card_summary_features": "{{available}}/{{total}} 项功能",
         "card_summary_safety_notes_other": "{{count}} 条安全提示",
         "card_summary_runs_without_asking": "部分工具可能不经询问就运行",
-        "missing_agent_summary": "找不到某个代理？"
+        "missing_agent_summary": "找不到某个代理？",
+        "hosted_unavailable": "在 {{server}} 上不可用",
+        "hosted_this_server": "此服务器",
+        "hosted_line_local_browser_only": "在 {{server}} 上不可用：{{name}} 只能通过 Crew 所在机器上的浏览器登录，而使用此 Crew 的人都无法访问那台机器。",
+        "hosted_line_no_terminal": "在 {{server}} 上不可用：{{name}} 需要在终端中登录，而此 Crew 没有你可以打开的终端。个人 Crew 提供终端。",
+        "hosted_line_server_managed": "在 {{server}} 上不可用：服务器管理此 Crew 的 Kiro 账号，且未提供 {{name}} 可用的密钥。",
+        "hosted_line_generic": "在 {{server}} 上不可用：无法在你的浏览器中完成登录。"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "在聊天上叠加实时滚动与锚点诊断信息",

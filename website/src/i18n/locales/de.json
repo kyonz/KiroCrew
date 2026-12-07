@@ -12924,7 +12924,13 @@
         "card_summary_safety_notes_one": "{{count}} Sicherheitshinweis",
         "card_summary_safety_notes_other": "{{count}} Sicherheitshinweise",
         "card_summary_runs_without_asking": "Manche Tools können ohne Rückfrage laufen",
-        "missing_agent_summary": "Fehlt ein Agent?"
+        "missing_agent_summary": "Fehlt ein Agent?",
+        "hosted_unavailable": "Nicht verfügbar auf {{server}}",
+        "hosted_this_server": "diesem Server",
+        "hosted_line_local_browser_only": "Nicht verfügbar auf {{server}}: {{name}} meldet sich nur über einen Browser auf dem Rechner der Crew an, den niemand erreicht, der diese Crew nutzt.",
+        "hosted_line_no_terminal": "Nicht verfügbar auf {{server}}: {{name}} meldet sich in einem Terminal an, und diese Crew bietet kein Terminal, das du öffnen kannst. Eine persönliche Crew bietet eins.",
+        "hosted_line_server_managed": "Nicht verfügbar auf {{server}}: Der Server verwaltet das Kiro-Konto dieser Crew und liefert keinen Schlüssel, den {{name}} nutzen kann.",
+        "hosted_line_generic": "Nicht verfügbar auf {{server}}: Die Anmeldung lässt sich nicht in deinem Browser abschließen."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Blendet Live-Diagnose zu Scrollposition und Ankern über dem Chat ein",

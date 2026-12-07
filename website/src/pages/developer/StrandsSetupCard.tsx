@@ -25,7 +25,7 @@ import {
   CONFIG_QUERY_KEY,
   failureNotice,
   FIELD_WRITE_KEY,
-  SECRETS_QUERY_KEY,
+  HARNESS_KEYS_QUERY_KEY,
   VaultEnvField,
   type VaultEnvFieldTarget,
 } from './VaultEnvField'
@@ -127,8 +127,8 @@ export function StrandsSetupCard() {
   const qc = useQueryClient()
   const configQ = useQuery({ queryKey: CONFIG_QUERY_KEY, queryFn: () => api.kirocrewConfig() })
   const secretsQ = useQuery<{ names?: string[] }>({
-    queryKey: SECRETS_QUERY_KEY,
-    queryFn: () => api.secretsList(),
+    queryKey: HARNESS_KEYS_QUERY_KEY,
+    queryFn: () => api.harnessKeyNames(),
   })
   const env = readStrandsEnv(configQ.data)
   const savedProvider = readStrandsProvider(configQ.data)

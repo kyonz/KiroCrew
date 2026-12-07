@@ -1,3 +1,4 @@
+import { hostedUnavailableLine } from '../../api/acpBackend'
 import type { AcpBackendProbe } from '../../api/client'
 import { AgentInstallDetail } from './AgentDetail'
 import { CopyCommand } from './CopyCommand'
@@ -12,6 +13,7 @@ import { i18nT } from '../../i18n/t'
  */
 export type AgentNotReadyReason =
   | 'not_offered'
+  | 'hosted_unavailable'
   | 'missing'
   | 'restart_required'
   | 'unverified'
@@ -72,6 +74,12 @@ export function AgentNotReadyDetail({
       return (
         <p className="text-[13px] leading-relaxed text-text">
           {i18nT('pages.developer.agentBackendTab.not_offered_by_this_build')}
+        </p>
+      )
+    case 'hosted_unavailable':
+      return (
+        <p className="text-[13px] leading-relaxed text-text" data-testid="agent-hosted-unavailable-detail">
+          {hostedUnavailableLine(probe)}
         </p>
       )
     case 'missing':

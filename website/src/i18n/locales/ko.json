@@ -12598,7 +12598,13 @@
         "card_summary_features": "기능 {{total}}개 중 {{available}}개",
         "card_summary_safety_notes_other": "안전 참고 {{count}}개",
         "card_summary_runs_without_asking": "일부 도구는 묻지 않고 실행될 수 있음",
-        "missing_agent_summary": "에이전트가 보이지 않나요?"
+        "missing_agent_summary": "에이전트가 보이지 않나요?",
+        "hosted_unavailable": "{{server}}에서는 사용할 수 없음",
+        "hosted_this_server": "이 서버",
+        "hosted_line_local_browser_only": "{{server}}에서는 사용할 수 없음: {{name}}은(는) Crew 자체 머신의 브라우저로만 로그인하며, 이 Crew 사용자는 아무도 그곳에 접근할 수 없습니다.",
+        "hosted_line_no_terminal": "{{server}}에서는 사용할 수 없음: {{name}}은(는) 터미널에서 로그인하는데, 이 Crew에는 열 수 있는 터미널이 없습니다. 개인 Crew에는 있습니다.",
+        "hosted_line_server_managed": "{{server}}에서는 사용할 수 없음: 서버가 이 Crew의 Kiro 계정을 관리하며 {{name}}이(가) 쓸 수 있는 키를 제공하지 않습니다.",
+        "hosted_line_generic": "{{server}}에서는 사용할 수 없음: 브라우저에서 로그인을 마칠 수 없습니다."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "실시간 스크롤 및 앵커 진단 정보를 채팅 위에 표시합니다",

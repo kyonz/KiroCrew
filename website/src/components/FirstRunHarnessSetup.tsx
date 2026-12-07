@@ -6,7 +6,7 @@ import { ArrowLeft, CircleDashed, RefreshCw } from 'lucide-react'
 
 import { api, type AcpBackendProbe, type KasBundleStatus } from '../api/client'
 import type { KiroPrerequisiteStatus } from '../api/client/onboarding'
-import { ACP_BACKEND_KAS, configuredAcpBackend, DEFAULT_ACP_BACKEND, setupMarkerErrorMessage, type AcpBackendConfig } from '../api/acpBackend'
+import { ACP_BACKEND_KAS, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLabel, hostedUnavailableLine, setupMarkerErrorMessage, type AcpBackendConfig } from '../api/acpBackend'
 import { useKasLoginStatus } from '../hooks/useKasLogin'
 import { rereadModelsAfterSwitch } from '../providers/adapters/acp'
 import { KIRO_PREREQUISITE_KEY } from '../hooks/useKiroPrerequisite'
@@ -112,8 +112,10 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
   const [savedId, setSavedId] = useState('')
 
   const otherProbe: AcpBackendProbe | undefined = others.find(b => b.id === pick)
+  // On a hosted Crew whose people cannot sign Kiro CLI in, it is listed as not available.
+  const kiroCliHostedOff = hostedUnavailable(list.probe(KIRO_CLI))
   const usable = pick === KIRO_CLI
-    ? cliInstalled && kiroCliAllowed
+    ? cliInstalled && kiroCliAllowed && !kiroCliHostedOff
     : !!otherProbe && configuredBackendCanStart(status, otherProbe)
   const nameOf = (id: string) => (id === BUILT_IN
     ? i18nT('pages.developer.kasBundleCard.engine_builtin')
@@ -539,12 +541,16 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
           if (id === KIRO_CLI) {
             return {
               icon: <HarnessLogo id={KIRO_CLI} size={16} />,
-              status: !cliInstalled
+              status: kiroCliHostedOff
+                ? <Badge variant="muted">{hostedUnavailableLabel(kiroProbe)}</Badge>
+                : !cliInstalled
                 ? <Badge variant="muted">{i18nT('components.kiroPrerequisiteGate.agent_not_installed')}</Badge>
                 : cliSignedIn
                   ? <Badge variant="ok">{i18nT('components.firstRunHarnessSetup.signed_in')}</Badge>
                   : <Badge variant="muted">{i18nT('components.firstRunHarnessSetup.not_signed_in')}</Badge>,
-              detail: !cliInstalled
+              detail: kiroCliHostedOff
+                ? <p className="text-[13px] leading-relaxed text-text">{hostedUnavailableLine(kiroProbe)}</p>
+                : !cliInstalled
                 ? (
                   <>
                     <HarnessInstallDetail

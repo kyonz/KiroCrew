@@ -254,6 +254,9 @@ export function agentChoiceSaved(error: unknown): boolean {
  *
  * - `unprobed`: no row (query in flight, 403/404, or the payload omits it).
  * - `unselectable`: this build or policy refuses it; a switch would be rejected.
+ * - `hosted_unavailable`: this Crew is hosted by a Private Shared Crews server and
+ *   no sign-in the harness offers can finish from a browser on another machine
+ *   (`remote_sign_in.supported === false`); the gateway refuses the switch.
  * - `sandbox_refused`: every session start refuses it on this host (the row's
  *   `sandbox_refusal`), so installing, restarting or re-checking cannot help.
  * - `missing`: its components are not installed on this machine.
@@ -270,6 +273,7 @@ export function agentChoiceSaved(error: unknown): boolean {
 export type AcpProbeState =
   | 'unprobed'
   | 'unselectable'
+  | 'hosted_unavailable'
   | 'sandbox_refused'
   | 'missing'
   | 'restart_required'
@@ -279,6 +283,7 @@ export type AcpProbeState =
 export function acpProbeState(probe: AcpBackendProbe | undefined): AcpProbeState {
   if (!probe) return 'unprobed'
   if (probe.selectable === false) return 'unselectable'
+  if (hostedUnavailable(probe)) return 'hosted_unavailable'
   if (probe.sandbox_refusal) return 'sandbox_refused'
   if (probe.installed === 'missing') return 'missing'
   if (probe.restart_required) return 'restart_required'
@@ -296,6 +301,7 @@ export function acpProbeBlocksUse(probe: AcpBackendProbe | undefined): boolean {
   const state = acpProbeState(probe)
   return (
     state === 'unselectable' ||
+    state === 'hosted_unavailable' ||
     state === 'sandbox_refused' ||
     state === 'missing' ||
     state === 'restart_required'
@@ -309,4 +315,42 @@ export function acpProbeBlocksUse(probe: AcpBackendProbe | undefined): boolean {
  */
 export function acpProbeConfirmsUse(probe: AcpBackendProbe | undefined): boolean {
   return acpProbeState(probe) === 'installed'
+}
+
+/**
+ * True only when the row says this hosted Crew cannot sign the harness in
+ * (`remote_sign_in.supported === false`). Absent on a Crew no server hosts and
+ * from an older gateway, which is never a block.
+ */
+export function hostedUnavailable(probe: AcpBackendProbe | undefined): boolean {
+  return probe?.remote_sign_in?.supported === false
+}
+
+function hostedServer(probe: AcpBackendProbe | undefined): string {
+  return probe?.remote_sign_in?.server_name || i18nT('pages.developer.agentBackendTab.hosted_this_server')
+}
+
+/** "Not available on <server>", for a badge. `''` when the harness is available. */
+export function hostedUnavailableLabel(probe: AcpBackendProbe | undefined): string {
+  if (!hostedUnavailable(probe)) return ''
+  return i18nT('pages.developer.agentBackendTab.hosted_unavailable', { server: hostedServer(probe) })
+}
+
+/**
+ * The sentence that says why a hosted Crew cannot sign the harness in, led by the
+ * label, one catalog string per reason. `''` when the harness is available.
+ */
+export function hostedUnavailableLine(probe: AcpBackendProbe | undefined): string {
+  if (!probe || !hostedUnavailable(probe)) return ''
+  const vars = { server: hostedServer(probe), name: acpBackendName(probe) }
+  switch (probe.remote_sign_in?.reason) {
+    case 'local_browser_only':
+      return i18nT('pages.developer.agentBackendTab.hosted_line_local_browser_only', vars)
+    case 'no_terminal':
+      return i18nT('pages.developer.agentBackendTab.hosted_line_no_terminal', vars)
+    case 'server_managed':
+      return i18nT('pages.developer.agentBackendTab.hosted_line_server_managed', vars)
+    default:
+      return i18nT('pages.developer.agentBackendTab.hosted_line_generic', vars)
+  }
 }

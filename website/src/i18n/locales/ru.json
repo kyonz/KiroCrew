@@ -13576,7 +13576,13 @@
         "card_summary_safety_notes_many": "{{count}} замечаний о безопасности",
         "card_summary_safety_notes_other": "{{count}} замечания о безопасности",
         "card_summary_runs_without_asking": "Некоторые инструменты могут запускаться без вопросов",
-        "missing_agent_summary": "Не видишь агента?"
+        "missing_agent_summary": "Не видишь агента?",
+        "hosted_unavailable": "Недоступно на {{server}}",
+        "hosted_this_server": "этом сервере",
+        "hosted_line_local_browser_only": "Недоступно на {{server}}: {{name}} входит только через браузер на машине самой Crew, до которой никто из пользователей этой Crew не может добраться.",
+        "hosted_line_no_terminal": "Недоступно на {{server}}: {{name}} входит из терминала, а в этой Crew нет Терминала, который вы можете открыть. В личной Crew он есть.",
+        "hosted_line_server_managed": "Недоступно на {{server}}: сервер управляет аккаунтом Kiro этой Crew и не выдаёт ключ, которым может воспользоваться {{name}}.",
+        "hosted_line_generic": "Недоступно на {{server}}: вход нельзя завершить из вашего браузера."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Показывает поверх чата диагностику прокрутки и якорей в реальном времени",

@@ -5870,7 +5870,13 @@
         "card_summary_safety_notes_one": "{{count}} safety note",
         "card_summary_safety_notes_other": "{{count}} safety notes",
         "card_summary_runs_without_asking": "Some tools may run without asking",
-        "missing_agent_summary": "Don't see an agent?"
+        "missing_agent_summary": "Don't see an agent?",
+        "hosted_unavailable": "Not available on {{server}}",
+        "hosted_this_server": "this server",
+        "hosted_line_local_browser_only": "Not available on {{server}}: {{name}} signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
+        "hosted_line_no_terminal": "Not available on {{server}}: {{name}} signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.",
+        "hosted_line_server_managed": "Not available on {{server}}: the server manages this Crew's Kiro account and delivers no key {{name}} can use.",
+        "hosted_line_generic": "Not available on {{server}}: its sign-in can't be finished from your browser."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Overlays the chat with live scroll and anchor diagnostics",

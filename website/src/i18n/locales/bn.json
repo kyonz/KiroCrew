@@ -12924,7 +12924,13 @@
         "card_summary_safety_notes_one": "{{count}}টি নিরাপত্তা নোট",
         "card_summary_safety_notes_other": "{{count}}টি নিরাপত্তা নোট",
         "card_summary_runs_without_asking": "কিছু টুল জিজ্ঞাসা না করেই চলতে পারে",
-        "missing_agent_summary": "কোনো এজেন্ট দেখছেন না?"
+        "missing_agent_summary": "কোনো এজেন্ট দেখছেন না?",
+        "hosted_unavailable": "{{server}}-এ উপলভ্য নয়",
+        "hosted_this_server": "এই সার্ভার",
+        "hosted_line_local_browser_only": "{{server}}-এ উপলভ্য নয়: {{name}} শুধু Crew-এর নিজের মেশিনের ব্রাউজার দিয়ে সাইন ইন করে, যেখানে এই Crew-এর কোনো ব্যবহারকারী পৌঁছাতে পারেন না।",
+        "hosted_line_no_terminal": "{{server}}-এ উপলভ্য নয়: {{name}} টার্মিনাল থেকে সাইন ইন করে, আর এই Crew-এ আপনার খোলার মতো কোনো টার্মিনাল নেই। ব্যক্তিগত Crew-এ একটি থাকে।",
+        "hosted_line_server_managed": "{{server}}-এ উপলভ্য নয়: সার্ভার এই Crew-এর Kiro অ্যাকাউন্ট পরিচালনা করে এবং {{name}} ব্যবহার করতে পারে এমন কোনো কী দেয় না।",
+        "hosted_line_generic": "{{server}}-এ উপলভ্য নয়: এর সাইন ইন আপনার ব্রাউজার থেকে শেষ করা যায় না।"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "চ্যাটের উপরে লাইভ স্ক্রল ও অ্যাঙ্কর ডায়াগনস্টিকস দেখায়",

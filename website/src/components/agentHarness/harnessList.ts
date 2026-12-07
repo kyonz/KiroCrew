@@ -1,5 +1,5 @@
 import type { AcpBackendProbe } from '../../api/client'
-import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, acpBackendName, acpProbeBlocksUse, DEFAULT_ACP_BACKEND } from '../../api/acpBackend'
+import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, acpBackendName, acpProbeBlocksUse, DEFAULT_ACP_BACKEND, hostedUnavailableLine } from '../../api/acpBackend'
 import { fmtList } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 
@@ -235,6 +235,10 @@ export function harnessList({ backends, selectable, current }: {
   const status = (value: string): { text: string; named?: boolean } => {
     const row = probe(value)
     if (buildExcluded(value)) return { text: i18nT('pages.developer.agentBackendTab.not_offered_by_this_build') }
+    // A hosted Crew whose people cannot finish this harness's sign-in: before the
+    // install facts, because no install or re-check makes it available there.
+    const hosted = hostedUnavailableLine(row)
+    if (hosted) return { text: hosted, named: true }
     if (row?.sandbox_refusal) return { text: sandboxRefusalLine(value), named: true }
     if (row?.installed === 'missing' && row.found_version)
       return {

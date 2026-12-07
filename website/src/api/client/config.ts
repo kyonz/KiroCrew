@@ -83,6 +83,20 @@ export interface AcpBackendProbe {
    */
   sandbox_refusal?: '' | 'host' | 'setting' | 'platform'
   /**
+   * Only on a Crew a Private Shared Crews server hosts: whether a person can sign
+   * this harness in from their own browser there (`kiro_crew.hosted_sign_in`).
+   * `supported: false` means no sign-in it offers can finish through the relay,
+   * so the harness is not available on this Crew and the gateway refuses to pick
+   * it. `reason` is a code the panel words; `server_name` is what to call the host.
+   * OPTIONAL: absent on every Crew no server hosts, and from an older gateway.
+   */
+  remote_sign_in?: {
+    supported: boolean
+    methods: string[]
+    reason: '' | 'local_browser_only' | 'no_terminal' | 'server_managed'
+    server_name?: string
+  }
+  /**
    * How this harness gets its credential, and what to tell an operator who has
    * not given it one. OPTIONAL because a gateway that predates this field sends
    * no `auth` at all, and the panel already treats absent probe information as
@@ -257,6 +271,8 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
         kiro_selection_runs_on_kas?: boolean
         kiro_cli_runs_on_kas?: boolean
         crewmate_harness?: CrewmateHarnessReadout
+        /** Present only on a Crew a Private Shared Crews server hosts. */
+        hosted?: { server_name: string; kind: string; service_account: boolean; may_sign_in: boolean }
       }>,
     // Re-take ONE backend's verdict with this gateway's cached absence dropped first,
     // and answer with that backend's row in the shape `acpBackends` sends -- so the

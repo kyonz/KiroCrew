@@ -12598,7 +12598,13 @@
         "card_summary_features": "{{total}} 機能中 {{available}}",
         "card_summary_safety_notes_other": "安全上の注意 {{count}} 件",
         "card_summary_runs_without_asking": "一部のツールは確認なしで実行される場合があります",
-        "missing_agent_summary": "エージェントが見つかりませんか？"
+        "missing_agent_summary": "エージェントが見つかりませんか？",
+        "hosted_unavailable": "{{server}} では利用できません",
+        "hosted_this_server": "このサーバー",
+        "hosted_line_local_browser_only": "{{server}} では利用できません: {{name}} は Crew 自身のマシン上のブラウザーでしかサインインできず、この Crew の利用者は誰もそこにアクセスできません。",
+        "hosted_line_no_terminal": "{{server}} では利用できません: {{name}} はターミナルからサインインしますが、この Crew には開けるターミナルがありません。個人用 Crew にはあります。",
+        "hosted_line_server_managed": "{{server}} では利用できません: この Crew の Kiro アカウントはサーバーが管理しており、{{name}} が使えるキーを提供していません。",
+        "hosted_line_generic": "{{server}} では利用できません: サインインをブラウザーから完了できません。"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "チャットにスクロールとアンカーの診断情報をリアルタイムで重ねて表示します",

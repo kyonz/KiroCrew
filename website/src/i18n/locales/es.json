@@ -13250,7 +13250,13 @@
         "card_summary_safety_notes_many": "{{count}} avisos de seguridad",
         "card_summary_safety_notes_other": "{{count}} avisos de seguridad",
         "card_summary_runs_without_asking": "Algunas herramientas pueden ejecutarse sin preguntar",
-        "missing_agent_summary": "¿No ves un agente?"
+        "missing_agent_summary": "¿No ves un agente?",
+        "hosted_unavailable": "No disponible en {{server}}",
+        "hosted_this_server": "este servidor",
+        "hosted_line_local_browser_only": "No disponible en {{server}}: {{name}} solo inicia sesión mediante un navegador en la propia máquina de la Crew, a la que nadie que use esta Crew puede acceder.",
+        "hosted_line_no_terminal": "No disponible en {{server}}: {{name}} inicia sesión desde una terminal, y esta Crew no tiene ninguna Terminal que puedas abrir. Una Crew personal sí la ofrece.",
+        "hosted_line_server_managed": "No disponible en {{server}}: el servidor gestiona la cuenta de Kiro de esta Crew y no entrega ninguna clave que {{name}} pueda usar.",
+        "hosted_line_generic": "No disponible en {{server}}: su inicio de sesión no se puede completar desde tu navegador."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Superpone al chat un diagnóstico en vivo del desplazamiento y los anclajes",

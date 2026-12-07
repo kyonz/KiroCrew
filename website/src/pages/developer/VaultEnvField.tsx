@@ -12,7 +12,8 @@ import { referencedVaultName, SECRET_REF_PREFIX } from './agentEnvMap'
 const SECRET_PREVIEW = '••••••••'
 
 export const CONFIG_QUERY_KEY = ['kirocrewConfig']
-export const SECRETS_QUERY_KEY = ['secrets']
+/** The harness cards' own listing (`GET /api/harness-keys`), not Settings > Secrets'. */
+export const HARNESS_KEYS_QUERY_KEY = ['harness-keys']
 /** A field's Save or Remove. A card that would unmount its fields (the Strands
  *  provider picker) waits while one runs, so the field's outcome is not dropped. */
 export const FIELD_WRITE_KEY = ['vaultEnvFieldWrite']
@@ -118,7 +119,9 @@ export function VaultEnvField({
   const refresh = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: CONFIG_QUERY_KEY }),
-      qc.invalidateQueries({ queryKey: SECRETS_QUERY_KEY }),
+      qc.invalidateQueries({ queryKey: HARNESS_KEYS_QUERY_KEY }),
+      // Settings > Secrets lists the same vault.
+      qc.invalidateQueries({ queryKey: ['secrets'] }),
     ])
 
   // The map as in force now, read at write time rather than taken from the render.
@@ -130,7 +133,7 @@ export function VaultEnvField({
     mutationKey: FIELD_WRITE_KEY,
     mutationFn: (value: string) => serial(async () => {
       const before = await freshEnv()
-      await api.secretsSave(own, value)
+      await api.harnessKeySave(own, value)
       // Replacing a value the map already names: the vault write was the whole
       // change, so there is no reference to write.
       if (before[target.env] === `${SECRET_REF_PREFIX}${own}`) return

@@ -13250,7 +13250,13 @@
         "card_summary_safety_notes_many": "{{count}} remarques de sécurité",
         "card_summary_safety_notes_other": "{{count}} remarques de sécurité",
         "card_summary_runs_without_asking": "Certains outils peuvent s’exécuter sans demander",
-        "missing_agent_summary": "Un agent manque ?"
+        "missing_agent_summary": "Un agent manque ?",
+        "hosted_unavailable": "Non disponible sur {{server}}",
+        "hosted_this_server": "ce serveur",
+        "hosted_line_local_browser_only": "Non disponible sur {{server}} : {{name}} se connecte uniquement via un navigateur sur la machine de la Crew, que personne utilisant cette Crew ne peut atteindre.",
+        "hosted_line_no_terminal": "Non disponible sur {{server}} : {{name}} se connecte depuis un terminal, et cette Crew n'a pas de Terminal que vous pouvez ouvrir. Une Crew personnelle en propose un.",
+        "hosted_line_server_managed": "Non disponible sur {{server}} : le serveur gère le compte Kiro de cette Crew et ne fournit aucune clé utilisable par {{name}}.",
+        "hosted_line_generic": "Non disponible sur {{server}} : sa connexion ne peut pas être terminée depuis votre navigateur."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Superpose au chat un diagnostic en direct du défilement et des ancres",

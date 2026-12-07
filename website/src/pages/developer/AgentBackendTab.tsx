@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans } from 'react-i18next'
 import { Check, CircleHelp, TriangleAlert, X } from 'lucide-react'
 
-import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, mcpWholeServerDeny, setupMarkerErrorBody, setupMarkerErrorMessage } from '../../api/acpBackend'
+import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLine, mcpWholeServerDeny, setupMarkerErrorBody, setupMarkerErrorMessage } from '../../api/acpBackend'
 import { api } from '../../api/client'
 import type { AcpBackendProbe } from '../../api/client'
 import ErrorBoundary from '../../components/ErrorBoundary'
@@ -1017,6 +1017,12 @@ export function AgentBackendTab() {
           {i18nT('pages.developer.agentBackendTab.not_offered_by_this_build')}
         </p>
       )
+    if (hostedUnavailable(row))
+      return (
+        <p data-testid="agent-harness-hosted-unavailable" className="text-[13px] leading-relaxed text-text">
+          {hostedUnavailableLine(row)}
+        </p>
+      )
     if (row?.sandbox_refusal)
       return <p className="text-[13px] leading-relaxed text-text">{sandboxRefusalLine(value)}</p>
     if (row?.installed === 'missing')
@@ -1498,7 +1504,7 @@ export function AgentBackendTab() {
                         {i18nT('pages.developer.agentBackendTab.kiro_row_runs_on_kas')}
                       </p>
                     )}
-                    {!buildExcluded(value) && !row?.sandbox_refusal && !isCurrent && !kiroRowRunsOnKas && (
+                    {!buildExcluded(value) && !row?.sandbox_refusal && !hostedUnavailable(row) && !isCurrent && !kiroRowRunsOnKas && (
                       <p className="mb-0 text-[12px] leading-relaxed text-muted">
                         {i18nT('pages.developer.agentBackendTab.use_switches_new_sessions', {
                           current: nameOf(current),
