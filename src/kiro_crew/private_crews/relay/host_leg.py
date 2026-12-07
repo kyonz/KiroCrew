@@ -81,7 +81,7 @@ from kiro_crew.relay_client.protocol import (
 logger = logging.getLogger(__name__)
 
 #: What a viewer's WebSocket closes with when their access to the Crew ends: a
-#: policy violation, since the viewer no longer may hold it.
+#: policy violation, since the viewer may not hold it now.
 WS_CLOSE_ACCESS_REVOKED = 1008
 #: The failure a viewer's in-flight request ends with when their access ends.
 ERR_ACCESS_REVOKED = "access_revoked"

@@ -56,7 +56,7 @@ class RelayHub(Protocol):
         ...
 
     async def recheck_viewers(self, crew_id: str) -> int:
-        """End the Crew's streams of every viewer who may no longer open it; how many."""
+        """End the Crew's streams of every viewer who may not open it now; how many."""
         ...
 
 
@@ -119,7 +119,7 @@ async def end_viewer_access(
     """End open streams whose viewer just lost access; never fails the caller.
 
     With ``member_id``, that member's streams (on ``crew_id``, or every Crew); with
-    ``crew_id`` alone, the Crew's viewers who may no longer open it.
+    ``crew_id`` alone, the Crew's viewers who may not open it now.
     """
     hub = ctx.hub
     if hub is None:

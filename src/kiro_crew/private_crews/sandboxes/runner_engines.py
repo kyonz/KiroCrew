@@ -354,6 +354,7 @@ def process_base_env(environ: Mapping[str, str]) -> dict[str, str]:
     """The part of the runner's ``environ`` a process Crew starts from."""
     return {k: v for k, v in environ.items() if k.upper() in PROCESS_ENV_KEYS}
 
+
 #: What ``join`` passes on to a process Crew's gateway: an ephemeral port of its own.
 PROCESS_GATEWAY_ARGS = ("--", "--port", "auto")
 

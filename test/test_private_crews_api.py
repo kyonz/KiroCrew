@@ -542,7 +542,7 @@ async def test_removing_a_share_ends_access_on_the_next_request(tmp_path: Path) 
         assert status == 200
         status, _b, _h = await ada.request("DELETE", f"{base}/{body['share']['id']}")
         assert status == 204
-        # The relay ends the open streams of whoever no longer may open the Crew.
+        # The relay ends the open streams of whoever may not open the Crew now.
         assert e.hub.ended == [("", crew["id"])]
         status, _b, _h = await bob.get(f"/api/v1/crews/{crew['id']}")
         assert status == 404

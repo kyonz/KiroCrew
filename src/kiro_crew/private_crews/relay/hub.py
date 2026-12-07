@@ -74,7 +74,7 @@ class RelayHubImpl:
         return ended
 
     async def recheck_viewers(self, crew_id: str) -> int:
-        """End the streams on ``crew_id`` of every viewer who may no longer open it."""
+        """End the streams on ``crew_id`` of every viewer who may not open it now."""
         conns = [c for c in self._connections.values() if c.crew_id == crew_id]
         if not conns:
             return 0
@@ -88,7 +88,9 @@ class RelayHubImpl:
                     crew is not None
                     and member is not None
                     and member.is_active
-                    and (crew.owner_id == member.id or await store.call(store.can_open, member, crew))
+                    and (
+                        crew.owner_id == member.id or await store.call(store.can_open, member, crew)
+                    )
                 )
                 if not allowed:
                     ended += await conn.end_viewer(member_id)
