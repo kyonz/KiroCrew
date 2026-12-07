@@ -21,11 +21,11 @@ An owner of the :mod:`kiro_crew.config.sections` facade; it never imports the fa
 from __future__ import annotations
 
 import logging
-import re
-import unicodedata
+import re as _re
+import unicodedata as _unicodedata
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit as _urlsplit
 
 from kiro_crew.config.fields import _meta, _safe_bool, _safe_dict
 from kiro_crew.config.sections_defaults import SectionReader
@@ -41,15 +41,15 @@ SUPPORT_URL_MAX = 2048
 #: The most nav surfaces one config may hide.
 HIDDEN_SURFACES_MAX = 64
 #: A nav surface id: the ids the dashboard's surface registry uses.
-HIDDEN_SURFACE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+HIDDEN_SURFACE_RE = _re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 #: A ``<meta name=theme-color>`` value.
-THEME_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+THEME_COLOR_RE = _re.compile(r"^#[0-9a-fA-F]{6}$")
 #: The two uploaded asset kinds, each a field naming its stored file.
 WHITE_LABEL_ASSET_KINDS: tuple[str, ...] = ("logo", "favicon")
 #: An uploaded asset's stored file name: kind, the first 12 hex digits of the
 #: content's sha256, and the extension of the sniffed format. Only the upload route
 #: writes it, so the name doubles as the asset's cache version.
-ASSET_FILE_RE = re.compile(r"^(logo|favicon)-([0-9a-f]{12})\.(png|jpg|webp|ico)$")
+ASSET_FILE_RE = _re.compile(r"^(logo|favicon)-([0-9a-f]{12})\.(png|jpg|webp|ico)$")
 
 #: The fields the owner write route accepts. ``logo`` and ``favicon`` are set only
 #: by the asset upload route, which also stores the file they name.
@@ -158,7 +158,7 @@ class WhiteLabelFieldError(ValueError):
 
 
 def _has_control_chars(value: str) -> bool:
-    return any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in value)
+    return any(_unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in value)
 
 
 def _check_name(name: str, value: object, limit: int) -> str:
@@ -209,7 +209,7 @@ def _check_support_url(value: object) -> str:
     if len(url) > SUPPORT_URL_MAX or _has_control_chars(url) or any(c.isspace() for c in url):
         raise WhiteLabelFieldError("support_url", "support_url must be an https link")
     try:
-        parts = urlsplit(url)
+        parts = _urlsplit(url)
         # Read for its check: a malformed port raises ValueError here.
         _ = parts.port
     except ValueError:

@@ -43,7 +43,7 @@ const AGENT_REGISTRY_FILE = path.resolve(
 // Valid tabs from SettingsPage.tsx (fork: KiroACP-only + de-Amazoned, so no
 // provider/secretary/sync/tasks tabs).
 const VALID_TABS = new Set([
-  'branding',
+  'branding', 'embedding',
   'overview', 'imports', 'chat', 'voice', 'display', 'browser', 'skills', 'computer-use',
   'instances', 'security', 'secrets', 'notifications', 'channels', 'developer', 'about',
   'privacy', 'shortcuts', 'connections', 'session-environments', 'agent', 'advanced', 'kiro-account',

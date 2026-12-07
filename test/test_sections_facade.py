@@ -31,6 +31,7 @@ _OWNERS = tuple(
         "tailnet",
         "embedding",
         "shared_crew",
+        "white_label",
         "dashboard",
         "dashboard_hosts",
         "slack",

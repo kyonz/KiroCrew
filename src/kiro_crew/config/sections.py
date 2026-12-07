@@ -557,6 +557,14 @@ from kiro_crew.config.sections_white_label import (  # noqa: F401
     WHITE_LABEL_EDITABLE_FIELDS,
     WhiteLabelConfig,
     WhiteLabelFieldError,
+    _check_asset,
+    _check_bool,
+    _check_field,
+    _check_hidden_surfaces,
+    _check_name,
+    _check_support_url,
+    _check_theme_color,
+    _has_control_chars,
     validate_white_label_patch,
     white_label_config_from,
     white_label_to_dict,
@@ -656,14 +664,4 @@ if TYPE_CHECKING:  # the owner-defined names this module serves, for type checke
     from kiro_crew.config.sections_stt import (  # noqa: F401
         _LAST_WARNED_TRANSCRIBE_LANGUAGES,
         _LAST_WARNED_TRANSCRIBE_VOCABULARY,
-    )
-    from kiro_crew.config.sections_white_label import (  # noqa: F401
-        _check_asset,
-        _check_bool,
-        _check_field,
-        _check_hidden_surfaces,
-        _check_name,
-        _check_support_url,
-        _check_theme_color,
-        _has_control_chars,
     )
