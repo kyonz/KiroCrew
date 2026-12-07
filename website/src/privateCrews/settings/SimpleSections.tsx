@@ -12,7 +12,9 @@ import { Input } from '../../components/ui'
 import ErrorNotice from '../../components/ErrorNotice'
 import { getProductName } from '../../i18n'
 import { i18nT } from '../../i18n/t'
-import { accentTokens, safeLogoUrl } from '../branding'
+import { safeLogoUrl } from '../branding'
+import { deriveBrandAccent } from '../../whiteLabel/brandAccent'
+import { useTheme } from '../../hooks/useTheme'
 import { NumberField, SectionFrame, TextField } from './fields'
 import { type Doc, str, useSectionEditor } from './useSectionEditor'
 
@@ -27,14 +29,15 @@ function themeAccent(): string {
 function BrandPreview({ doc }: { doc: Doc }) {
   const name = str(doc.product_name) || getProductName()
   const logo = safeLogoUrl(str(doc.logo_url))
-  const accent = accentTokens(str(doc.accent_color))
+  const { theme } = useTheme()
+  const accent = deriveBrandAccent(str(doc.accent_color), theme)
   const mascot = doc.mascot !== false
   return (
     <div
       aria-label={i18nT('privateCrews.branding.preview')}
       role="img"
       className="flex items-center gap-3 rounded-xl border border-border bg-bg-elevated p-4"
-      style={accent ? (accent as React.CSSProperties) : undefined}
+      style={accent ? ({ ...accent } as React.CSSProperties) : undefined}
       data-testid="branding-preview"
     >
       {logo

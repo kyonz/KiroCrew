@@ -46,34 +46,9 @@ export function reducedMotion() {
 
 // -- branding ----------------------------------------------------------------
 
-let mascot = true;
-let accent = '';
-
-/**
- * Take the mascot switch and the accent from GET /api/v1/info. With `mascot`
- * off every surface draws its plain mark instead of a ghost; with an
- * `accent_color` the Crew faces sit on that colour rather than on the seeded
- * palette, the way the dashboard draws them with `hueTile` off.
- */
-export function applyBranding(info) {
-  if (!info) return;
-  const nextMascot = info.mascot !== false;
-  const nextAccent = typeof info.accent_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(info.accent_color) ? info.accent_color : '';
-  if (nextMascot === mascot && nextAccent === accent) return;
-  mascot = nextMascot;
-  accent = nextAccent;
-  // Every element re-renders on this event (KcElement), so a switch made in
-  // Settings reaches the screens already open.
-  document.dispatchEvent(new CustomEvent('kc-strings-changed'));
-}
-
-export function mascotOn() {
-  return mascot;
-}
-
-export function brandAccent() {
-  return accent;
-}
+// The mascot switch and the accent live in brand.js, beside the accent sheet,
+// so base.js can load them without importing the art.
+export { applyBranding, brandAccent, mascotOn } from '../brand.js';
 
 // -- art ------------------------------------------------------------------------
 

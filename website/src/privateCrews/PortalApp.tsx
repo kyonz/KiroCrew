@@ -11,7 +11,8 @@ import { i18nT } from '../i18n/t'
 import { BrandingValueProvider } from '../hooks/useBranding'
 import ErrorNotice from '../components/ErrorNotice'
 import { Btn } from '../components/ui'
-import { applyAccent, brandingFromInfo } from './branding'
+import { brandingFromInfo } from './branding'
+import { applyBrandAccent } from '../whiteLabel/brandAccent'
 import { BootScreen } from './GhostLoader'
 import { errorText, useMe, useServerInfo, useSignOutOnUnauthorized } from './queries'
 import { ROUTES } from './routes'
@@ -78,7 +79,7 @@ export function PortalApp() {
   const { pathname } = useLocation()
   const productName = info.data?.product_name || getProductName()
 
-  useEffect(() => { applyAccent(info.data?.accent_color) }, [info.data?.accent_color])
+  useEffect(() => { applyBrandAccent(info.data?.accent_color) }, [info.data?.accent_color])
   useEffect(() => { document.title = productName }, [productName])
 
   let screen: ReactNode

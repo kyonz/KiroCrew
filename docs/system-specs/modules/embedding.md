@@ -363,6 +363,12 @@ is at most 64 characters, contains none of `url(`, `;`, `{`, `}`, `<`, `\`, and
 passes `sanitizeCssValue`. One bad token refuses the whole request. Tokens
 need `allow_theme_overrides`; a mode does not.
 
+The same token names theme a Private Shared Crews server's web components
+(`/portal/embed.js`), set as CSS custom properties on the host page, so a host
+that frames a Crew and places portal elements beside it styles both with one
+token object; an organization colour derives the same accent family on both
+([private-crews](private-crews.md), "Theming the components").
+
 ### Settings > Embedding
 
 `pages/settings/EmbeddingPanel.tsx`, tab `embedding`, hidden from a viewer the

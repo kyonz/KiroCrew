@@ -1,44 +1,59 @@
 /*
  * Design tokens for the portal's components.
  *
- * Every component adopts this sheet into its shadow root. The public surface is
- * the `--kc-*` custom properties: set any of them on an ancestor (or on
- * `:root`) and every component below it follows, light and dark. A component
- * only ever reads the private `--_*` names below, each resolved from its public
- * name with a default, so an unset public property falls back here instead of
- * inheriting an empty value.
+ * Every component adopts this sheet into its shadow root. The public styling
+ * surface is the dashboard's own theme tokens (website/docs/theming-contract.md):
+ * `--bg`, `--card`, `--text`, `--accent`… set on an ancestor (or on `:root`)
+ * reach every component below it, so a host page sets the same tokens it passes
+ * to the embed SDK's `setTheme({tokens})`. Unset, each falls back to the
+ * dashboard's stock Kiro palette (`kiro-light` / `kiro-dark` in
+ * website/src/styles/theme-palettes.css), light or dark with the system.
+ *
+ * The older `--kc-*` names still work, and a `--kc-*` name wins over the
+ * dashboard name it aliases: it names only these elements, so a host page can
+ * keep a generic `--bg` of its own and still give the portal a different one.
+ * The rest of the surface (radii, spacing, widths, `--kc-backdrop`) has no
+ * dashboard token and stays `--kc-*` only.
+ *
+ * An organization's `accent_color` (`GET /api/v1/info`) arrives as the private
+ * `--_brand-*` family that `brand.js` paints with the dashboard's own derivation
+ * (`brand-accent.js`), between a host's tokens and the stock accent.
+ *
+ * A component only ever reads the private `--_*` names below, each resolved
+ * from its public names with a default, so an unset public property falls back
+ * here instead of inheriting an empty value.
  */
 
 :host,
 :root {
-  --_font: var(--kc-font, "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif);
-  --_font-mono: var(--kc-font-mono, ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace);
+  --_font: var(--kc-font, var(--font-body, "Space Grotesk", "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif));
+  --_font-mono: var(--kc-font-mono, var(--mono, "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace));
   --_font-size: var(--kc-font-size, 14px);
 
-  --_bg: var(--kc-bg, #ffffff);
-  --_surface: var(--kc-surface, #ffffff);
-  --_surface-2: var(--kc-surface-2, #f7f7f8);
-  --_surface-hover: var(--kc-surface-hover, #f1f1f3);
-  --_sidebar: var(--kc-sidebar, #fafafa);
-  --_fg: var(--kc-fg, #4a464f);
-  --_fg-strong: var(--kc-fg-strong, #19161d);
-  --_muted: var(--kc-muted, #6b6673);
-  --_border: var(--kc-border, #e6e6ea);
-  --_border-strong: var(--kc-border-strong, #d4d4d8);
+  --_bg: var(--kc-bg, var(--bg, #ffffff));
+  --_surface: var(--kc-surface, var(--card, #ffffff));
+  --_surface-2: var(--kc-surface-2, var(--bg-accent, #f5f5f5));
+  --_surface-hover: var(--kc-surface-hover, var(--bg-hover, #f0f0f0));
+  --_sidebar: var(--kc-sidebar, var(--panel, #fafafa));
+  --_fg: var(--kc-fg, var(--text, #4a464f));
+  --_fg-strong: var(--kc-fg-strong, var(--text-strong, #19161d));
+  --_muted: var(--kc-muted, var(--muted, #5e5966));
+  --_border: var(--kc-border, var(--border, #e4e4e7));
+  --_border-strong: var(--kc-border-strong, var(--border-strong, #d4d4d8));
 
-  --_accent: var(--kc-accent, #8e48ff);
-  --_accent-fg: var(--kc-accent-fg, #ffffff);
-  --_accent-hover: var(--kc-accent-hover, color-mix(in srgb, var(--_accent) 86%, #000));
-  --_accent-subtle: var(--kc-accent-subtle, color-mix(in srgb, var(--_accent) 11%, transparent));
+  --_accent: var(--kc-accent, var(--accent, var(--_brand-accent, #8e48ff)));
+  --_accent-fg: var(--kc-accent-fg, var(--accent-fg, var(--_brand-accent-fg, #ffffff)));
+  --_accent-hover: var(--kc-accent-hover, var(--accent-hover, var(--_brand-accent-hover, #7a35e0)));
+  --_accent-subtle: var(--kc-accent-subtle, var(--accent-subtle, var(--_brand-accent-subtle, rgba(142, 72, 255, 0.12))));
   --_accent-text: var(--kc-accent-text, color-mix(in srgb, var(--_accent) 88%, #000));
-  --_focus: var(--kc-focus, var(--_accent));
+  --_focus: var(--kc-focus, var(--ring, var(--_brand-ring, var(--_accent))));
 
-  --_ok: var(--kc-ok, #0f8a4b);
-  --_warn: var(--kc-warn, #a16b00);
-  --_danger: var(--kc-danger, #d92544);
-  --_danger-fg: var(--kc-danger-fg, #ffffff);
-  --_info: var(--kc-info, #2f5fb3);
-  --_neutral: var(--kc-neutral, #6b6673);
+  --_ok: var(--kc-ok, var(--ok, #008543));
+  --_warn: var(--kc-warn, var(--warn, #a38a00));
+  --_danger: var(--kc-danger, var(--danger, #d92544));
+  --_danger-fg: var(--kc-danger-fg, var(--danger-fg, #ffffff));
+  --_info: var(--kc-info, var(--info, #285092));
+  --_neutral: var(--kc-neutral, var(--_muted));
 
   --_radius-sm: var(--kc-radius-sm, 6px);
   --_radius: var(--kc-radius, 10px);
@@ -56,9 +71,9 @@
   --_s10: calc(var(--_space) * 10);
   --_s12: calc(var(--_space) * 12);
 
-  --_shadow-sm: var(--kc-shadow-sm, 0 1px 2px rgba(16, 12, 24, 0.05));
-  --_shadow: var(--kc-shadow, 0 1px 2px rgba(16, 12, 24, 0.04), 0 4px 14px rgba(16, 12, 24, 0.06));
-  --_shadow-lg: var(--kc-shadow-lg, 0 24px 60px rgba(16, 12, 24, 0.18), 0 2px 8px rgba(16, 12, 24, 0.08));
+  --_shadow-sm: var(--kc-shadow-sm, var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06)));
+  --_shadow: var(--kc-shadow, var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04)));
+  --_shadow-lg: var(--kc-shadow-lg, var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.12)));
   --_backdrop: var(--kc-backdrop, rgba(20, 16, 28, 0.42));
 
   --_content-width: var(--kc-content-width, 1120px);
@@ -70,31 +85,30 @@
 @media (prefers-color-scheme: dark) {
   :host,
   :root {
-    --_bg: var(--kc-bg, #16131a);
-    --_surface: var(--kc-surface, #1e1a23);
-    --_surface-2: var(--kc-surface-2, #24202a);
-    --_surface-hover: var(--kc-surface-hover, #2b2632);
-    --_sidebar: var(--kc-sidebar, #1a171e);
-    --_fg: var(--kc-fg, #d9d6de);
-    --_fg-strong: var(--kc-fg-strong, #f4f3f6);
-    --_muted: var(--kc-muted, #9a95a3);
-    --_border: var(--kc-border, #322c39);
-    --_border-strong: var(--kc-border-strong, #463f4f);
+    --_bg: var(--kc-bg, var(--bg, #19161d));
+    --_surface: var(--kc-surface, var(--card, #211d25));
+    --_surface-2: var(--kc-surface-2, var(--bg-accent, #1c1922));
+    --_surface-hover: var(--kc-surface-hover, var(--bg-hover, #28242e));
+    --_sidebar: var(--kc-sidebar, var(--panel, #211d25));
+    --_fg: var(--kc-fg, var(--text, #dcdadf));
+    --_fg-strong: var(--kc-fg-strong, var(--text-strong, #f2f1f4));
+    --_muted: var(--kc-muted, var(--muted, #938f9b));
+    --_border: var(--kc-border, var(--border, #352f3d));
+    --_border-strong: var(--kc-border-strong, var(--border-strong, #4a464f));
 
-    --_accent-hover: var(--kc-accent-hover, color-mix(in srgb, var(--_accent) 84%, #fff));
-    --_accent-subtle: var(--kc-accent-subtle, color-mix(in srgb, var(--_accent) 20%, transparent));
+    --_accent-hover: var(--kc-accent-hover, var(--accent-hover, var(--_brand-accent-hover, #9f63ff)));
+    --_accent-subtle: var(--kc-accent-subtle, var(--accent-subtle, var(--_brand-accent-subtle, rgba(178, 127, 255, 0.16))));
     --_accent-text: var(--kc-accent-text, color-mix(in srgb, var(--_accent) 62%, #fff));
 
-    --_ok: var(--kc-ok, #3ccf86);
-    --_warn: var(--kc-warn, #e8bd52);
-    --_danger: var(--kc-danger, #ff5a6e);
-    --_info: var(--kc-info, #7ea6ec);
-    --_neutral: var(--kc-neutral, #9a95a3);
+    --_ok: var(--kc-ok, var(--ok, #008543));
+    --_warn: var(--kc-warn, var(--warn, #e0b94d));
+    --_danger: var(--kc-danger, var(--danger, #f94359));
+    --_danger-fg: var(--kc-danger-fg, var(--danger-fg, #000000));
+    --_info: var(--kc-info, var(--info, #6f9ae0));
 
-    --_shadow-sm: var(--kc-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.3));
-    --_shadow: var(--kc-shadow, 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.25));
-    --_shadow-lg: var(--kc-shadow-lg, 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04));
+    --_shadow-sm: var(--kc-shadow-sm, var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.3)));
+    --_shadow: var(--kc-shadow, var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.02)));
+    --_shadow-lg: var(--kc-shadow-lg, var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.45)));
     --_backdrop: var(--kc-backdrop, rgba(6, 4, 10, 0.62));
   }
 }
-
