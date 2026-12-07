@@ -394,9 +394,16 @@ def make_client(
     rng: Optional[random.Random] = None,
     monotonic: Any = None,
     crew_url: Optional[str] = None,
+    loopback_http: bool = False,
 ) -> tuple[RelayClient, StaticHostTokenSource, LoopbackIngress]:
     source = source or StaticHostTokenSource(
-        HostCredential(TOKEN, crew_url=crew_url, crew_kind="personal", owner_user_id=OWNER)
+        HostCredential(
+            TOKEN,
+            crew_url=crew_url,
+            crew_kind="personal",
+            owner_user_id=OWNER,
+            loopback_http=loopback_http,
+        )
     )
     if isinstance(crew, FakeCrew):
         port, gateway = crew.port, crew.gateway

@@ -695,15 +695,37 @@ def crew_url_problem(url: str) -> Optional[str]:
     return None
 
 
-def crew_origin(url: str) -> str:
+def is_loopback_name(host: str) -> bool:
+    """Whether a browser reaches *host* on its own machine's loopback.
+
+    ``localhost``, any ``*.localhost`` name (every browser resolves those to
+    loopback itself, RFC 6761) or a loopback address (:func:`is_loopback_host`).
+    For an origin a browser sends, never for a host this process dials: the
+    resolver here need not map a ``*.localhost`` name to loopback.
+    """
+    name = host.lower()
+    return name == "localhost" or name.endswith(".localhost") or is_loopback_host(host)
+
+
+def crew_origin(url: str, *, loopback_http: bool = False) -> str:
     """The origin a browser sends for a Crew URL :func:`crew_url_problem` accepted.
 
     Rebuilt from the parsed parts, so letter case, a trailing slash or an empty
     ``?`` in the URL never yields an origin that no request carries.
+
+    *loopback_http* says the Crew's relay is a plain ``http`` server on this
+    machine's loopback (a Private Shared Crews ``--dev`` server), which serves
+    the Crew at the ``http`` spelling of its URL: the origin is then
+    ``http://<host>[:<port>]``, but only when the host is a loopback name
+    (:func:`is_loopback_name`). Any other host keeps the ``https`` origin.
     """
     parts = urlsplit(url)
+    host = parts.hostname or ""
+    if loopback_http and is_loopback_name(host):
+        port = f":{parts.port}" if parts.port not in (None, 80) else ""
+        return f"http://{host}{port}"
     port = f":{parts.port}" if parts.port not in (None, 443) else ""
-    return f"https://{parts.hostname}{port}"
+    return f"https://{host}{port}"
 
 
 def truncate_utf8(text: str, limit: int) -> str:

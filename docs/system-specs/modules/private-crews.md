@@ -270,6 +270,16 @@ or deleted Crew, or a revoked key, is `AccessDeniedException` reason
 `CREW_ACCESS_NOT_GRANTED`. A host token is minted when the call leaves out
 `leaseVersion` or the held token has less than 90 s left.
 
+`crewUrl` is always the `https://` spelling (`advertised_crew_url`), because the
+Crew and the console's list both accept only an `https://` Crew URL. On a loopback
+`http` dev server the browser opens the Crew at `http://<endpoint>.crews.localhost:<port>`
+instead, so a Crew whose lease URL is a loopback `http` URL registers that `http`
+origin among its allowed origins (`relay_client.protocol.crew_origin` with
+`HostCredential.loopback_http`), and only when the Crew URL's host is a loopback
+name (`localhost`, `*.localhost` or a loopback address). Any other host, and every
+Crew leasing from an `https://` server, keeps the `https://` origin, so a plain
+`http` origin is never trusted off this machine.
+
 ### Host leg (`private_crews.relay.host_leg`)
 
 `GET /_relay/host`, upgraded to a WebSocket, `Authorization: Bearer <host token>`.

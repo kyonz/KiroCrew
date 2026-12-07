@@ -440,6 +440,62 @@ def test_the_crew_origin_is_what_a_browser_sends(url: str, origin: str) -> None:
     assert protocol.crew_origin(url) == expected
 
 
+@pytest.mark.parametrize(
+    ("url", "origin"),
+    [
+        (
+            "https://k7qm3x2vtzr4hbn6cwapfe5dj3.crews.localhost:8471/",
+            "http://{}.crews.localhost:8471",
+        ),
+        (
+            "https://K7QM3X2VTZR4HBN6CWAPFE5DJ3.Crews.LocalHost:8471",
+            "http://{}.crews.localhost:8471",
+        ),
+        ("https://k7qm3x2vtzr4hbn6cwapfe5dj3.crews.localhost", "http://{}.crews.localhost"),
+        ("https://localhost:8471", "http://localhost:8471"),
+        ("https://127.0.0.1:8471", "http://127.0.0.1:8471"),
+    ],
+    ids=["dev-server", "upper-case", "port-80", "localhost", "loopback-address"],
+)
+def test_a_loopback_http_relay_gives_a_loopback_crew_the_http_origin(url: str, origin: str) -> None:
+    assert protocol.crew_origin(url, loopback_http=True) == origin.format(
+        "k7qm3x2vtzr4hbn6cwapfe5dj3"
+    )
+    # Without a loopback http relay the same URL keeps its https origin.
+    assert protocol.crew_origin(url).startswith("https://")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://k7qm3x2vtzr4hbn6cwapfe5dj3.us-east-1.relay.example",
+        "https://k7qm3x2vtzr4hbn6cwapfe5dj3.crews.localhost.example.com:8471",
+        "https://k7qm3x2vtzr4hbn6cwapfe5dj3.notlocalhost:8471",
+        "https://10.0.0.5:8471",
+    ],
+    ids=["public", "localhost-label-inside", "localhost-suffix-no-dot", "private-address"],
+)
+def test_a_host_that_is_not_loopback_never_gets_an_http_origin(url: str) -> None:
+    assert protocol.crew_origin(url, loopback_http=True).startswith("https://")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://k7qm3x2vtzr4hbn6cwapfe5dj3.us-east-1.relay.example",
+        "http://k7qm3x2vtzr4hbn6cwapfe5dj3.crews.localhost:8471",
+    ],
+    ids=["public", "loopback"],
+)
+def test_an_http_crew_url_is_still_refused_from_a_lease_or_credential(url: str) -> None:
+    from kiro_crew.relay_client.token_source import HostCredential
+
+    # The http origin is derived by the Crew itself; no source can hand one over.
+    assert protocol.crew_url_problem(url) is not None
+    with pytest.raises(ValueError):
+        HostCredential("a.b.c", crew_url=url, loopback_http=True)
+
+
 def test_a_crew_url_with_a_port_that_is_not_a_number_is_refused() -> None:
     assert protocol.crew_url_problem("https://crew.example:http") is not None
 

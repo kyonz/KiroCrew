@@ -142,9 +142,9 @@ def advertised_crew_url(ctx: ServerContext, endpoint_id: str) -> str:
     """The Crew's relay URL as a lease or list answer names it: always ``https``.
 
     Both callers accept only an ``https://`` origin. On a loopback ``http`` dev
-    server the browser's origin is the ``http`` spelling, which the Crew then does
-    not list among its allowed origins; a dev server is for trying the flow, and a
-    real deployment serves ``https``.
+    server the browser's origin is the ``http`` spelling: the Crew lists that one
+    among its allowed origins itself, because its lease service is a loopback
+    ``http`` URL (``relay_client.protocol.crew_origin``).
     """
     parts = urlsplit(ctx.config.crew_url(endpoint_id))
     return urlunsplit(("https",) + tuple(parts[1:]))  # type: ignore[arg-type]

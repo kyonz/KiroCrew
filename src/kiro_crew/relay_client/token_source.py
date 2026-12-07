@@ -38,7 +38,11 @@ class HostCredential:
     settings. ``crew_kind`` (``personal`` or ``team``) and ``owner_user_id`` (a
     personal Crew's owner) bind the host connection in the dashboard's relay
     ingress; a source that leaves them as ``None`` lets the client read them from
-    the host token's own ``kind`` and ``sub`` claims.
+    the host token's own ``kind`` and ``sub`` claims. ``loopback_http`` is set
+    only by a lease from a plain ``http`` lease service on loopback (a Private
+    Shared Crews ``--dev`` server), and makes the Crew's origin the ``http``
+    spelling of ``crew_url`` when its host is a loopback name
+    (:func:`~kiro_crew.relay_client.protocol.crew_origin`).
     """
 
     token: str = field(repr=False)
@@ -46,6 +50,7 @@ class HostCredential:
     crew_url: Optional[str] = None
     crew_kind: Optional[str] = None
     owner_user_id: Optional[str] = None
+    loopback_http: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.token, str) or not self.token or not self.token.isascii():

@@ -1114,6 +1114,41 @@ async def test_the_crew_url_from_the_token_source_wins() -> None:
             await stop(client, ingress)
 
 
+@pytest.mark.parametrize(
+    ("crew_url", "origin"),
+    [
+        (
+            "https://k7qm3x2vtzr4hbn6cwapfe5dj3.crews.localhost:8471/",
+            "http://k7qm3x2vtzr4hbn6cwapfe5dj3.crews.localhost:8471",
+        ),
+        (
+            "https://k7qm3x2vtzr4hbn6cwapfe5dj3.eu-central-1.relay.example/",
+            "https://k7qm3x2vtzr4hbn6cwapfe5dj3.eu-central-1.relay.example",
+        ),
+    ],
+    ids=["loopback-name", "public-name"],
+)
+async def test_a_loopback_http_lease_registers_the_http_origin_for_a_loopback_name_only(
+    crew_url: str, origin: str
+) -> None:
+    connected: list[str] = []
+
+    async def on_connect(url: str) -> None:
+        connected.append(url)
+
+    async with FakeRelay() as relay, FakeCrew() as crew:
+        client, _, ingress = make_client(relay, crew, crew_url=crew_url, loopback_http=True)
+        client.register_callbacks(on_connect=on_connect, on_disconnect=None)
+        await client.start()
+        try:
+            leg = await relay.next_leg()
+            await leg.handshake()
+            await async_wait_until(lambda: connected)
+            assert connected == [origin]
+        finally:
+            await stop(client, ingress)
+
+
 async def test_stop_while_dialling_returns() -> None:
     async with FakeRelay() as relay, FakeCrew() as crew:
         client, _, ingress = make_client(relay, crew)

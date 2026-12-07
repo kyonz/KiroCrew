@@ -611,6 +611,19 @@ def lease_url_is_loopback(url: str) -> bool:
     return bool(host) and is_loopback_host(host or "")
 
 
+def lease_url_is_loopback_http(url: str) -> bool:
+    """Whether the lease service is a plain ``http`` server on this machine's loopback.
+
+    That is a Private Shared Crews ``--dev`` server, which serves the Crew's own URL
+    over ``http`` too (``HostCredential.loopback_http``).
+    """
+    try:
+        scheme = urlsplit(url).scheme
+    except ValueError:
+        return False
+    return scheme == "http" and lease_url_is_loopback(url)
+
+
 def dial_url(url: str, *, local_test: bool = False) -> Optional[str]:
     """The URL the host leg dials for a lease answer's ``hostUrl``, or ``None``.
 
@@ -840,6 +853,7 @@ class LeaseHostTokenSource:
         self._built_in_url = built_in_url
         # Only a lease service on loopback may name a plaintext loopback test relay.
         self._local_test = lease_url_is_loopback(lease_url)
+        self._loopback_http = lease_url_is_loopback_http(lease_url)
         # The TokenType header, or None for a sign-in that sends none.
         self._token_type = token_type
         # A personal Crew's profile ARN reader, or None: not personal, requests as today.
@@ -1411,7 +1425,10 @@ class LeaseHostTokenSource:
             else:
                 try:
                     credential = HostCredential(
-                        token=answer.host_token, host_url=answer.host_url, crew_url=answer.crew_url
+                        token=answer.host_token,
+                        host_url=answer.host_url,
+                        crew_url=answer.crew_url,
+                        loopback_http=self._loopback_http,
                     )
                 except ValueError:
                     logger.warning(

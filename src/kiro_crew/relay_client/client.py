@@ -587,7 +587,9 @@ class RelayClient:
         )
         # The URL joins the allowed origins, which an Origin header matches
         # exactly; a lease answer names the URL with a trailing slash.
-        url = crew_origin(url)
+        url = crew_origin(
+            url, loopback_http=self._credential is not None and self._credential.loopback_http
+        )
         if self._credential is not None and conn.credential is not self._credential:
             # A new host token arrived while this connection was opening.
             try:
