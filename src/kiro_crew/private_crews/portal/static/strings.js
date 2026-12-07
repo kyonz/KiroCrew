@@ -480,7 +480,7 @@ const catalog = {
   'settings.run_as.kinds': 'Crews that may use it',
   'settings.run_as.kinds_required': 'Choose at least one kind of Crew.',
   'settings.run_as.groups': 'Limit to groups',
-  'settings.run_as.groups_hint': 'Only members of these groups may choose it; administrators always may. Empty lets everyone. Anyone who works in a Crew on it can read its key through the Crew’s agent.',
+  'settings.run_as.groups_hint': 'Only members of these groups may choose it. Write each as provider:group; a bare name works when one identity provider is set. Administrators always may. Empty lets everyone. Anyone who works in a Crew on it can read its key through the Crew’s agent.',
   'settings.run_as.limited': 'Groups: {groups}',
   'settings.run_as.defaults_title': 'Defaults',
   'settings.run_as.defaults_hint': 'What a new Crew runs on unless its creator picks something else. A service account limited to groups cannot be a default.',

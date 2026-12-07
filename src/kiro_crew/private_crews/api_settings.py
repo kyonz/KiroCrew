@@ -63,13 +63,13 @@ from kiro_crew.private_crews.settings import (
     settings_of,
 )
 from kiro_crew.private_crews.store import ROLE_MEMBER, ROLES, Store, WebSession
-from kiro_crew.private_crews.web_auth import SESSION_KEY
 from kiro_crew.private_crews.store_accounts import (
     LOCAL_PROVIDER,
     PASSWORD_LINK_SECONDS,
     USERNAME_RE,
     valid_email,
 )
+from kiro_crew.private_crews.web_auth import SESSION_KEY
 
 #: The ``server.json`` values the portal shows but never edits.
 BOOTSTRAP_KEYS = (

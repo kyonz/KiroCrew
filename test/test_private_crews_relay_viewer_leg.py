@@ -60,7 +60,7 @@ class Setup:
         self.mate = add_member(store, "mate", groups=("eng",))
         self.stranger = add_member(store, "stranger")
         self.crew = running_crew(store, self.owner, kind="team")
-        store.add_share(self.crew.id, "group", "eng", self.owner.id)
+        store.add_share(self.crew.id, "group", self.mate.group_keys[0], self.owner.id)
         self.host = server.crew_host(self.crew)
         self.origin = f"https://{self.host}"
 

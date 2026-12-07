@@ -435,12 +435,14 @@ async def test_sharing_by_email_id_and_group_and_listing_labels(tmp_path: Path) 
         assert status == 201 and body["share"]["label"] == "bob"
         status, body, _ = await ada.post(base, {"member_id": cat.id})
         assert status == 201 and body["share"]["member"]["email"] == "cat@corp.example"
+        # With one identity provider a bare group name is that provider's group.
         status, body, _ = await ada.post(base, {"group": "engineering"})
-        assert status == 201 and body["share"]["label"] == "engineering"
-        status, again, _ = await ada.post(base, {"group": "engineering"})
+        assert status == 201 and body["share"]["label"] == "corp:engineering"
+        status, again, _ = await ada.post(base, {"group": "corp:engineering"})
         assert again["share"]["id"] == body["share"]["id"]
         _s, listed, _h = await ada.get(base)
-        assert sorted(s["label"] for s in listed["shares"]) == ["Cat Stevens", "bob", "engineering"]
+        labels = sorted(s["label"] for s in listed["shares"])
+        assert labels == ["Cat Stevens", "bob", "corp:engineering"]
         _s, crew_now, _h = await ada.get(f"/api/v1/crews/{crew['id']}")
     assert crew_now["crew"]["share_count"] == 3
 
@@ -562,7 +564,7 @@ async def test_directory_finds_active_people_and_groups(tmp_path: Path) -> None:
         assert [m["email"] for m in body["members"]] == ["bob@corp.example"]
         assert set(body["members"][0]) == {"id", "name", "email"}
         _s, body, _h = await ada.get("/api/v1/directory", params={"q": "eng"})
-        assert body["groups"] == ["engineering"]
+        assert body["groups"] == ["corp:engineering"]
         _s, body, _h = await ada.get("/api/v1/directory")
         assert "ada@corp.example" not in [m["email"] for m in body["members"]]
         status, _b, _h = await ada.get("/api/v1/directory", params={"limit": "0"})

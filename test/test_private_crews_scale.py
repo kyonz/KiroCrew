@@ -87,7 +87,7 @@ def test_the_crews_a_member_sees_come_from_index_lookups(store: Store) -> None:
         name="d", kind="team", owner_id=cy.id, profile_id="p", max_per_owner=9
     )
     store.add_share(shared.id, "member", ada.id, bob.id)
-    store.add_share(shared.id, "group", "eng", bob.id)
+    store.add_share(shared.id, "group", bob.group_keys[0], bob.id)
     ada = store.upsert_member(
         provider="okta",
         issuer="https://example.okta.com",
@@ -97,7 +97,7 @@ def test_the_crews_a_member_sees_come_from_index_lookups(store: Store) -> None:
         groups=("eng",),
         make_admin=False,
     )
-    store.add_share(by_group.id, "group", "eng", cy.id)
+    store.add_share(by_group.id, "group", ada.group_keys[0], cy.id)
 
     # Owned first, then by name; a Crew shared twice is listed once.
     assert [c.id for c in store.crews_visible_to(ada)] == [own.id, shared.id, by_group.id]

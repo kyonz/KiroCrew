@@ -92,7 +92,9 @@ def mode_of(value: str) -> str:
 
 
 def _in_groups(member: Member, account: ServiceAccount) -> bool:
-    return not account.groups or member.is_admin or bool(set(member.groups) & set(account.groups))
+    return (
+        not account.groups or member.is_admin or bool(set(member.group_keys) & set(account.groups))
+    )
 
 
 def check_choice(config: RunAsConfig, actor: Member, owner_id: str, kind: str, value: str) -> str:

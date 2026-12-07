@@ -48,6 +48,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
     read_body,
 )
+from kiro_crew.private_crews.config import GROUP_KEY_SEP, group_key
 from kiro_crew.private_crews.context import ServerContext, end_viewer_access
 from kiro_crew.private_crews.store import (
     CREW_KINDS,
@@ -65,7 +66,8 @@ from kiro_crew.private_crews.store import (
 
 TICKET_TTL_SECONDS = 60
 MAX_OPEN_PATH_CHARS = 2048
-MAX_GROUP_CHARS = 256
+#: A group as a provider sends it, plus the ``<provider>:`` that names the provider.
+MAX_GROUP_CHARS = 256 + 64
 
 ACCESS_OWNER = "owner"
 ACCESS_ADMIN = "admin"
@@ -148,7 +150,13 @@ ADD_SHARE_BODY: dict[str, Any] = {
     "properties": {
         "member_id": {"type": "string", "pattern": ids.MEMBER_ID_RE.pattern},
         "email": {"type": "string", "minLength": 3, "maxLength": 254, "x-trim": True},
-        "group": {"type": "string", "minLength": 1, "maxLength": MAX_GROUP_CHARS, "x-trim": True},
+        "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": MAX_GROUP_CHARS,
+            "x-trim": True,
+            "description": "provider:group, or a bare group name when one provider is set.",
+        },
     },
 }
 
@@ -496,12 +504,31 @@ async def list_shares(request: web.Request) -> web.Response:
     return json_ok({"shares": await call(ctx, _share_views_sync, ctx.store, crew.id)})
 
 
+def _group_grantee(ctx: ServerContext, group: str) -> str:
+    """``group`` as ``<provider>:<group>``: a share holds only the provider's group it means.
+
+    Two identity providers can each send a group with the same name, so a bare
+    name is read as the only provider's group and refused when there are several.
+    """
+    provider_ids = [p.id for p in ctx.config.auth.providers]
+    provider, sep, _ = group.partition(GROUP_KEY_SEP)
+    if sep and provider in provider_ids:
+        return group
+    if len(provider_ids) == 1:
+        return group_key(provider_ids[0], group)
+    raise ApiError(
+        400,
+        "group_needs_provider",
+        "Name the group with its identity provider, as provider:group.",
+    )
+
+
 async def _grantee(ctx: ServerContext, crew: Crew, body: dict[str, Any]) -> tuple[str, str]:
     given = [k for k in ("member_id", "email", "group") if body.get(k)]
     if len(given) != 1:
         raise ApiError(400, "invalid_request", "Name exactly one of member_id, email or group.")
     if given == ["group"]:
-        return GRANTEE_GROUP, body["group"]
+        return GRANTEE_GROUP, _group_grantee(ctx, body["group"])
     if given == ["member_id"]:
         grantee = await call(ctx, ctx.store.member, body["member_id"])
     else:

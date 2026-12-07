@@ -71,6 +71,17 @@ RESERVED_ENV_PREFIXES = ("KIROCREW_PRIVATE_CREWS_", "KIROCREW_RELAY_", "KIROCREW
 #: which every Crew on it would share whoever it belongs to.
 IDENTITY_ENV_NAMES = ("KIRO_API_KEY",)
 CREW_KINDS = ("personal", "team")
+#: Joins a provider id and a group name into the key a group share and a service
+#: account's ``groups`` name: two identity providers can each send a group with
+#: the same name. :data:`_ID_RE` keeps it out of a provider id, so the first splits.
+GROUP_KEY_SEP = ":"
+
+
+def group_key(provider: str, group: str) -> str:
+    """The key of ``group`` as ``provider`` sends it."""
+    return f"{provider}{GROUP_KEY_SEP}{group}"
+
+
 RUN_AS_OWNER = "owner"
 RUN_AS_SERVICE_PREFIX = "service:"
 
@@ -833,7 +844,8 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     host = urlsplit(public_url).hostname or ""
     from kiro_crew.private_crews.config_run_as import run_as_config
 
-    run_as = run_as_config(data.get("run_as"))
+    auth = _auth(data.get("auth"), loopback=is_loopback_host(host))
+    run_as = run_as_config(data.get("run_as"), tuple(p.id for p in auth.providers))
     from kiro_crew.private_crews.config_connect import connect_settings
 
     connect = connect_settings(data.get("connect"))
@@ -850,7 +862,7 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         hosted_ui=_bool(data, "hosted_ui", "config", True),
         branding=_branding(data.get("branding")),
         embedding=_embedding(data.get("embedding")),
-        auth=_auth(data.get("auth"), loopback=is_loopback_host(host)),
+        auth=auth,
         profiles=profiles,
         default_profile=default_profile,
         crews_per_member=_int(

@@ -186,7 +186,7 @@ def test_a_team_crew_opens_for_its_owner_members_and_groups(store: Store) -> Non
         name="Team", kind="team", owner_id=owner.id, profile_id="std", max_per_owner=5
     )
     store.add_share(crew.id, "member", bo.id, owner.id)
-    store.add_share(crew.id, "group", "platform", owner.id)
+    store.add_share(crew.id, "group", cy.group_keys[0], owner.id)
     assert store.can_open(owner, crew)
     assert store.can_open(bo, crew)
     assert store.can_open(cy, crew)

@@ -85,7 +85,7 @@ async def test_removing_a_share_closes_the_viewers_it_admitted(server: RelayServ
     mate = add_member(store, "mate", groups=("eng",))
     named = add_member(store, "named", groups=("eng",))
     crew = running_crew(store, owner, kind="team")
-    group_share = store.add_share(crew.id, "group", "eng", owner.id)
+    group_share = store.add_share(crew.id, "group", mate.group_keys[0], owner.id)
     store.add_share(crew.id, "member", named.id, owner.id)
     side = await connected(server, crew)
     mates = await _open(server, side, crew, mate)
@@ -116,7 +116,7 @@ async def test_a_disabled_member_is_closed_out_of_every_crew(server: RelayServer
     store.set_member_role(admin.id, "admin")
     mate = add_member(store, "mate", groups=("eng",))
     crew = running_crew(store, owner, kind="team")
-    store.add_share(crew.id, "group", "eng", owner.id)
+    store.add_share(crew.id, "group", mate.group_keys[0], owner.id)
     side = await connected(server, crew)
     viewer = await _open(server, side, crew, mate)
 

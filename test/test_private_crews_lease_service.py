@@ -304,7 +304,7 @@ async def test_the_list_names_the_crews_a_member_can_open_team_first(
     other = add_member(store, "other")
     mine = running_crew(store, me, kind="personal", name="Desk Crew")
     shared = running_crew(store, other, kind="team", name="Build team Crew")
-    store.add_share(shared.id, "group", "eng", other.id)
+    store.add_share(shared.id, "group", me.group_keys[0], other.id)
     running_crew(store, other, kind="team", name="Not shared")
     running_crew(store, other, kind="personal", name="Their own")
     _connect(server, shared)

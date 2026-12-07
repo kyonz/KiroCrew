@@ -43,7 +43,7 @@ from typing import Any, Callable, Optional, TypeVar
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.config import CREW_KINDS, RUN_AS_OWNER
+from kiro_crew.private_crews.config import CREW_KINDS, RUN_AS_OWNER, group_key
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
@@ -250,6 +250,30 @@ ALTER TABLE members ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
 UPDATE members SET email_verified = 1 WHERE email != '' AND provider IN ('local', 'dev');
 """
 
+#: A group share names its group as ``<provider>:<group>``, because two identity
+#: providers can each send a group with the same name and only one of them is the
+#: group the sharer meant. A share made before groups carried their provider is
+#: copied once for each provider whose members hold that group, which keeps every
+#: grant it made visible as its own share an admin can remove; a share whose group
+#: no member holds matches no one until it is shared again with its provider.
+#: A copy takes a fresh ``s-`` id: 16 hex digits with 0, 1, 8 and 9 mapped into
+#: the base32 letters so it matches ``ids.SHARE_ID_RE``.
+GROUP_SHARE_SCHEMA = """
+INSERT OR IGNORE INTO shares (id, crew_id, grantee_type, grantee, granted_by, created_at)
+SELECT 's-' || replace(replace(replace(replace(lower(hex(randomblob(8))),
+           '0', 'q'), '1', 'r'), '8', 's'), '9', 't'),
+       s.crew_id, 'group', h.provider || ':' || s.grantee, s.granted_by, s.created_at
+FROM shares s
+JOIN (SELECT DISTINCT m.provider AS provider, g.value AS grp
+      FROM members m, json_each(m.groups_json) g) h ON h.grp = s.grantee
+WHERE s.grantee_type = 'group';
+DELETE FROM shares WHERE grantee_type = 'group' AND grantee IN (
+    SELECT DISTINCT g.value FROM members m, json_each(m.groups_json) g
+) AND grantee NOT IN (
+    SELECT DISTINCT m.provider || ':' || g.value FROM members m, json_each(m.groups_json) g
+);
+"""
+
 #: Every schema step, in order; a database at version N has taken the first N.
 MIGRATIONS: tuple[str, ...] = (
     _SCHEMA,
@@ -262,6 +286,8 @@ MIGRATIONS: tuple[str, ...] = (
     SCALE_SCHEMA,
     # Whether each member's email is verified.
     MEMBER_EMAIL_SCHEMA,
+    # Group shares name the provider their group comes from.
+    GROUP_SHARE_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -311,6 +337,11 @@ class Member:
     @property
     def label(self) -> str:
         return self.name or self.email or self.id
+
+    @property
+    def group_keys(self) -> tuple[str, ...]:
+        """The member's groups as :func:`group_key` names them, tied to their provider."""
+        return tuple(group_key(self.provider, g) for g in self.groups)
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -758,8 +789,8 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         from must not find a person by an address they only claimed."""
         if query:
             like = "%" + query.replace("%", "").replace("_", "") + "%"
-            email_rule = "email_verified = 1 AND email LIKE ?" if verified_email_only else (
-                "email LIKE ?"
+            email_rule = (
+                "email_verified = 1 AND email LIKE ?" if verified_email_only else ("email LIKE ?")
             )
             rows = self._all(
                 f"SELECT * FROM members WHERE ({email_rule}) OR name LIKE ?"
@@ -829,9 +860,11 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         return self.member(member_id)
 
     def groups(self, *, query: str = "", limit: int = 50) -> list[str]:
+        """Active members' groups as :func:`group_key` names them."""
         seen: set[str] = set()
-        for row in self._all("SELECT groups_json FROM members WHERE status = 'active'"):
-            seen.update(str(g) for g in _loads(row["groups_json"], []))
+        rows = self._all("SELECT provider, groups_json FROM members WHERE status = 'active'")
+        for row in rows:
+            seen.update(group_key(row["provider"], str(g)) for g in _loads(row["groups_json"], []))
         needle = query.lower()
         return sorted(g for g in seen if needle in g.lower())[:limit]
 
@@ -888,7 +921,7 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
 
     def crews_visible_to(self, member: Member) -> list[Crew]:
         """Crews ``member`` owns, then team Crews shared with them or their groups."""
-        groups = list(member.groups)
+        groups = list(member.group_keys)
         marks = ",".join("?" for _ in groups) or "''"
         # Each arm is an index lookup (crews_owner, shares_grantee), so the cost
         # follows what the member can see, never how many Crews the server holds.
@@ -911,7 +944,7 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             return True
         if crew.kind != KIND_TEAM:
             return False
-        groups = list(member.groups)
+        groups = list(member.group_keys)
         marks = ",".join("?" for _ in groups) or "''"
         row = self._one(
             "SELECT 1 FROM shares WHERE crew_id = ? AND ((grantee_type = 'member' AND grantee = ?)"

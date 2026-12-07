@@ -65,7 +65,7 @@ visit.
 |---|---|
 | `role` | `member` or `admin`. Admins manage runners, sandbox profiles' use, members and the audit log; they do not see into another member's Crew unless it is shared with them. |
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
-| `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it now. |
+| `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it from the same provider now (see [Shares](#shares)). |
 
 A member's email is **verified** (`members.email_verified`, refreshed at each
 sign-in) when an OpenID Connect provider said `email_verified`, when it came in a
@@ -134,7 +134,7 @@ section):
   "service_accounts": [
     {"id": "eng-bot", "name": "Engineering bot", "description": "...",
      "env": {"KIRO_API_KEY": "vault:run_as.service_accounts.eng-bot.env.KIRO_API_KEY"},
-     "kinds": ["team"], "groups": ["engineering"]}
+     "kinds": ["team"], "groups": ["corp:engineering"]}
   ]
 }
 ```
@@ -258,6 +258,18 @@ A share grants a team Crew to a member or a group. Everyone a Crew is shared wit
 reaches it as a teammate. There are no roles: Shared Crew gives every teammate the
 same rights, and the server adds none. The owner and admins add and remove shares;
 a removed share ends that person's access on their next request.
+
+A group is always the group **one identity provider** sends: two providers (a
+corporate SAML and a partner OIDC, say) can each send a group named `eng`, and a
+share to one must not admit the other's members. A group share's grantee, the
+directory's groups and a service account's `groups` entries are therefore
+`<provider>:<group>` (a provider id never holds `:`). The share API and the
+`run_as` config read a bare group name as the group of the only configured
+provider, and refuse it when there are several (`400 group_needs_provider`, a
+config error naming the entry). Schema step 6 rewrites each group share made
+before this into one share per provider whose members hold that group, each a
+share an admin can remove; a share whose group no member holds matches no one
+until it is shared again with its provider.
 
 Sharing a **session** is sharing its Crew plus a link that opens the session:
 `POST /api/v1/crews/{id}/open` with `path` set to the session's path returns the
@@ -864,8 +876,9 @@ that both registers the routes and generates `openapi.json`):
   others it may reach; `component` or `components` without `embed_origin`, or
   `path` with it, is 400. The audit row names the origin and components.
 * Shares: `{shares:[{id, grantee_type, grantee, label, created_at}]}`; a share is
-  added with one of `member_id`, `email` or `group`.
-* `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`.
+  added with one of `member_id`, `email` or `group` (`<provider>:<group>`).
+* `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
+  as `<provider>:<group>`.
 * Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
 * `POST /api/v1/admin/runners/registration-tokens` `{labels?}` → `{token, command,
   expires_at}`, `command` being `kirocrew private-crews runner --server <public_url>
@@ -1188,7 +1201,7 @@ in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
 (default `owner`) and `member_credentials`; step 4 adds the indexes the hot
 lookups need (runner work by Crew, viewer and web sessions and tickets by
 member, audit by target) and `leader_leases`; step 5 adds
-`members.email_verified`. A new table or column is a new
+`members.email_verified`; step 6 names each group share's provider. A new table or column is a new
 step at the end, never an edit to an earlier one. A database from a newer server
 (more steps than this one knows) is refused.
 

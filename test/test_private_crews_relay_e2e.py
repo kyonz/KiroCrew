@@ -171,7 +171,7 @@ async def open_world(tmp_path: Path, clock: Clock) -> AsyncIterator[World]:
     mate = add_member(store, "mate", groups=("eng",))
     stranger = add_member(store, "stranger")
     crew = running_crew(store, owner, kind="team")
-    store.add_share(crew.id, "group", "eng", owner.id)
+    store.add_share(crew.id, "group", mate.group_keys[0], owner.id)
     crew_key = store.rotate_crew_key(crew.id)
 
     async with RelayServer(ctx) as server, FakeCrew() as web:

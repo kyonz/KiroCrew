@@ -21,6 +21,10 @@ section existed. The reader refuses a value that is not a secret reference, a
 variable the launch contract owns, and a default its kind may not use, so a
 default always works for whoever creates a Crew: a default service account
 therefore cannot be limited to groups.
+
+A ``groups`` entry is ``<provider>:<group>``, the group as that identity provider
+sends it, because two providers can each send a group with the same name. With
+exactly one provider configured a bare name is read as that provider's group.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from kiro_crew.private_crews.config import (
     _ID_RE,
     _SECRET_REF_RE,
     CREW_KINDS,
+    GROUP_KEY_SEP,
     RESERVED_ENV_PREFIXES,
     RUN_AS_OWNER,
     RUN_AS_SERVICE_PREFIX,
@@ -43,6 +48,7 @@ from kiro_crew.private_crews.config import (
     _strings,
     _text,
     _vault_ref,
+    group_key,
 )
 
 MAX_SERVICE_ACCOUNTS = 50
@@ -80,7 +86,18 @@ def _service_env(raw: object, name: str) -> dict[str, str]:
     return out
 
 
-def _service_account(raw: object, index: int) -> ServiceAccount:
+def _group(entry: str, where: str, provider_ids: tuple[str, ...]) -> str:
+    provider, sep, _ = entry.partition(GROUP_KEY_SEP)
+    if sep and provider in provider_ids:
+        return entry
+    if len(provider_ids) == 1:
+        return group_key(provider_ids[0], entry)
+    raise ConfigError(
+        f"{where} entry {entry!r} must name its identity provider as <provider>:<group>"
+    )
+
+
+def _service_account(raw: object, index: int, provider_ids: tuple[str, ...]) -> ServiceAccount:
     name = f"run_as.service_accounts[{index}]"
     data = _obj(raw, name)
     _known(data, name, ("id", "name", "description", "env", "kinds", "groups"))
@@ -96,7 +113,9 @@ def _service_account(raw: object, index: int) -> ServiceAccount:
         description=_text(data, "description", name, limit=200),
         env=_service_env(data.get("env"), f"{name}.env"),
         kinds=kinds,
-        groups=_strings(data, "groups", name),
+        groups=tuple(
+            _group(g, f"{name}.groups", provider_ids) for g in _strings(data, "groups", name)
+        ),
     )
 
 
@@ -122,8 +141,11 @@ def _default(
     return value
 
 
-def run_as_config(raw: object) -> RunAsConfig:
-    """Validate the ``run_as`` section; :class:`ConfigError` names the field."""
+def run_as_config(raw: object, provider_ids: tuple[str, ...] = ()) -> RunAsConfig:
+    """Validate the ``run_as`` section; :class:`ConfigError` names the field.
+
+    ``provider_ids`` are the configured identity providers a ``groups`` entry names.
+    """
     data = _obj(raw, "run_as")
     _known(data, "run_as", ("owner", "defaults", "service_accounts"))
     owner = _obj(data.get("owner"), "run_as.owner")
@@ -134,7 +156,7 @@ def run_as_config(raw: object) -> RunAsConfig:
         raise ConfigError(
             f"run_as.service_accounts must be a list of at most {MAX_SERVICE_ACCOUNTS}"
         )
-    accounts = tuple(_service_account(a, i) for i, a in enumerate(accounts_raw))
+    accounts = tuple(_service_account(a, i, provider_ids) for i, a in enumerate(accounts_raw))
     by_id = {a.id: a for a in accounts}
     if len(by_id) != len(accounts):
         raise ConfigError("run_as.service_accounts ids must be unique")
