@@ -7,6 +7,7 @@
 import { KcElement, button, confirmDialog, copyText, errorMessage, h, iconButton, modal, relativeTime, timeEl, toMillis, withBusy } from './base.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt } from './ghost-art.js';
 
 const ONLINE_WITHIN_MS = 90 * 1000;
 const REFRESH_MS = 15 * 1000;
@@ -89,7 +90,7 @@ export class KcAdminRunners extends KcElement {
       content = h(
         'div',
         { class: 'panel empty', part: 'empty' },
-        h('div', { class: 'empty-icon' }, icon('server', { size: 24 })),
+        emptyArt(icon('server', { size: 24 }), 'pose-6'),
         h('h2', { text: t('runners.empty_title') }),
         h('p', { text: t('runners.empty_body') }),
         button(t('runners.register'), { kind: 'primary', iconName: 'plus', onClick: () => this.register(), attrs: { 'data-focus-key': 'register-empty' } }),

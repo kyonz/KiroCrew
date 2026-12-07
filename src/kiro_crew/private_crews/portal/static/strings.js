@@ -497,6 +497,19 @@ const catalog = {
   'settings.server.hosted_ui': 'Hosted portal',
   'settings.server.dev_login': 'Developer sign-in',
 
+  // The ghost mascot: the boot splash, the sign-in and setup panel, and the celebrations.
+  'ghosts.splash_loading': 'Waking the crew…',
+  'ghosts.splash_ready': 'Ready ✓',
+  'ghosts.signin_headline': 'Your Crews are waiting.',
+  'ghosts.signin_body': 'Sign in to pick up right where your agents left off.',
+  'ghosts.setup_headline': 'Every crew starts with one.',
+  'ghosts.setup_body': 'Create the first administrator, then bring everyone else aboard.',
+  'ghosts.all_set': 'You’re all set',
+  'ghosts.all_set_body': 'Next, choose how people sign in.',
+  'ghosts.first_crew': '{name} is up and running. Welcome aboard!',
+  'ghosts.setting_label': 'Show the ghost mascot',
+  'ghosts.setting_hint': 'The Kiro ghosts on the loading screen, sign-in, empty pages and Crew cards. Off, the portal shows plain icons and initials.',
+
   'error.generic': 'Something went wrong. Try again.',
   'error.network': 'The server could not be reached.',
   'error.unauthorized': 'Your session ended. Sign in again.',

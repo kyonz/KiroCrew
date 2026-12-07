@@ -17,7 +17,9 @@ through its ticket to the viewer session, so that console may frame it.
 A Crew the caller has no access to answers 404, never 403, so the API does not
 confirm that an id exists. Each Crew object carries the caller's ``access``
 (``owner``, ``admin`` or ``teammate``), ``can_open``, ``connected``, ``url`` and
-``owner``; ``share_count`` is included for the owner and admins.
+``owner``; ``share_count`` is included for the owner and admins. ``look`` is the
+ghost face the portal draws for the Crew: the dashboard's name-seeded default
+icon (``crew_avatar_seed``), so a name gets the same pose and tile there and here.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
+from kiro_crew.crew_avatar_seed import default_icon_avatar
 from kiro_crew.embedding.catalog import COMPONENT_IDS, component_path
 from kiro_crew.embedding.origins import OriginError, normalize_origin
 from kiro_crew.private_crews import ids
@@ -152,6 +155,12 @@ def person(member: Optional[Member], member_id: str = "") -> dict[str, Any]:
     return {"id": member.id, "name": member.name, "email": member.email}
 
 
+def crew_look(name: str) -> dict[str, str]:
+    """The pose and tile colour the portal draws ``name``'s ghost face with."""
+    icon = default_icon_avatar(name)
+    return {"pose": icon["pose"], "bg": icon["bg"]}
+
+
 def _crew_view_sync(
     ctx: ServerContext, member: Member, crew: Crew, access: str, can_open: bool
 ) -> dict[str, Any]:
@@ -161,6 +170,7 @@ def _crew_view_sync(
         can_open=can_open,
         url=ctx.config.crew_url(crew.endpoint_id),
         owner=person(ctx.store.member(crew.owner_id), crew.owner_id),
+        look=crew_look(crew.name),
     )
     if access in _MANAGERS:
         view["share_count"] = len(ctx.store.shares(crew.id))

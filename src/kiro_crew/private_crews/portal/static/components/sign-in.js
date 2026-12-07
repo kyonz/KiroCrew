@@ -9,9 +9,12 @@
 import { KcElement, errorMessage, h, safeHttpUrl, showPoweredBy, supportUrl, withBusy } from './base.js';
 import { product, t } from '../strings.js';
 import { icon } from '../icons.js';
+import { applyBranding, mascotOn } from './ghost-art.js';
+import { ghostAside, ghostStyles } from './ghost-elements.js';
 
 export class KcSignIn extends KcElement {
   static styles = `
+    ${ghostStyles}
     :host { display: grid; place-items: center; padding: var(--_s8) var(--_s4); }
     :host([fullscreen]) { min-height: 100vh; }
     .card { width: min(400px, 100%); padding: var(--_s10) var(--_s8) var(--_s8); border: 1px solid var(--_border); border-radius: var(--_radius-lg); background: var(--_surface); box-shadow: var(--_shadow); display: grid; gap: var(--_s6); }
@@ -41,6 +44,7 @@ export class KcSignIn extends KcElement {
   async load() {
     try {
       this._info = await this.api.info();
+      applyBranding(this._info);
       this._error = null;
     } catch (err) {
       this._error = err;
@@ -58,7 +62,11 @@ export class KcSignIn extends KcElement {
     const brand = h(
       'div',
       { class: 'brand', part: 'brand' },
-      logoUrl ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' }) : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 26 })),
+      logoUrl
+        ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' })
+        : mascotOn()
+          ? h('kc-looking-ghost', { part: 'logo', attrs: { size: '64' } })
+          : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 26 })),
       h('div', null, h('h1', { part: 'title', text: t('signin.title', { product: product() }) }), h('p', { part: 'subtitle', text: t('signin.subtitle') })),
     );
     const parts = [brand];
@@ -110,7 +118,11 @@ export class KcSignIn extends KcElement {
     if (help) footer.push(h('a', { part: 'support-link', href: help, target: '_blank', rel: 'noopener noreferrer', text: t('signin.support') }));
     if (showPoweredBy(info, product(), t('product.default'))) footer.push(h('span', { part: 'powered-by', text: t('brand.powered_by') }));
     parts.push(h('p', { class: 'footer', part: 'footer' }, footer));
-    this.paint(h('main', { class: 'card', part: 'card' }, parts));
+    const card = h('main', { class: 'card', part: 'card' }, parts);
+    if (!this.hasAttribute('fullscreen')) return this.paint(card);
+    // Full screen, the card sits beside the onboarding panel with its floating ghosts.
+    const aside = ghostAside({ productName: product(), logoUrl, headline: t('ghosts.signin_headline'), body: t('ghosts.signin_body') });
+    this.paint(h('div', { class: 'shell', part: 'shell' }, aside, card));
   }
 
   passwordForm() {

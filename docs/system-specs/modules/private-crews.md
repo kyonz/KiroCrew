@@ -345,6 +345,41 @@ path reaches the filesystem. Every string sits in `strings.js`, every color and
 size in a `--kc-*` custom property, and every action fires a cancelable `kc-*`
 event a host can take over.
 
+**The ghost mascot.** The portal carries the dashboard's ghosts so the two feel
+like one product. The art is the dashboard's own, copied byte for byte into
+`portal/static/assets/` (`ghost-poses/` from `website/src/assets/ghost-poses`,
+`avatar-poses/` from `avatarPoses`, `onboarding/` from `onboarding`), and
+`test_private_crews_portal.py` fails when a copy drifts from its source. The
+motion is re-implemented without a framework, each piece named after the
+dashboard source it matches and compared frame by frame against it:
+
+| Portal | Dashboard source | Where it shows |
+|---|---|---|
+| `kc-ghost-splash` (`ghost-splash.js`) | `website/electron/loading.html` | once per tab over the first load; a click or key skips it |
+| `ghostAside`, `floatingGhost` (`ghost-elements.js`, `ghost-art.js`) | `OnboardingChapterShell` | the side panel of the full-page sign-in and setup screens |
+| `kc-looking-ghost` | `LookingGhost` | the sign-in and setup mark; the eyes follow the pointer on a spring |
+| `kc-ghost-confetti` | `FirstRunConfetti` | the first administrator finishing setup; a person's first Crew coming up |
+| `kc-ghost-loader` | `SwapCarousel` | a page still loading |
+| `kc-crew-avatar` (`crew-avatar.js`) | `CrewAvatar`, `crewIconMotion.css` | the Crew card's face |
+| `emptyArt` | the dashboard's empty-state ghosts | empty lists, the error page and not-found |
+
+A Crew's face follows its state: running and connected plays the dashboard's
+working motion; provisioning, starting and stopping blink and breathe; failed
+shakes once; stopped is still. The dashboard's icon tier has no starting or
+failed state, so those two motions are the portal's own. The first time a
+person's own Crew comes up running in a browser, the card throws confetti and
+says so; `localStorage` remembers it per person, so it happens once.
+
+Under `prefers-reduced-motion: reduce` nothing moves, as on the dashboard: the
+splash shows its still frame and leaves, the eyes stay put, no confetti flies
+and the faces hold their resting pose. Branding decides the rest: with
+`mascot` off there is no splash, no confetti, and the portal draws its plain
+marks (initials on a tile, the line icons, the product initial); with a
+`logo_url` the logo replaces the ghost in the sign-in lockup; with an
+`accent_color` the Crew faces sit on the accent instead of the name-seeded tile,
+and the splash picks a legible ink for it, so a white-labelled server keeps the
+ghosts in its own color or turns them off.
+
 Sign-in: `GET /auth/login?provider=<id>&next=<path>` (OIDC authorization code with
 PKCE, `state` and `nonce`), `GET /auth/callback`, `POST /auth/logout`.
 `POST /auth/dev-login` (form fields `email`, `name`) exists only with
@@ -428,7 +463,7 @@ Response shapes the portal codes against (`private_crews.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
 * `GET /api/v1/info` → `{api_version, product_name, accent_color, logo_url,
-  short_name, lock_theme, hidden_surfaces, support_url, show_powered_by,
+  short_name, lock_theme, hidden_surfaces, support_url, show_powered_by, mascot,
   public_url, providers:[{id,name}], dev_login, local_login, setup_required,
   hosted_ui}`, a text field `null` when unset. SAML providers are listed like
   OIDC ones; the portal shows a button per provider, each starting at
@@ -437,8 +472,10 @@ that both registers the routes and generates `openapi.json`):
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
   profile_id, desired, state, state_detail, connected, url, access, share_count,
-  created_at, updated_at, last_activity_at}`, `access` being `owner`, `teammate` or
-  `admin`; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
+  look:{pose,bg}, created_at, updated_at, last_activity_at}`, `access` being `owner`,
+  `teammate` or `admin`, and `look` the ghost face the portal draws: the dashboard's
+  name-seeded default icon (`crew_avatar_seed.default_icon_avatar`), so a name
+  gets the same pose and tile on both; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
 * `POST /api/v1/crews/{id}/open` takes `{path?}` (starts with `/`, no `//`, no
   `/_kiro/`, no control character) and answers `{url, expires_in, crew}`, `url`
   being the Crew's `/_kiro/relay/redeem?ticket=...`. An embedded open takes
@@ -468,6 +505,11 @@ accepts. Every key is optional and an older file reads as before. The portal
 uses them too: the logo, a support link in the sidebar and on the sign-in page,
 and a "powered by" credit when `show_powered_by` is on and the product is
 renamed. `join` carries them to every hosted Crew (section 4).
+
+`branding.mascot` (a boolean, default `true`) turns the portal's ghost mascot
+on or off (section 5, "The ghost mascot"). It is a portal look only: `join`
+does not carry it and a hosted Crew never reads it, because the Crew's own
+dashboard keeps its ghosts whatever the server shows.
 
 `embedding.allowed_origins` lists the consoles that may embed this server's
 Crews, validated by `kiro_crew.embedding.origins` (the Crew's own rule: scheme,

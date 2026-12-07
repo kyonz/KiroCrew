@@ -44,6 +44,7 @@ BRANDING = {
     "hidden_surfaces": ["apps", "memory"],
     "support_url": "https://help.acme.example/kb",
     "show_powered_by": False,
+    "mascot": False,
 }
 
 
@@ -58,12 +59,14 @@ def test_branding_takes_the_white_label_fields(tmp_path: Path) -> None:
     assert branding.support_url == "https://help.acme.example/kb"
     assert branding.show_powered_by is False
     assert branding.accent_color == "#AA0011"
+    assert branding.mascot is False
 
 
 def test_a_branding_without_the_new_fields_reads_as_before(tmp_path: Path) -> None:
     branding = parse_config(raw_config(branding={"product_name": "Acme"}), tmp_path).branding
     assert (branding.short_name, branding.lock_theme, branding.hidden_surfaces) == ("", False, ())
     assert (branding.support_url, branding.show_powered_by) == ("", True)
+    assert branding.mascot is True
 
 
 @pytest.mark.parametrize(
@@ -73,6 +76,7 @@ def test_a_branding_without_the_new_fields_reads_as_before(tmp_path: Path) -> No
         ({"support_url": "http://help.example.com"}, "branding.support_url"),
         ({"hidden_surfaces": ["Not An Id"]}, "branding.hidden_surfaces"),
         ({"lock_theme": "yes"}, "branding.lock_theme"),
+        ({"mascot": "no"}, "branding.mascot"),
         ({"logo_url": "//evil.example.com/x.png"}, "branding.logo_url"),
         ({"favicon": "x"}, "branding has unknown keys"),
     ],
@@ -143,7 +147,7 @@ async def test_info_carries_the_cosmetic_fields_and_never_the_origins(tmp_path: 
     assert body["logo_url"] == "/static/acme.png" and body["short_name"] == "Acme"
     assert body["lock_theme"] is True and body["hidden_surfaces"] == ["apps", "memory"]
     assert body["support_url"] == "https://help.acme.example/kb"
-    assert body["show_powered_by"] is False
+    assert body["show_powered_by"] is False and body["mascot"] is False
     assert CONSOLE not in str(body) and "embedding" not in body
     assert f"frame-ancestors 'self' {CONSOLE}" in headers["Content-Security-Policy"]
 

@@ -9,6 +9,7 @@ import { KcElement, button, errorMessage, h } from './base.js';
 import { TRANSITIONAL } from './status.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt, riseIn } from './ghost-art.js';
 
 const BUSY_POLL_MS = 3000;
 const DEFAULT_IDLE_POLL_S = 30;
@@ -143,6 +144,8 @@ export class KcCrewList extends KcElement {
       card.api = this._client;
       card.setAttribute('exportparts', 'card, name, meta, avatar, status, pill, state, connected, actions, open-button, start-button, stop-button, share-button, menu-button, facts, state-detail');
       this._cards.set(crew.id, card);
+      // A card arrives the way a dashboard Settings card does: up and in, a beat after the one before.
+      riseIn(card, this._cards.size - 1);
     }
     // Only a changed Crew re-renders, so a poll never steals focus or closes a menu.
     if (!card.crew || JSON.stringify(card.crew) !== JSON.stringify(crew)) card.crew = crew;
@@ -184,7 +187,7 @@ export class KcCrewList extends KcElement {
         h(
           'div',
           { class: 'panel empty', part: 'empty' },
-          h('div', { class: 'empty-icon' }, icon('crew', { size: 26 })),
+          emptyArt(icon('crew', { size: 26 }), 'pose-1'),
           h('h2', { text: t('crews.empty_title') }),
           h('p', { text: t('crews.empty_body') }),
           this.hasAttribute('no-create') ? null : button(t('crews.new'), { kind: 'primary', iconName: 'plus', onClick: () => this.create(), attrs: { 'data-focus-key': 'create-empty' } }),

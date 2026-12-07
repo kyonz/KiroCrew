@@ -7,9 +7,12 @@
 import { KcElement, errorMessage, h, withBusy } from './base.js';
 import { product, t } from '../strings.js';
 import { icon } from '../icons.js';
+import { mascotOn } from './ghost-art.js';
+import { ghostAside, ghostStyles } from './ghost-elements.js';
 
 export class KcSetup extends KcElement {
   static styles = `
+    ${ghostStyles}
     :host { display: grid; place-items: center; padding: var(--_s8) var(--_s4); }
     :host([fullscreen]) { min-height: 100vh; }
     .card { width: min(460px, 100%); padding: var(--_s10) var(--_s8) var(--_s8); border: 1px solid var(--_border); border-radius: var(--_radius-lg); background: var(--_surface); box-shadow: var(--_shadow); display: grid; gap: var(--_s6); }
@@ -48,7 +51,9 @@ export class KcSetup extends KcElement {
     const brand = h(
       'div',
       { class: 'brand', part: 'brand' },
-      h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('shield', { size: 26 })),
+      mascotOn()
+        ? h('kc-looking-ghost', { part: 'logo', attrs: { size: '64' } })
+        : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('shield', { size: 26 })),
       h('div', null, h('h1', { part: 'title', text: t('setup.title', { product: product() }) }), h('p', { part: 'subtitle', text: t('setup.subtitle') })),
     );
     const parts = [brand];
@@ -61,7 +66,10 @@ export class KcSetup extends KcElement {
     } else {
       parts.push(this.form());
     }
-    this.paint(h('main', { class: 'card', part: 'card' }, parts));
+    const card = h('main', { class: 'card', part: 'card' }, parts);
+    if (!this.hasAttribute('fullscreen')) return this.paint(card);
+    const aside = ghostAside({ productName: product(), headline: t('ghosts.setup_headline'), body: t('ghosts.setup_body') });
+    this.paint(h('div', { class: 'shell', part: 'shell' }, aside, card));
   }
 
   form() {

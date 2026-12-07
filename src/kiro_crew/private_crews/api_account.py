@@ -74,6 +74,7 @@ async def info(request: web.Request) -> web.Response:
             "hidden_surfaces": list(branding.hidden_surfaces),
             "support_url": branding.support_url or None,
             "show_powered_by": branding.show_powered_by,
+            "mascot": branding.mascot,
             "public_url": config.public_url,
             "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
             "dev_login": config.auth.dev_login,

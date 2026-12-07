@@ -6,6 +6,7 @@
 import { KcElement, button, confirmDialog, copyText, errorMessage, h, iconButton, modal, timeEl, withBusy } from './base.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt } from './ghost-art.js';
 
 export class KcTokenList extends KcElement {
   static styles = `
@@ -54,7 +55,7 @@ export class KcTokenList extends KcElement {
       content = h(
         'div',
         { class: 'panel empty', part: 'empty' },
-        h('div', { class: 'empty-icon' }, icon('key', { size: 24 })),
+        emptyArt(icon('key', { size: 24 }), 'pose-4'),
         h('h2', { text: t('tokens.empty_title') }),
         h('p', { text: t('tokens.empty_body') }),
         button(t('tokens.new'), { kind: 'primary', iconName: 'plus', onClick: () => this.create(), attrs: { 'data-focus-key': 'create-empty' } }),

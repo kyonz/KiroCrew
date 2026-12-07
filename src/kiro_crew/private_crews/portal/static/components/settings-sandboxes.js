@@ -6,6 +6,7 @@
 import { button, confirmDialog, h, iconButton, modal } from './base.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt } from './ghost-art.js';
 import { SettingsSection, envEditor, field, listInput, numberInput, secretInput, textInput } from './settings-common.js';
 
 const BACKENDS = ['runner', 'kubernetes', 'e2b'];
@@ -31,7 +32,7 @@ export class KcSettingsSandboxes extends SettingsSection {
     doc.profiles = Array.isArray(doc.profiles) ? doc.profiles : [];
     const list = h('div', { class: 'profiles', part: 'profiles' });
     if (!doc.profiles.length) {
-      list.append(h('div', { class: 'panel empty' }, h('div', { class: 'empty-icon' }, icon('terminal', { size: 24 })), h('h3', { text: t('settings.sandboxes.empty_title') }), h('p', { text: t('settings.sandboxes.empty_body') })));
+      list.append(h('div', { class: 'panel empty' }, emptyArt(icon('terminal', { size: 24 }), 'pose-8'), h('h3', { text: t('settings.sandboxes.empty_title') }), h('p', { text: t('settings.sandboxes.empty_body') })));
     }
     for (const profile of doc.profiles) list.append(this.profileRow(profile));
     const defaultSelect = h(

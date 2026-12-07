@@ -239,6 +239,10 @@ class Branding:
     hidden_surfaces: tuple[str, ...] = ()
     support_url: str = ""
     show_powered_by: bool = True
+    #: The portal's ghost mascot: the boot splash, the sign-in and setup panel,
+    #: the empty states and the Crew cards' ghost faces. Off, the portal draws
+    #: its plain marks instead. A portal look only; hosted Crews never read it.
+    mascot: bool = True
 
 
 @dataclass(frozen=True)
@@ -637,8 +641,13 @@ def _white_label_fields(data: Mapping[str, Any]) -> dict[str, Any]:
 def _branding(raw: object) -> Branding:
     data = _obj(raw, "branding")
     _known(
-        data, "branding", ("product_name", "accent_color", "logo_url") + _WHITE_LABEL_BRANDING_KEYS
+        data,
+        "branding",
+        ("product_name", "accent_color", "logo_url", "mascot") + _WHITE_LABEL_BRANDING_KEYS,
     )
+    mascot = data.get("mascot", True)
+    if not isinstance(mascot, bool):
+        raise ConfigError("branding.mascot must be true or false")
     accent = _text(data, "accent_color", "branding", limit=7)
     if accent and not _COLOR_RE.fullmatch(accent):
         raise ConfigError("branding.accent_color must be a #rrggbb color")
@@ -658,6 +667,7 @@ def _branding(raw: object) -> Branding:
         hidden_surfaces=tuple(fields.get("hidden_surfaces", ())),
         support_url=fields.get("support_url", ""),
         show_powered_by=fields.get("show_powered_by", True),
+        mascot=mascot,
     )
 
 

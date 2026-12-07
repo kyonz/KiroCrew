@@ -25,6 +25,7 @@ from private_crews_helpers import (
     running,
 )
 
+from kiro_crew.crew_avatar_seed import default_icon_avatar
 from kiro_crew.private_crews import api
 from kiro_crew.private_crews.api_common import API_PREFIX
 from kiro_crew.private_crews.context import ServerContext
@@ -156,6 +157,8 @@ async def test_create_read_rename_list_and_delete(tmp_path: Path) -> None:
         assert crew["connected"] is False and crew["desired"] == "stopped"
         assert crew["url"] == f"http://{crew['endpoint_id']}.crews.localhost:8443"
         assert crew["owner"]["email"] == "ada@corp.example"
+        seeded = default_icon_avatar("Platform")
+        assert crew["look"] == {"pose": seeded["pose"], "bg": seeded["bg"]}
         path = f"/api/v1/crews/{crew['id']}"
         status, body, _ = await ada.request("PATCH", path, json_body={"name": "Renamed"})
         assert status == 200 and body["crew"]["name"] == "Renamed"

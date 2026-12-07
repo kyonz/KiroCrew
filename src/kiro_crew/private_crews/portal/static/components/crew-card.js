@@ -205,7 +205,7 @@ export class KcCrewCard extends KcElement {
         h(
           'div',
           { class: 'head', part: 'header' },
-          h('span', { class: ['avatar', 'square', team && 'team'], part: 'avatar', attrs: { 'aria-hidden': 'true' } }, initials(crew.name)),
+          this.avatar(crew, state),
           h(
             'div',
             { class: 'titles' },
@@ -226,6 +226,34 @@ export class KcCrewCard extends KcElement {
         h('div', { class: 'actions', part: 'actions' }, actions),
       ),
     );
+  }
+
+  /**
+   * The Crew's ghost face (<kc-crew-avatar>), one element for the card's life so
+   * it can see the Crew come up and keep its motion running across re-renders.
+   */
+  avatar(crew, state) {
+    if (!this._avatar) {
+      this._avatar = document.createElement('kc-crew-avatar');
+      this._avatar.api = this._client;
+      this._avatar.setAttribute('part', 'avatar');
+      this._avatar.setAttribute('exportparts', 'avatar-tile, initials');
+    }
+    const el = this._avatar;
+    const look = crew.look || {};
+    const set = (name, value) => (value ? el.setAttribute(name, value === true ? '' : value) : el.removeAttribute(name));
+    set('name', crew.name || '');
+    set('pose', look.pose || '');
+    set('bg', look.bg || '');
+    set('team', crew.kind === 'team');
+    set('celebrate-key', crew.access === 'owner' && crew.owner ? crew.owner.id : '');
+    set('connected', Boolean(crew.connected));
+    set('state', state);
+    if (!this._avatarListening) {
+      this._avatarListening = true;
+      el.addEventListener('kc-crew-first-running', () => this.notify(t('ghosts.first_crew', { name: this._crew.name })));
+    }
+    return el;
   }
 
   async open(busyButton) {

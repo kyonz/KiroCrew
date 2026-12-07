@@ -14,11 +14,19 @@
 // a host page already set with `--kc-accent` wins. Toasts for every component
 // inside it are shown here. Fires `kc-route` on each page change and
 // `kc-signed-out` after sign-out.
+//
+// The ghost mascot (ghost-art.js) plays the boot splash over the first load in
+// a tab, marks the brand, and cheers when setup finishes; `mascot: false` in the
+// branding turns every ghost off.
 
 import { KcElement, button, errorMessage, h, iconButton, initials, safeHttpUrl, showPoweredBy, showToast, supportUrl } from './base.js';
 import { openCrew } from './crew-card.js';
 import { product, setProductName, t } from '../strings.js';
 import { icon } from '../icons.js';
+import { applyBranding, emptyArt, kiroGhost, mascotOn } from './ghost-art.js';
+
+/** The tab already played the boot splash: a reload goes straight to the page. */
+const SPLASH_SEEN = 'kc-ghost-splash-seen';
 
 const PAGES = {
   crews: { tag: 'kc-crew-list', title: 'nav.crews', icon: 'crew' },
@@ -49,6 +57,8 @@ export class KcPortal extends KcElement {
     .brand { display: flex; align-items: center; gap: var(--_s3); padding: 0 var(--_s2); min-height: 36px; text-decoration: none; color: inherit; border-radius: var(--_radius-sm); }
     .brand .logo { width: 30px; height: 30px; border-radius: var(--_radius-sm); object-fit: contain; }
     .brand .mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--_radius-sm); background: var(--_accent); color: var(--_accent-fg); flex: none; }
+    .brand .mark .kiro-ghost { width: 17px; height: 22px; display: block; overflow: visible; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+    .brand:hover .mark .kiro-ghost { transform: translateY(-2px) rotate(-6deg); }
     .brand span { font-weight: 650; color: var(--_fg-strong); font-size: 1.02em; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     nav { display: grid; gap: var(--_s5); flex: 1; align-content: start; overflow-y: auto; }
     .group { display: grid; gap: 2px; }
@@ -70,6 +80,15 @@ export class KcPortal extends KcElement {
     .center { display: grid; place-items: center; min-height: 100vh; padding: var(--_s6); }
     .opening { display: grid; justify-items: center; gap: var(--_s3); text-align: center; max-width: 420px; }
     .opening .spinner { width: 28px; height: 28px; border-width: 3px; color: var(--_accent); }
+    .opening kc-ghost-loader { margin-bottom: var(--_s2); }
+    .center .empty-ghost { justify-self: center; }
+    .error-box { display: grid; gap: var(--_s4); justify-items: center; }
+    .cheer { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: color-mix(in srgb, var(--_bg) 55%, transparent); backdrop-filter: blur(3px); animation: kc-fade-in .2s ease; }
+    .cheer.leaving { opacity: 0; transition: opacity .4s ease; }
+    .cheer .card { display: grid; justify-items: center; gap: var(--_s3); padding: var(--_s8) var(--_s10); border-radius: var(--_radius-lg); background: var(--_surface); border: 1px solid var(--_border); box-shadow: var(--_shadow-lg); text-align: center; animation: kc-cheer-in .42s cubic-bezier(.34, 1.56, .64, 1) backwards; }
+    .cheer h2 { font-size: 1.3em; margin-top: var(--_s2); }
+    .cheer p { color: var(--_muted); }
+    @keyframes kc-cheer-in { 0% { opacity: 0; transform: translateY(12px); } 55% { opacity: 1; transform: translateY(-4px); } 100% { opacity: 1; transform: translateY(0); } }
     .opening h1 { font-size: 1.2em; }
     .opening p { color: var(--_muted); }
     .boot { display: grid; place-items: center; min-height: 100vh; }
@@ -110,7 +129,10 @@ export class KcPortal extends KcElement {
     };
     this.addEventListener('kc-signed-in', (event) => signedIn(event, ''));
     this.addEventListener('kc-password-set', (event) => signedIn(event, '#/crews'));
-    this.addEventListener('kc-setup-complete', (event) => signedIn(event, '#/admin/settings/sign_in'));
+    this.addEventListener('kc-setup-complete', (event) => {
+      this._cheer = true;
+      signedIn(event, '#/admin/settings/sign_in');
+    });
     this.addEventListener('kc-settings-saved', () => this.refreshInfo());
     this.addEventListener('kc-error', (event) => {
       event.preventDefault();
@@ -142,6 +164,7 @@ export class KcPortal extends KcElement {
     try {
       this._info = await this.api.info({ refresh: true });
       this.brand(this._info);
+      this.splash();
     } catch {
       this._info = null;
     }
@@ -149,11 +172,13 @@ export class KcPortal extends KcElement {
       this._member = null;
       this._state = 'setup';
       this.render();
+      this.booted();
       return;
     }
     if (parseRoute(location.hash).name === 'set-password') {
       this._state = 'set-password';
       this.render();
+      this.booted();
       return;
     }
     try {
@@ -166,6 +191,59 @@ export class KcPortal extends KcElement {
       this._bootError = err;
     }
     this.render();
+    this.booted();
+  }
+
+  /** The dashboard's boot splash, once per tab, while the mascot is on. */
+  splash() {
+    if (!mascotOn() || this._splash !== undefined) return;
+    try {
+      if (sessionStorage.getItem(SPLASH_SEEN)) {
+        this._splash = null;
+        return;
+      }
+      sessionStorage.setItem(SPLASH_SEEN, '1');
+    } catch {
+      // No session storage: play it; a reload plays it again.
+    }
+    const splash = document.createElement('kc-ghost-splash');
+    splash.dataset.keep = '';
+    splash.setAttribute('product', product());
+    splash.accent = (this._info && this._info.accent_color) || getComputedStyle(this).getPropertyValue('--kc-accent').trim() || '#8e48ff';
+    splash.addEventListener('kc-splash-done', () => {
+      this._splash = null;
+    });
+    this._splash = splash;
+    this.shadowRoot.append(splash);
+  }
+
+  /** The page under the splash is ready; a finished setup also gets its cheer. */
+  booted() {
+    if (this._splash) this._splash.ready();
+    if (this._cheer && this._state === 'ready') {
+      this._cheer = false;
+      this.cheer();
+    }
+  }
+
+  /** FirstRunConfetti's "You're all set": the ghost, one burst, and a word on what is next. */
+  cheer() {
+    if (!mascotOn()) return;
+    const confetti = document.createElement('kc-ghost-confetti');
+    confetti.setAttribute('size', '72');
+    const layer = h(
+      'div',
+      { class: 'cheer', part: 'cheer', dataset: { keep: '' }, attrs: { role: 'status' } },
+      h('div', { class: 'card' }, confetti, h('h2', { text: t('ghosts.all_set') }), h('p', { text: t('ghosts.all_set_body') })),
+    );
+    const leave = () => {
+      if (layer.classList.contains('leaving')) return;
+      layer.classList.add('leaving');
+      setTimeout(() => layer.remove(), 400);
+    };
+    layer.addEventListener('click', leave);
+    this.shadowRoot.append(layer);
+    setTimeout(leave, 3200);
   }
 
   /** After a settings save: the product name, look and providers may have changed. */
@@ -174,7 +252,7 @@ export class KcPortal extends KcElement {
     return h(
       'a',
       { class: 'brand', part: 'brand', href: '#/crews' },
-      logoUrl ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' }) : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 18 })),
+      logoUrl ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' }) : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, mascotOn() ? kiroGhost() : icon('crew', { size: 18 })),
       h('span', { text: product() }),
     );
   }
@@ -191,6 +269,7 @@ export class KcPortal extends KcElement {
 
   brand(info) {
     setProductName(info.product_name || '');
+    applyBranding(info);
     const accent = typeof info.accent_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(info.accent_color) ? info.accent_color : '';
     const hostAccent = getComputedStyle(this).getPropertyValue('--kc-accent').trim();
     if (accent && (!hostAccent || hostAccent === this._appliedAccent)) {
@@ -237,7 +316,7 @@ export class KcPortal extends KcElement {
       return;
     }
     if (this._state === 'boot') {
-      this.paint(h('div', { class: 'boot', attrs: { 'aria-busy': 'true', 'aria-label': t('common.loading') } }, h('span', { class: 'spinner' })));
+      this.paint(h('div', { class: 'boot', attrs: { 'aria-busy': 'true', 'aria-label': t('common.loading') } }, h('span', { class: 'boot-ring' })));
       return;
     }
     if (this._state === 'signed-out') {
@@ -256,10 +335,15 @@ export class KcPortal extends KcElement {
           { class: 'center' },
           h(
             'div',
-            { class: 'banner', attrs: { role: 'alert' } },
-            icon('alert'),
-            h('p', { class: 'grow', text: errorMessage(this._bootError) }),
-            button(t('common.retry'), { size: 'sm', onClick: () => this.load() }),
+            { class: 'error-box' },
+            mascotOn() ? emptyArt(null, 'pose-3') : null,
+            h(
+              'div',
+              { class: 'banner', attrs: { role: 'alert' } },
+              icon('alert'),
+              h('p', { class: 'grow', text: errorMessage(this._bootError) }),
+              button(t('common.retry'), { size: 'sm', onClick: () => this.load() }),
+            ),
           ),
         ),
       );
@@ -348,7 +432,7 @@ export class KcPortal extends KcElement {
     }
     let content;
     if (!known) {
-      content = h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon('info', { size: 24 })), h('h1', { text: t('notfound.title') }), h('p', { text: t('notfound.body') }), h('a', { class: 'btn', href: '#/crews', text: t('open.back') }));
+      content = h('div', { class: 'empty' }, emptyArt(icon('info', { size: 24 }), 'pose-5'), h('h1', { text: t('notfound.title') }), h('p', { text: t('notfound.body') }), h('a', { class: 'btn', href: '#/crews', text: t('open.back') }));
     } else if (!allowed) {
       content = h('div', { class: 'banner', attrs: { role: 'alert' } }, icon('lock'), h('p', { class: 'grow', text: t('admin.forbidden') }));
     } else {
@@ -364,7 +448,8 @@ export class KcPortal extends KcElement {
   async openRoute(route) {
     const status = h('p', { text: t('open.starting') });
     const title = h('h1', { text: t('open.title_generic') });
-    const box = h('div', { class: 'opening', part: 'opening', attrs: { role: 'status' } }, h('span', { class: 'spinner', attrs: { 'aria-hidden': 'true' } }), title, status);
+    const waiting = mascotOn() ? h('kc-ghost-loader', { attrs: { size: '22' } }) : h('span', { class: 'spinner', attrs: { 'aria-hidden': 'true' } });
+    const box = h('div', { class: 'opening', part: 'opening', attrs: { role: 'status' } }, waiting, title, status);
     this._main.replaceChildren(h('div', { class: 'center' }, box));
     for (const node of this._nav.querySelectorAll('.nav-link')) node.removeAttribute('aria-current');
     this.emit('kc-route', { route: 'open', crew_id: route.id, path: route.path });
@@ -376,7 +461,7 @@ export class KcPortal extends KcElement {
     } catch (err) {
       box.setAttribute('role', 'alert');
       box.replaceChildren(
-        h('div', { class: 'empty-icon' }, icon('alert', { size: 24 })),
+        emptyArt(icon('alert', { size: 24 }), 'pose-3'),
         h('h1', { text: t('open.failed') }),
         h('p', { text: errorMessage(err) }),
         h('a', { class: 'btn primary', href: '#/crews', text: t('open.back') }),

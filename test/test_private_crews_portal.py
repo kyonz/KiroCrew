@@ -77,6 +77,13 @@ def test_the_shell_is_served_at_root_as_html(tmp_path: Path) -> None:
         ("/portal/components/setup.js", "text/javascript; charset=utf-8"),
         ("/portal/components/settings.js", "text/javascript; charset=utf-8"),
         ("/portal/components/set-password.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/ghost-art.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/ghost-elements.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/ghost-splash.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/crew-avatar.js", "text/javascript; charset=utf-8"),
+        ("/portal/assets/avatar-poses/pose-11.svg", "image/svg+xml"),
+        ("/portal/assets/ghost-poses/pose-8.svg", "image/svg+xml"),
+        ("/portal/assets/onboarding/looking-ghost-eyes.svg", "image/svg+xml"),
         ("/portal/theme.css", "text/css; charset=utf-8"),
         ("/portal/favicon.svg", "image/svg+xml"),
     ],
@@ -243,9 +250,14 @@ def test_every_element_the_entry_points_register_has_a_module() -> None:
         "kc-set-password",
         "kc-admin-settings",
         "kc-settings-json",
+        "kc-crew-avatar",
+        "kc-looking-ghost",
+        "kc-ghost-confetti",
+        "kc-ghost-loader",
     } <= names
-    assert "kc-portal" not in names
-    assert "define('kc-portal'" in (STATIC / "portal.js").read_text(encoding="utf-8")
+    assert "kc-portal" not in names and "kc-ghost-splash" not in names
+    entry = (STATIC / "portal.js").read_text(encoding="utf-8")
+    assert "define('kc-portal'" in entry and "define('kc-ghost-splash'" in entry
     for module in re.findall(r"from '\./(components/[a-z-]+\.js)'", embed):
         assert (STATIC / module).is_file(), module
 
@@ -259,3 +271,44 @@ def test_every_settings_section_names_a_registered_component() -> None:
     names = set(re.findall(r"'(kc-[a-z-]+)':", embed))
     wanted = {section.component for section in SECTIONS if section.component}
     assert wanted and sorted(wanted - names) == []
+
+
+# -- the ghost art ---------------------------------------------------------------------
+
+REPO = Path(__file__).resolve().parent.parent
+#: Where each copied asset folder comes from in the dashboard's source.
+GHOST_ASSET_SOURCES = {
+    "avatar-poses": "avatarPoses",
+    "ghost-poses": "ghost-poses",
+    "onboarding": "onboarding",
+}
+
+
+def test_the_ghost_art_is_the_dashboards_art_byte_for_byte() -> None:
+    # The portal draws the dashboard's ghosts, so a redrawn dashboard pose
+    # must be copied over rather than drift apart.
+    copied = sorted((STATIC / "assets").rglob("*.svg"))
+    assert copied
+    for path in copied:
+        folder = path.parent.name
+        source = REPO / "website/src/assets" / GHOST_ASSET_SOURCES[folder] / path.name
+        assert path.read_bytes() == source.read_bytes(), path.relative_to(STATIC).as_posix()
+
+
+def test_every_pose_the_portal_names_has_its_file() -> None:
+    # A Crew face draws the name-seeded icon tier (avatar-poses); every other
+    # ghost (empty states, errors, loader) draws the full-body tier.
+    from kiro_crew.crew_avatar_seed import POSE_IDS
+
+    pose = re.compile(r"'(pose-\d+)'")
+    faces = set(pose.findall((STATIC / "components/crew-avatar.js").read_text(encoding="utf-8")))
+    assert faces == set(POSE_IDS)
+    bodies: set[str] = set()
+    for path in static_files(".js"):
+        if path.name != "crew-avatar.js":
+            bodies.update(pose.findall(path.read_text(encoding="utf-8")))
+    assert bodies
+    for name in faces:
+        assert (STATIC / "assets/avatar-poses" / f"{name}.svg").is_file(), name
+    for name in bodies:
+        assert (STATIC / "assets/ghost-poses" / f"{name}.svg").is_file(), name

@@ -8,6 +8,7 @@
 import { button, confirmDialog, copyText, errorMessage, h, iconButton, modal, withBusy } from './base.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt } from './ghost-art.js';
 import { SettingsSection, copyLine, field, listInput, numberInput, secretInput, switchRow, textInput } from './settings-common.js';
 
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -80,7 +81,7 @@ export class KcSettingsSignIn extends SettingsSection {
     doc.providers = Array.isArray(doc.providers) ? doc.providers : [];
     const list = h('div', { class: 'providers', part: 'providers' });
     if (!doc.providers.length) {
-      list.append(h('div', { class: 'panel empty' }, h('div', { class: 'empty-icon' }, icon('shield', { size: 24 })), h('h3', { text: t('settings.sign_in.empty_title') }), h('p', { text: t('settings.sign_in.empty_body') })));
+      list.append(h('div', { class: 'panel empty' }, emptyArt(icon('shield', { size: 24 }), 'pose-2'), h('h3', { text: t('settings.sign_in.empty_title') }), h('p', { text: t('settings.sign_in.empty_body') })));
     }
     for (const provider of doc.providers) list.append(this.providerRow(provider));
     const admins = this._admins || [];

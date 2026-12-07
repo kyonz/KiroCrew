@@ -72,6 +72,10 @@ CREW = _obj(
         "connected": _BOOL,
         "url": {"type": "string", "format": "uri"},
         "share_count": {**_INT, "description": "Present for the owner and admins only."},
+        "look": {
+            **_obj({"pose": _STR, "bg": _STR}, ("pose", "bg")),
+            "description": "The ghost face the portal draws: a pose id and a #rrggbb tile.",
+        },
         "created_at": _NUM,
         "updated_at": _NUM,
         "last_activity_at": _NUM,

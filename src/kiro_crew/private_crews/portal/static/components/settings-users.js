@@ -7,6 +7,7 @@
 import { KcElement, button, confirmDialog, copyText, errorMessage, h, iconButton, initials, modal, timeEl, withBusy } from './base.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt } from './ghost-art.js';
 import { copyLine, field, settingsStyles } from './settings-common.js';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -69,7 +70,7 @@ export class KcSettingsUsers extends KcElement {
   table() {
     const accounts = this._data.accounts || [];
     if (!accounts.length) {
-      return h('div', { class: 'panel empty', part: 'empty' }, h('div', { class: 'empty-icon' }, icon('user', { size: 24 })), h('h3', { text: t('settings.users.empty_title') }), h('p', { text: t('settings.users.empty_body') }));
+      return h('div', { class: 'panel empty', part: 'empty' }, emptyArt(icon('user', { size: 24 }), 'pose-7'), h('h3', { text: t('settings.users.empty_title') }), h('p', { text: t('settings.users.empty_body') }));
     }
     const cols = ['settings.users.col_user', 'settings.users.col_role', 'settings.users.col_password'];
     return h(

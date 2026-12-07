@@ -26,11 +26,14 @@ import { KcSettingsSignIn } from './components/settings-sign-in.js';
 import { KcSettingsUsers } from './components/settings-users.js';
 import { KcSettingsSandboxes } from './components/settings-sandboxes.js';
 import { KcSettingsBranding, KcSettingsJson, KcSettingsLimits } from './components/settings-simple.js';
+import { KcCrewAvatar } from './components/crew-avatar.js';
+import { KcGhostConfetti, KcGhostLoader, KcLookingGhost } from './components/ghost-elements.js';
 
 export { ApiClient, ApiError, client, configure } from './api.js';
 export { setStrings, setProductName, t } from './strings.js';
 export { KcElement } from './components/base.js';
 export { KcStatus, KcCrewCard, KcCrewList, KcCrewCreate, KcShareDialog, KcTokenList, KcAdminMembers, KcAdminRunners, KcAuditLog, KcSignIn };
+export { KcCrewAvatar, KcLookingGhost, KcGhostConfetti, KcGhostLoader };
 export { KcSetup, KcSetPassword, KcAdminSettings, KcSettingsSignIn, KcSettingsUsers, KcSettingsSandboxes, KcSettingsBranding, KcSettingsLimits, KcSettingsJson };
 
 export const elements = {
@@ -55,6 +58,11 @@ export const elements = {
   'kc-settings-branding': KcSettingsBranding,
   'kc-settings-limits': KcSettingsLimits,
   'kc-settings-json': KcSettingsJson,
+  // The ghost mascot's pieces (ghost-art.js has the art and the branding switch).
+  'kc-crew-avatar': KcCrewAvatar,
+  'kc-looking-ghost': KcLookingGhost,
+  'kc-ghost-confetti': KcGhostConfetti,
+  'kc-ghost-loader': KcGhostLoader,
 };
 
 await loadTheme();

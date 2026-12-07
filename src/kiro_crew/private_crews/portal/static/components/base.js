@@ -43,8 +43,9 @@ a { color: var(--_accent-text); }
 .muted { color: var(--_muted); }
 .mono, code { font-family: var(--_font-mono); font-size: 0.92em; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--_s2); height: 34px; padding: 0 var(--_s3); border: 1px solid var(--_border-strong); border-radius: var(--_radius-sm); background: var(--_surface); color: var(--_fg-strong); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; text-decoration: none; transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; box-shadow: var(--_shadow-sm); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--_s2); height: 34px; padding: 0 var(--_s3); border: 1px solid var(--_border-strong); border-radius: var(--_radius-sm); background: var(--_surface); color: var(--_fg-strong); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; text-decoration: none; transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s, transform .12s cubic-bezier(.16, 1, .3, 1); box-shadow: var(--_shadow-sm); }
 .btn:hover { background: var(--_surface-hover); }
+.btn:active:not(:disabled), .icon-btn:active { transform: scale(.97); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .btn.primary { background: var(--_accent); border-color: transparent; color: var(--_accent-fg); }
 .btn.primary:hover:not(:disabled) { background: var(--_accent-hover); }
@@ -54,7 +55,7 @@ a { color: var(--_accent-text); }
 .btn.ghost:hover:not(:disabled) { background: var(--_surface-hover); color: var(--_fg-strong); }
 .btn.sm { height: 28px; padding: 0 var(--_s2); font-size: 0.93em; }
 .btn.block { width: 100%; }
-.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--_radius-sm); background: transparent; color: var(--_muted); cursor: pointer; transition: background-color .12s, color .12s; }
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--_radius-sm); background: transparent; color: var(--_muted); cursor: pointer; transition: background-color .12s, color .12s, transform .12s cubic-bezier(.16, 1, .3, 1); }
 .icon-btn:hover { background: var(--_surface-hover); color: var(--_fg-strong); }
 .icon-btn.sm { width: 28px; height: 28px; }
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: kc-spin .7s linear infinite; flex: none; }
@@ -113,6 +114,9 @@ td.actions { text-align: right; white-space: nowrap; }
 .avatar.square { border-radius: var(--_radius); }
 
 .empty { display: grid; justify-items: center; gap: var(--_s2); text-align: center; padding: var(--_s12) var(--_s6); }
+.empty-ghost { width: 72px; height: 72px; margin-bottom: var(--_s2); animation: kc-float 3s ease-in-out infinite; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.15)); }
+.empty-ghost img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+@keyframes kc-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .empty .empty-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--_radius-lg); background: var(--_accent-subtle); color: var(--_accent-text); margin-bottom: var(--_s2); }
 .empty h2, .empty h3 { font-size: 1.1em; }
 .empty p { color: var(--_muted); max-width: 46ch; }
@@ -134,9 +138,11 @@ td.actions { text-align: right; white-space: nowrap; }
 
 dialog.kc-dialog { padding: 0; border: 1px solid var(--_border); border-radius: var(--_radius-lg); background: var(--_surface); color: var(--_fg); box-shadow: var(--_shadow-lg); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); font: inherit; overflow: auto; }
 dialog.kc-dialog.wide { width: min(640px, calc(100vw - 24px)); }
-dialog.kc-dialog::backdrop { background: var(--_backdrop, rgba(20, 16, 28, 0.45)); backdrop-filter: blur(2px); }
-dialog.kc-dialog[open] { animation: kc-dialog-in .16s ease-out; }
-@keyframes kc-dialog-in { from { opacity: 0; transform: translateY(6px) scale(.985); } }
+dialog.kc-dialog::backdrop { background: var(--_backdrop, rgba(20, 16, 28, 0.45)); backdrop-filter: blur(2px); animation: kc-fade-in .15s ease; }
+/* The dashboard's dialog entrance (components/ui/dialog.tsx): fade and zoom in from 95%, 200 ms. */
+dialog.kc-dialog[open] { animation: kc-dialog-in .2s ease; }
+@keyframes kc-dialog-in { from { opacity: 0; transform: scale(.95); } }
+@keyframes kc-fade-in { from { opacity: 0; } }
 .dialog-head { display: flex; align-items: flex-start; gap: var(--_s3); padding: var(--_s5) var(--_s5) 0; }
 .dialog-head .titles { flex: 1; min-width: 0; }
 .dialog-head h2 { font-size: 1.15em; line-height: 1.35; overflow-wrap: anywhere; }
@@ -147,12 +153,14 @@ dialog.kc-dialog[open] { animation: kc-dialog-in .16s ease-out; }
 
 .toasts { position: fixed; inset: auto auto var(--_s5) 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; display: grid; gap: var(--_s2); justify-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
 .toasts:not(:popover-open) { display: none; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: var(--_s3); padding: var(--_s2) var(--_s2) var(--_s2) var(--_s4); min-height: 42px; border-radius: var(--_radius); background: var(--_fg-strong); color: var(--_bg); box-shadow: var(--_shadow-lg); font-weight: 500; animation: kc-toast-in .18s ease-out; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: var(--_s3); padding: var(--_s2) var(--_s2) var(--_s2) var(--_s4); min-height: 42px; border-radius: var(--_radius); background: var(--_fg-strong); color: var(--_bg); box-shadow: var(--_shadow-lg); font-weight: 500; animation: kc-toast-in .3s cubic-bezier(.16, 1, .3, 1); }
 .toast .icon { color: color-mix(in srgb, var(--_bg) 70%, var(--_ok)); }
 .toast.danger .icon { color: color-mix(in srgb, var(--_bg) 40%, var(--_danger)); }
 .toast .icon-btn { color: inherit; opacity: .7; }
 .toast .icon-btn:hover { background: color-mix(in srgb, var(--_bg) 14%, transparent); color: inherit; opacity: 1; }
-@keyframes kc-toast-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes kc-toast-in { from { opacity: 0; transform: translateY(12px); } }
+/* The dashboard's boot ring (website/index.html #boot-loading): it fades in after 300 ms, so a quick load shows nothing. */
+.boot-ring { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--_border); border-top-color: var(--_accent); animation: kc-spin 900ms linear infinite, kc-fade-in 200ms ease 300ms both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

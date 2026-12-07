@@ -4,6 +4,7 @@
 import { KcElement, absoluteTime, button, errorMessage, h, timeEl } from './base.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { emptyArt } from './ghost-art.js';
 
 const DEFAULT_LIMIT = 50;
 
@@ -93,7 +94,7 @@ export class KcAuditLog extends KcElement {
       return;
     }
     if (!this._entries.length) {
-      this.paint(header, h('div', { class: 'panel empty', part: 'empty' }, h('div', { class: 'empty-icon' }, icon('scroll', { size: 24 })), h('p', { text: t('audit.empty') })));
+      this.paint(header, h('div', { class: 'panel empty', part: 'empty' }, emptyArt(icon('scroll', { size: 24 }), 'pose-3'), h('p', { text: t('audit.empty') })));
       return;
     }
     const hasMore = this._next !== null && this._next !== undefined;
