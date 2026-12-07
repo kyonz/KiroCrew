@@ -11320,7 +11320,8 @@
           "lock_theme": false,
           "hidden_surfaces": [],
           "support_url": "",
-          "show_powered_by": true
+          "show_powered_by": true,
+          "managed_fields": []
         },
         "embedding": {
           "enabled": false,
@@ -11786,7 +11787,8 @@
         "lock_theme": false,
         "hidden_surfaces": [],
         "support_url": "",
-        "show_powered_by": true
+        "show_powered_by": true,
+        "managed_fields": []
       }
     },
     {
@@ -11928,6 +11930,34 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": true
+    },
+    {
+      "path": "dashboard.white_label.managed_fields",
+      "kind": "core",
+      "type": "array",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Managed Fields",
+      "help": "The fields your organization manages for this hosted Crew. Written by kirocrew private-crews join from the Private Shared Crews server on every start; a managed field is read-only in Settings > Branding.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": []
+    },
+    {
+      "path": "dashboard.white_label.managed_fields.*",
+      "kind": "core",
+      "type": "string",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": false,
+      "enumValues": null,
+      "defaultValue": null
     },
     {
       "path": "dashboard.embedding",
