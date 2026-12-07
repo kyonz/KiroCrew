@@ -15,7 +15,7 @@ import pytest
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import ConfigError, parse_config, resolve_secret
-from kiro_crew.private_crews.store import Store, StoreError
+from kiro_crew.private_crews.store import MAX_TOKENS_PER_MEMBER, Store, StoreError
 from kiro_crew.private_crews.tokens import Signer, TokenRefused
 from kiro_crew.relay_client import access_token as crew_access_token
 from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE, USER_ID_RE
@@ -165,6 +165,17 @@ def _member(store: Store, subject: str, *, groups: tuple[str, ...] = (), admin: 
         groups=groups,
         make_admin=admin,
     )
+
+
+def test_a_member_holds_at_most_the_token_limit(store: Store) -> None:
+    ana = _member(store, "ana")
+    for n in range(MAX_TOKENS_PER_MEMBER):
+        store.create_api_token(ana.id, f"t{n}")
+    with pytest.raises(StoreError) as refused:
+        store.create_api_token(ana.id, "one more")
+    assert refused.value.code == "token_limit"
+    assert len(store.api_tokens(ana.id)) == MAX_TOKENS_PER_MEMBER
+    store.create_api_token(_member(store, "bo").id, "another person's")
 
 
 def test_a_personal_crew_is_never_shared(store: Store) -> None:

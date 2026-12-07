@@ -21,7 +21,6 @@ from aiohttp import web
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
-    ApiError,
     auth_kind_of,
     call,
     ctx_of,
@@ -38,7 +37,6 @@ from kiro_crew.private_crews.store import WebSession
 from kiro_crew.private_crews.web_auth import SESSION_KEY
 
 API_VERSION = 1
-MAX_TOKENS_PER_MEMBER = 50
 MAX_TOKEN_DAYS = 365
 DIRECTORY_LIMIT = 20
 
@@ -149,11 +147,6 @@ async def create_token(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     body = await read_body(request, CREATE_TOKEN_BODY)
-    existing = await call(ctx, ctx.store.api_tokens, member.id)
-    if len(existing) >= MAX_TOKENS_PER_MEMBER:
-        raise ApiError(
-            409, "token_limit", f"Each person may hold at most {MAX_TOKENS_PER_MEMBER} tokens."
-        )
     days = body.get("expires_in_days")
     token, secret = await call(
         ctx, ctx.store.create_api_token, member.id, body["name"], ttl=days * 86400 if days else 0

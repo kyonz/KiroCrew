@@ -73,6 +73,8 @@ CHECKPOINT_INTERVAL_SECONDS = 1.0
 WAL_AUTOCHECKPOINT_PAGES = 1000
 #: The WAL file is truncated back to this size after a checkpoint.
 WAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
+#: The most API tokens one member holds at once.
+MAX_TOKENS_PER_MEMBER = 50
 #: An API token's ``last_used_at`` is written at most this often.
 TOKEN_USE_RECORD_SECONDS = 60.0
 #: How long a connection waits for a lock another connection holds.
@@ -1083,15 +1085,30 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
     def create_api_token(
         self, member_id: str, name: str, *, ttl: float = 0
     ) -> tuple[ApiToken, str]:
+        """A new API token for ``member_id`` and its secret, shown this once.
+
+        Refused with ``token_limit`` when the member already holds
+        :data:`MAX_TOKENS_PER_MEMBER`, counted in the same transaction as the insert.
+        """
         secret = ids.new_secret(ids.API_TOKEN_PREFIX)
         token_id = ids.new_token_id()
         now = self.clock()
         expires = now + ttl if ttl else 0.0
-        self._run(
-            "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (token_id, member_id, name, ids.secret_digest(secret), now, expires),
-        )
+        with self._tx() as db:
+            held = db.execute(
+                "SELECT COUNT(*) FROM api_tokens WHERE member_id = ?", (member_id,)
+            ).fetchone()[0]
+            if held >= MAX_TOKENS_PER_MEMBER:
+                raise StoreError(
+                    "token_limit",
+                    f"Each person may hold at most {MAX_TOKENS_PER_MEMBER} tokens."
+                    " Revoke one first.",
+                )
+            db.execute(
+                "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (token_id, member_id, name, ids.secret_digest(secret), now, expires),
+            )
         return ApiToken(token_id, member_id, name, now, expires, 0.0), secret
 
     def api_tokens(self, member_id: str) -> list[ApiToken]:

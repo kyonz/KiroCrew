@@ -54,6 +54,7 @@ _STATUS_FOR_STORE_CODE = {
     "registration_refused": 403,
     "account_exists": 409,
     "already_set_up": 409,
+    "token_limit": 409,
 }
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
