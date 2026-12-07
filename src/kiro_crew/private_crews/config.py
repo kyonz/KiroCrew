@@ -17,7 +17,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Union
 from urllib.parse import urlsplit
 
 from kiro_crew.relay_client.protocol import is_loopback_host
@@ -88,11 +88,50 @@ class OidcProvider:
     allowed_groups: tuple[str, ...] = ()
     admin_groups: tuple[str, ...] = ()
     groups_claim: str = "groups"
+    type: str = "oidc"
+
+
+DEFAULT_SAML_CLOCK_SKEW_SECONDS = 120
+MAX_SAML_CLOCK_SKEW_SECONDS = 600
+
+
+@dataclass(frozen=True)
+class SamlProvider:
+    """A SAML 2.0 identity provider (read by :mod:`~kiro_crew.private_crews.config_saml`).
+
+    With ``metadata_url`` the IdP's entity id, single sign-on URL and signing
+    certificates come from that document at run time; otherwise the reader filled
+    them from ``metadata_file`` or the inline fields. ``sp_entity_id`` empty means
+    ``<public_url>/auth/saml/<id>/metadata``.
+    """
+
+    id: str
+    name: str
+    metadata_url: str = ""
+    idp_entity_id: str = ""
+    sso_url: str = ""
+    #: PEM certificates the IdP signs with; more than one during a key rollover.
+    idp_certificates: tuple[str, ...] = field(default=(), repr=False)
+    sp_entity_id: str = ""
+    email_attribute: str = ""
+    name_attribute: str = ""
+    groups_attribute: str = ""
+    allowed_domains: tuple[str, ...] = ()
+    allowed_groups: tuple[str, ...] = ()
+    admin_groups: tuple[str, ...] = ()
+    want_assertions_signed: bool = True
+    clock_skew_seconds: int = DEFAULT_SAML_CLOCK_SKEW_SECONDS
+    type: str = "saml"
+
+
+#: One configured identity provider, of either protocol.
+Provider = Union[OidcProvider, SamlProvider]
+PROVIDER_TYPES = ("oidc", "saml")
 
 
 @dataclass(frozen=True)
 class AuthConfig:
-    providers: tuple[OidcProvider, ...] = ()
+    providers: tuple[Provider, ...] = ()
     admins: tuple[str, ...] = ()
     session_hours: int = DEFAULT_SESSION_HOURS
     #: A sign-in form that admits any name, for a server on loopback only.
@@ -167,7 +206,7 @@ class ServerConfig:
     def profile(self, profile_id: str) -> Optional[SandboxProfile]:
         return next((p for p in self.profiles if p.id == profile_id), None)
 
-    def provider(self, provider_id: str) -> Optional[OidcProvider]:
+    def provider(self, provider_id: str) -> Optional[Provider]:
         return next((p for p in self.auth.providers if p.id == provider_id), None)
 
 
@@ -271,13 +310,21 @@ def _issuer(value: str, name: str) -> str:
     return value.rstrip("/")
 
 
-def _provider(raw: object, index: int) -> OidcProvider:
+def _provider(raw: object, index: int) -> Provider:
     name = f"auth.providers[{index}]"
     data = _obj(raw, name)
+    kind = _text(data, "type", name, default="oidc")
+    if kind not in PROVIDER_TYPES:
+        raise ConfigError(f"{name}.type must be one of {', '.join(PROVIDER_TYPES)}")
+    if kind == "saml":
+        from kiro_crew.private_crews.config_saml import saml_provider
+
+        return saml_provider(data, name)
     _known(
         data,
         name,
         (
+            "type",
             "id",
             "name",
             "issuer",

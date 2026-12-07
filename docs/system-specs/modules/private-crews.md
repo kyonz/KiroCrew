@@ -12,8 +12,9 @@ reach a Crew: the network (Tailscale, Session Manager) or the Kiro relay does.
 Private Shared Crews is a self-hosted answer to that question for an organization:
 
 * **Identity.** People sign in to the server with the organization's OpenID
-  Connect provider (Okta, Entra ID, Google Workspace, Keycloak, any compliant
-  issuer). The server is the only authority on who is a member.
+  Connect or SAML 2.0 identity provider (Okta, Entra ID, Google Workspace,
+  Keycloak, ADFS, any compliant issuer). The server is the only authority on who
+  is a member.
 * **Relay.** The server speaks the Kiro relay protocol v1, server side: it issues
   host leases and host tokens, accepts each Crew's host connection, and relays a
   member's browser to the Crew. A Crew reaches it with the relay client Crew
@@ -50,7 +51,8 @@ the owner gates ([shared-crew § What a teammate may do](shared-crew.md#what-a-t
 ### Members
 
 A member is one person the identity provider asserted, keyed by
-`(provider id, issuer, subject)`. Email and display name are labels: two
+`(provider id, issuer, subject)`: for OpenID Connect the issuer and `sub`, for
+SAML the IdP's entity id and the `NameID`. Email and display name are labels: two
 providers asserting the same email are two members, as two Shared Crew principals
 would be. A member's **relay user ID**, the `user` the relay names in every frame
 and the `sub` of every access token, is `m-` plus 26 lower-case base32 characters
@@ -63,7 +65,7 @@ visit.
 |---|---|
 | `role` | `member` or `admin`. Admins manage runners, sandbox profiles' use, members and the audit log; they do not see into another member's Crew unless it is shared with them. |
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
-| `groups` | The identity provider's groups claim, refreshed at each sign-in. A share to a group admits whoever holds it now. |
+| `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it now. |
 
 The first sign-in creates the member when the provider's `allowed_domains` (the
 email's domain, from a verified email only) and `allowed_groups` admit them; an
@@ -293,6 +295,67 @@ server whose `public_url` is plain `http://` on loopback names its session cooki
 `pcs_session`, without `Secure`, because browsers refuse a `__Host-` cookie that is
 not `Secure`; every other server uses `__Host-pcs_session`.
 
+SAML 2.0 sign-in (`private_crews.saml`, `saml_metadata`, `web_auth_saml`,
+config read by `config_saml`). A provider entry with `"type": "saml"` (the
+default type is `"oidc"`, so older configs read unchanged) names its IdP by
+exactly one of `metadata_url` (`https://`, read at sign-in and cached for an
+hour), `metadata_file` (absolute path, read at start), or inline
+`idp_entity_id` + `sso_url` + `idp_certificate` (PEM text or `file:/path`, one to
+eight certificates for a rollover); `idp_entity_id` may also pick one IdP from
+an aggregate. Optional: `sp_entity_id` (default
+`<public_url>/auth/saml/<id>/metadata`), `email_attribute`, `name_attribute`,
+`groups_attribute` (unset: the common names, such as `email`/`mail`, the Entra
+claim URIs and `urn:oid:` names), `allowed_domains`, `allowed_groups`,
+`admin_groups` (the same `admit` as OIDC), `want_assertions_signed` (default
+true) and `clock_skew_seconds` (default 120, at most 600). Verifying a signature
+needs the optional `private-crews-saml` extra (`signxml`), imported lazily: an
+OIDC-only server runs without it, and a config naming a SAML provider without it
+fails at start with the `pip install` command.
+
+| Route | What |
+|---|---|
+| `GET /auth/login?provider=<id>&next=` | an unsigned `AuthnRequest` on the HTTP-Redirect binding (raw DEFLATE, base64), with a `RelayState` |
+| `POST /auth/saml/<id>/acs` | the assertion consumer service, HTTP-POST binding; verifies and admits, then `303` to finish |
+| `GET /auth/saml/<id>/finish?done=` | creates the member and the session in the browser that started the sign-in |
+| `GET /auth/saml/<id>/metadata` | this server's SP metadata (entity id, ACS, `WantAssertionsSigned`) |
+
+The request id, provider and `next` stay on the server for ten minutes, keyed by
+the `RelayState`, with the digest of the same login cookie an OIDC sign-in sets.
+The ACS is a cross-site form post from the IdP's page, so it has no CSRF header
+or `Origin` check, and it sees no `SameSite=Lax` cookie (the login and session
+cookies are `Lax`; `__Host-` names need `Secure`, which a loopback `http://`
+trial cannot set, so `SameSite=None` is not an option). What protects it is the
+response: signed by the configured IdP, for this audience and recipient,
+answering a request id this server issued, once. The binding to the browser is
+the finish hop: a top-level `GET` after a `303` carries `Lax` cookies, and finish
+completes only when the login cookie matches the one recorded at the start, with
+a one-time handle that lives two minutes. A response captured from one person's
+sign-in and posted from another browser therefore signs nobody in there.
+
+What a response must show: no `EncryptedAssertion` (refused with its own message;
+decryption is not implemented) and exactly one `Assertion`; a signature checked
+by signxml against the configured certificates only (never one inside the
+document; SHA-1 refused; the certificate must be valid at the injected clock's
+time); the assertion signed itself unless `want_assertions_signed` is false and
+the `Response` is signed. Everything is then read ONLY from the subtree signxml
+returns as signed, which must be the very element whose signature was checked, so
+a wrapped or duplicated assertion is never read (signature wrapping). Then:
+`StatusCode` Success; on a signed `Response`, `Destination` equal to the ACS URL,
+`InResponseTo` equal to the pending request id and `Issuer` equal to the IdP; on
+the assertion, `Issuer` equal to the IdP, `Conditions` times within the skew,
+every `AudienceRestriction` naming the SP entity id, a bearer
+`SubjectConfirmation` with `Recipient` the ACS URL, `InResponseTo` the request id
+and `NotOnOrAfter` not passed, and a `NameID` that is not transient. An accepted
+assertion id is kept in a bounded in-memory set until it would have expired, so
+a replay is refused. A document carrying a DTD is refused before parsing, and the
+parser resolves no entity and reaches no network. IdP-initiated sign-in (a
+response answering no request) is refused. Metadata signatures are not checked:
+the operator's file or `https://` URL is the trust. Identity: subject is the
+`NameID`, issuer the IdP's entity id; the email comes from the email attribute,
+else from an `emailAddress`-format `NameID`, and counts as verified, because the
+assertion is signed by the organization's own directory the operator configured
+(an IdP whose users can edit that attribute should admit by `allowed_groups`).
+
 Sign-in rules (`private_crews.oidc`, `private_crews.web_auth`): discovery must
 publish the configured issuer; the ID token is verified against the provider's
 JWKS (RS256, ES256, PS256 only), with `iss`, `aud` (and `azp` when there are
@@ -306,7 +369,7 @@ in the browser that started it.
 Response shapes the portal codes against (`private_crews.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
-* `GET /api/v1/info` → `{product_name, accent_color, logo_url, providers:[{id,name}], dev_login, hosted_ui}`.
+* `GET /api/v1/info` → `{product_name, accent_color, logo_url, providers:[{id,name}], dev_login, hosted_ui}`. SAML providers are listed like OIDC ones; the portal shows a button per provider, each starting at `/auth/login`.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
   profile_id, desired, state, state_detail, connected, url, access, share_count,
@@ -358,7 +421,8 @@ Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 * Cookies are `__Host-` prefixed (`Secure`, no `Domain`, `Path=/`), so a Crew's
   page cannot set or read the portal's session, and each Crew host's viewer cookie
   is its own.
-* Every write checks `Origin` against `public_url` and the CSRF header; the
+* Every API write checks `Origin` against `public_url` and the CSRF header (the
+  SAML ACS is the one deliberate cross-site POST; see § 5); the
   viewer leg admits only `GET`/`HEAD`/`OPTIONS` without an `Origin` matching the
   Crew's own host.
 * Every decision that changes access (sign-in, share, role, status, token, runner,
@@ -369,7 +433,9 @@ Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 ## 7. Running it
 
 `kirocrew private-crews init --public-url https://crews.example.com` writes a
-config and keys under `--home` (default `~/.kiro/private-crews`).
+config and keys under `--home` (default `~/.kiro/private-crews`), with an OIDC
+provider (`--issuer`, `--client-id`) and/or a SAML one (`--saml-metadata-url`,
+`--saml-provider-id`, default `saml`).
 `kirocrew private-crews serve` runs the server; TLS is terminated by the server
 (`tls_cert`, `tls_key`) or by a proxy in front of it (`trusted_proxies`). The
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its

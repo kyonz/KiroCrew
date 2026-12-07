@@ -60,6 +60,7 @@ def init_config(args: argparse.Namespace) -> dict[str, Any]:
     if args.crew_domain:
         raw["crew_domain"] = args.crew_domain
     auth: dict[str, Any] = {"admins": [a.strip().lower() for a in args.admin if a.strip()]}
+    providers: list[dict[str, Any]] = []
     if args.issuer or args.client_id:
         provider: dict[str, Any] = {
             "id": "oidc",
@@ -69,9 +70,21 @@ def init_config(args: argparse.Namespace) -> dict[str, Any]:
         }
         if args.client_secret:
             provider["client_secret"] = args.client_secret
+        providers.append(provider)
+    if args.saml_metadata_url:
+        providers.append(
+            {
+                "type": "saml",
+                "id": args.saml_provider_id,
+                "name": "SAML single sign-on" if providers else "Single sign-on",
+                "metadata_url": args.saml_metadata_url,
+            }
+        )
+    for provider in providers:
         if args.allowed_domain:
             provider["allowed_domains"] = [d.strip().lower() for d in args.allowed_domain]
-        auth["providers"] = [provider]
+    if providers:
+        auth["providers"] = providers
     if args.dev:
         auth["dev_login"] = True
         raw["sandboxes"] = {"profiles": [_dev_profile()], "default_profile": "local"}
@@ -94,8 +107,12 @@ def cmd_init(args: argparse.Namespace) -> int:
     if path.exists() and not args.force:
         _err(f"{path} already exists; pass --force to replace it")
         return 1
-    if not args.dev and not (args.public_url and args.issuer and args.client_id):
-        _err("give --public-url, --issuer and --client-id, or --dev for a local trial")
+    has_oidc = bool(args.issuer and args.client_id)
+    if not args.dev and not (args.public_url and (has_oidc or args.saml_metadata_url)):
+        _err(
+            "give --public-url with --issuer and --client-id or --saml-metadata-url,"
+            " or --dev for a local trial"
+        )
         return 2
     raw = init_config(args)
     try:

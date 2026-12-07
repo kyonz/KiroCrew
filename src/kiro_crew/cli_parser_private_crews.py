@@ -54,6 +54,17 @@ def register_private_crews_parser(sub: _Commands) -> None:
         help="The client secret as a reference: env:NAME or file:/path (never the secret)",
     )
     init.add_argument(
+        "--saml-metadata-url",
+        default="",
+        help="Your SAML 2.0 identity provider's https:// metadata URL (needs the "
+        "private-crews-saml extra)",
+    )
+    init.add_argument(
+        "--saml-provider-id",
+        default="saml",
+        help="The id of the SAML provider; its ACS is <public url>/auth/saml/<id>/acs",
+    )
+    init.add_argument(
         "--allowed-domain",
         action="append",
         default=[],

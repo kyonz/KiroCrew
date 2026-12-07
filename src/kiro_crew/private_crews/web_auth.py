@@ -8,6 +8,11 @@ Routes (all on the public host):
   id the browser holds in a short-lived cookie, so the callback only completes in
   the browser that started it.
 * ``GET /auth/callback`` finishes it: admission, the member record, a new session.
+* A SAML 2.0 provider starts at the same ``/auth/login`` and returns through
+  ``POST /auth/saml/<id>/acs`` and ``GET /auth/saml/<id>/finish``
+  (:mod:`~kiro_crew.private_crews.web_auth_saml`, installed only when one is
+  configured). The ACS takes a cross-site form post from the IdP, so it is outside
+  the CSRF and ``Origin`` check below on purpose; that module says what protects it.
 * ``POST /auth/logout`` ends the session and every Crew viewer session of its
   member.
 * ``POST /auth/dev-login`` (form fields ``email``, ``name``, optional ``next``)
@@ -40,14 +45,14 @@ import logging
 import secrets
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Generic, Optional, Protocol, TypeVar
 from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import API_PREFIX, ApiError, Handler, call
-from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.config import OidcProvider, ServerConfig
 from kiro_crew.private_crews.context import AUTH_KIND_KEY, MEMBER_KEY, ServerContext, context_of
 from kiro_crew.private_crews.oidc import (
     HttpFetcher,
@@ -179,6 +184,21 @@ _REFUSAL_TEXT = {
     "domain_not_allowed": "Your account's domain is not admitted to this server.",
     "group_not_allowed": "Your account is not in a group admitted to this server.",
     "member_disabled": "Your account on this server is disabled. Ask an admin.",
+    "encrypted_assertion_unsupported": (
+        "Your identity provider encrypted the SAML assertion, which this server does not"
+        " read. Ask an admin to turn off assertion encryption for this application."
+    ),
+    "signature_invalid": "The sign-in response was not signed by your identity provider.",
+    "idp_certificate_expired": "Your identity provider's signing certificate has expired.",
+    "unsigned": "The sign-in response was not signed by your identity provider.",
+    "assertion_unsigned": "Your identity provider did not sign the SAML assertion.",
+    "assertion_expired": "This sign-in response has expired. Try again.",
+    "assertion_replayed": "This sign-in response was already used. Try again.",
+    "audience_mismatch": "This sign-in response was meant for another application.",
+    "nameid_transient": (
+        "Your identity provider sends a one-time name for you. Ask an admin to send a"
+        " persistent NameID or an email address instead."
+    ),
 }
 
 
@@ -195,22 +215,31 @@ class PendingLogin:
     expires_at: float
 
 
-class PendingLogins:
-    """Sign-ins between ``/auth/login`` and ``/auth/callback``: bounded and expiring.
+class _Expiring(Protocol):
+    @property
+    def expires_at(self) -> float: ...
+
+
+_T = TypeVar("_T", bound=_Expiring)
+
+
+class PendingLogins(Generic[_T]):
+    """Sign-ins between ``/auth/login`` and their return: bounded and expiring.
 
     The oldest entry goes when the table is full, so a flood of started sign-ins
-    costs memory up to the bound and then only displaces itself.
+    costs memory up to the bound and then only displaces itself. Each entry is
+    found by the random key :meth:`add` returns, stored only as its digest.
     """
 
     def __init__(self, clock: Callable[[], float], *, limit: int = MAX_PENDING_LOGINS) -> None:
         self._clock = clock
         self._limit = limit
-        self._items: OrderedDict[str, PendingLogin] = OrderedDict()
+        self._items: OrderedDict[str, _T] = OrderedDict()
 
     def __len__(self) -> int:
         return len(self._items)
 
-    def add(self, login: PendingLogin) -> str:
+    def add(self, login: _T) -> str:
         self._drop_expired()
         while len(self._items) >= self._limit:
             self._items.popitem(last=False)
@@ -218,7 +247,7 @@ class PendingLogins:
         self._items[ids.secret_digest(key)] = login
         return key
 
-    def pop(self, key: str) -> Optional[PendingLogin]:
+    def pop(self, key: str) -> Optional[_T]:
         """The sign-in ``key`` names, once; ``None`` when unknown or expired."""
         login = self._items.pop(ids.secret_digest(key), None) if key else None
         if login is None or login.expires_at <= self._clock():
@@ -237,12 +266,15 @@ class WebAuth:
     def __init__(self, ctx: ServerContext, fetcher: Optional[HttpFetcher] = None) -> None:
         self.ctx = ctx
         self.fetcher = fetcher or HttpFetcher()
-        self.pending = PendingLogins(ctx.clock)
+        self.pending: PendingLogins[PendingLogin] = PendingLogins(ctx.clock)
         redirect_uri = ctx.config.public_url + "/auth/callback"
         self.clients = {
             p.id: OidcClient(p, redirect_uri=redirect_uri, fetcher=self.fetcher, clock=ctx.clock)
             for p in ctx.config.auth.providers
+            if isinstance(p, OidcProvider)
         }
+        #: SAML providers' sign-in starters, filled by ``web_auth_saml.install``.
+        self.saml_starters: dict[str, Callable[[web.Request], Awaitable[web.StreamResponse]]] = {}
 
     async def close(self) -> None:
         await self.fetcher.close()
@@ -333,8 +365,12 @@ async def login(request: web.Request) -> web.StreamResponse:
     ctx = context_of(request.app)
     auth = web_auth_of(request.app)
     provider_id = request.query.get("provider", "")
-    if not provider_id and len(auth.clients) == 1:
-        provider_id = next(iter(auth.clients))
+    providers = ctx.config.auth.providers
+    if not provider_id and len(providers) == 1:
+        provider_id = providers[0].id
+    saml_start = auth.saml_starters.get(provider_id)
+    if saml_start is not None:
+        return await saml_start(request)
     client = auth.clients.get(provider_id)
     if client is None:
         return _page(404, "Unknown sign-in", "This server has no such identity provider.")
@@ -547,6 +583,11 @@ def install(
     """Register the sign-in routes and the per-server sign-in state."""
     auth = WebAuth(ctx, fetcher)
     ctx.extras[EXTRA_KEY] = auth
+    if any(p.type == "saml" for p in ctx.config.auth.providers):
+        # Imported only when needed, so an OIDC-only server never loads the XML stack.
+        from kiro_crew.private_crews import web_auth_saml
+
+        web_auth_saml.install(app, ctx, auth)
     app.router.add_get("/auth/login", login)
     app.router.add_get("/auth/callback", callback)
     app.router.add_post("/auth/logout", logout)
