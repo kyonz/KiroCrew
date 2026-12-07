@@ -696,6 +696,14 @@ _CREW_READONLY_LEAVES: tuple[str, ...] = (
     # writer, an empty directory reads as "no host allowed", and a directory bind
     # shows the gateway's later writes live.
     "redaction-allow",
+    # The Branding logo and favicon (``white_label.assets``). Not a credential, but
+    # the gateway serves these files to every visitor before sign-in, on the sign-in
+    # screen and as the favicon, so a writable directory lets a prompt-injected agent
+    # change what the operator's people see before they enter a password. A
+    # top-level DIRECTORY for the ``decisions`` reasons: the owner-only upload route
+    # in the gateway is the only writer, nothing in a sandbox reads it, an empty
+    # directory reads as "no asset", and a directory bind shows later uploads live.
+    "white_label",
     # Recorded consent to forward SSH_AUTH_SOCK into the sandbox. Same class as
     # ``aws_service_consent.json``: keeping the socket grants USE of the operator's
     # ssh-agent keys for the session, so a writable enable lets a prompt-injected
@@ -1247,6 +1255,9 @@ _CREW_CHILD_READABLE_LEAVES: tuple[str, ...] = (
     # Allowed hosts for the exfiltration check. Host names, not credentials; the
     # risk is a write, answered by the read-only seal.
     "redaction-allow",
+    # The Branding logo and favicon: public images, no credential. The risk is a
+    # write, answered by the read-only seal.
+    "white_label",
     # The steering files each chat switched off: resolved paths keyed by session key,
     # no credential and no consent. Unlike the withheld consent records it settles
     # nothing about the agent's own ceiling, and the gateway reads it outside the

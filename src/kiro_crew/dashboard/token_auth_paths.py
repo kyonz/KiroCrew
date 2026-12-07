@@ -214,6 +214,12 @@ POD_HOST_SIGN_IN_PATHS = frozenset(
     {"/api/pods/host-sign-in/token", "/api/pods/host-sign-in/refused"}
 )
 
+#: The two Branding asset paths, one per asset kind.
+WHITE_LABEL_ASSET_PATHS: tuple[str, ...] = (
+    "/api/white-label/assets/logo",
+    "/api/white-label/assets/favicon",
+)
+
 _BYPASS_EXACT_METHODS: dict[str, frozenset[str]] = {
     AGENT_HOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
     LOCAL_AUTH_METADATA_PATH: frozenset({"GET"}),
@@ -225,6 +231,12 @@ _BYPASS_EXACT_METHODS: dict[str, frozenset[str]] = {
     RELAY_VIEWER_TOKEN_PATH: frozenset({"POST"}),
     TEAMS_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
     UPDATE_REVALIDATE_PATH: _SELF_AUTH_WEBHOOK_METHODS,
+    # The Branding logo and favicon (``white_label/routes.py``): the shell's favicon
+    # and the sign-in screen show them before a token exists. Read-only and the same
+    # exposure class as ``/logo.png``: the operator's public branding image, served
+    # only when it sniffs as the image its stored name records. Only GET and HEAD:
+    # the owner's PUT and DELETE on the same paths stay on the token gate.
+    **{path: frozenset({"GET", "HEAD"}) for path in WHITE_LABEL_ASSET_PATHS},
 }
 
 

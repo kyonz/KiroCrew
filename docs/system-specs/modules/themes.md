@@ -300,6 +300,15 @@ cannot reach the hardcoded shadow value.
    (the update path); a `409` is returned only when a slug collides with an
    editor-created custom record.
 
+## Theme lock
+
+`dashboard.white_label.lock_theme` freezes the workspace look: while it is on,
+`PUT /api/config/theme` refuses 409 `theme_locked` a body that would change the
+stored `mode`, `schedule_light`, `schedule_dark` or `color`, and the dashboard hides
+its theme and mode pickers. Re-sending the stored values and the route's other keys
+(language, translucent panels, onboarding and acknowledgement flags) still write.
+Owner: [white-label.md](white-label.md), section 6.
+
 ## HTTP Routes
 
 Registered by `dashboard/routes/themes.py` (`register`), except `GET /api/theme/boot`, which `dashboard/routes/realtime.py` registers. The validation/parsing core lives in

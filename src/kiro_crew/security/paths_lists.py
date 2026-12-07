@@ -1185,6 +1185,18 @@ _WRITE_PROTECTED_HOME_PATHS += [
 
 
 _WRITE_PROTECTED_HOME_PATHS += [
+    # The Branding logo and favicon (``white_label.assets``): served to every
+    # visitor before sign-in. Readable, since they are public images; there is no
+    # legitimate agent WRITE -- the gateway's owner-only ``/api/white-label/assets``
+    # routes write them directly. The directory is also mounted read-only in the
+    # sandbox (``sandbox._CREW_READONLY_LEAVES``); this entry covers the file-edit
+    # tool on a host with no OS sandbox.
+    f"{prefix}/white_label"
+    for prefix in _CREW_HOME_PREFIXES
+]
+
+
+_WRITE_PROTECTED_HOME_PATHS += [
     # The dashboard session-history store, fourth instance of the
     # input-to-an-authorization-decision class (rotation.yaml, the alias
     # ownership record, the OMC index). Each slot's persisted metadata carries

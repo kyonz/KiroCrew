@@ -106,6 +106,9 @@ ALLOWED_WHILE_CLOSED: dict[str, frozenset[str]] = {
     "/favicon.ico": _GET,
     "/manifest.json": _GET,
     "/sw.js": _GET,
+    # The Branding logo and favicon the shell and the sign-in screen show.
+    "/api/white-label/assets/logo": _GET,
+    "/api/white-label/assets/favicon": _GET,
 }
 
 #: Static bundle prefixes served while the gate is closed (GET/HEAD only).

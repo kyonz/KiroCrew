@@ -1728,6 +1728,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         SPA_FALLBACK_EXCLUDED_PREFIXES,
         TEAMS_WEBHOOK_PATH,
         UPDATE_REVALIDATE_PATH,
+        WHITE_LABEL_ASSET_PATHS,
         _403_csp,
         _credential_fingerprint,
         is_csrf_exempt,

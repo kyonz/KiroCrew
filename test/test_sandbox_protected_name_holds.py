@@ -495,6 +495,7 @@ class TestLeafOnlyNamesHaveNoBetterHold:
         "<crew>/vouched-executions": "standard",
         "<crew>/web-push": "standard",
         "<crew>/webhooks": "standard",
+        "<crew>/white_label": "standard",
         "<crew>/whatsapp": "standard",
         "<crew>/work": "standard",
         "<crew>/work-ledger": "standard",
