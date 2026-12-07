@@ -185,6 +185,29 @@ The `components` claim limits which embed views the frontend renders and where a
 top-level navigation lands; on the API side the boundary is the owner-admin
 refusal above, not a per-component route list.
 
+### Relay-verified grants
+
+A Crew hosted by a Private Shared Crews server is embedded through that
+server's relay, not with a link token ([private-crews](private-crews.md),
+"Viewer leg"). The relay's ES256 access token then carries `embed_origin` and
+`embed_components` (same encoding as above). The relay client reads them only
+from a token that verified (`relay_client.access_token.embed_grant`; a malformed
+pair refuses the whole token) and stamps them beside the caller as
+`x-kiro-relay-embed: <origin> <ids>` through `RelayIngress.stamp_headers`. A
+client-sent copy never survives: the strip middleware drops every `x-kiro-relay-*`
+header, and `_serve_handover` refuses a repeated or unparseable stamped grant with
+400 `relay_embed_invalid` instead of reading it as no grant. The grant rides on
+the `RelayCaller`, and after `admission.admit_relay_caller` admits the caller,
+`policy.enforce_relay_embed` applies the same rules as `enforce_embed_scope`:
+it publishes the claims, re-checks them against this Crew's own live
+`dashboard.embedding` (no host key, so only enabled, origin and components),
+refuses the owner-admin surface with `embed_scope`, publishes the frame origin,
+and redirects a stray page load to the first live component. A grant this Crew
+no longer allows is 403 `embed_revoked`, never a plain relayed request. The claims
+carry no principal and no `session_exp`: the viewer is the relay's caller, and the
+relay's viewer session bounds the lifetime. A relayed request without a grant is
+exactly as before.
+
 ### Framing
 
 `security_headers._extra_frame_ancestors` adds `policy.frame_origin(request)` to
