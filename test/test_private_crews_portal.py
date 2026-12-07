@@ -235,6 +235,8 @@ def test_an_anchored_tail_is_refused_before_the_filesystem(tmp_path: Path, tail:
         ("/portal/components/ghost-art.js", "text/javascript; charset=utf-8"),
         ("/portal/components/ghost-elements.js", "text/javascript; charset=utf-8"),
         ("/portal/components/crew-avatar.js", "text/javascript; charset=utf-8"),
+        ("/portal/brand.js", "text/javascript; charset=utf-8"),
+        ("/portal/brand-accent.js", "text/javascript; charset=utf-8"),
         ("/portal/assets/avatar-poses/pose-11.svg", "image/svg+xml"),
         ("/portal/assets/ghost-poses/pose-8.svg", "image/svg+xml"),
         ("/portal/assets/onboarding/looking-ghost-eyes.svg", "image/svg+xml"),
@@ -481,3 +483,92 @@ def test_the_run_as_pieces_speak_only_through_the_catalog() -> None:
         assert call in api
     key = (STATIC / "components" / "kiro-key.js").read_text(encoding="utf-8")
     assert "type: 'password'" in key
+
+
+# -- the theme ---------------------------------------------------------------------
+
+#: The fonts are dashboard tokens too, though not ones a theme pack or an embed
+#: host's ``setTheme`` may set.
+FONT_TOKENS = {"--font-body", "--mono"}
+
+
+def _theme_blocks() -> tuple[str, str]:
+    text = (STATIC / "theme.css").read_text(encoding="utf-8")
+    light, _, dark = text.partition("@media (prefers-color-scheme: dark)")
+    return light, dark
+
+
+def _aliases(block: str) -> dict[str, tuple[str, str]]:
+    """Each ``var(--kc-x, var(--dashboard, <default>))`` as ``{--dashboard: (--kc-x, default)}``."""
+    found: dict[str, tuple[str, str]] = {}
+    pattern = r"var\((--kc-[a-z0-9-]+), var\((--[a-z][a-z0-9-]*), ([^;]*?)\)\);"
+    for kc, token, default in re.findall(pattern, block):
+        inner = re.match(r"var\(--_brand-[a-z-]+, (.*)\)$", default)
+        found[token] = (kc, inner.group(1) if inner else default)
+    return found
+
+
+def _palette(name: str) -> dict[str, str]:
+    css = (REPO / "website/src/styles/theme-palettes.css").read_text(encoding="utf-8")
+    match = re.search(r'\[data-theme="%s"\]\{(.*?)\}' % re.escape(name), css, re.DOTALL)
+    assert match, name
+    return dict(re.findall(r"(--[a-z-]+):([^;]+);", match.group(1)))
+
+
+def _allowed_theme_tokens() -> set[str]:
+    source = (REPO / "website/src/hooks/themeCss.ts").read_text(encoding="utf-8")
+    body = source.split("export const ALLOWED_CSS_VARS = new Set([", 1)[1].split("])", 1)[0]
+    return set(re.findall(r"'(--[a-z-]+)'", body))
+
+
+def _same_colour(a: str, b: str) -> bool:
+    def norm(value: str) -> str:
+        value = re.sub(r"\s+", "", value.lower())
+        value = re.sub(r"(?<![0-9])0\.", ".", value)
+        return {"#fff": "#ffffff", "#000": "#000000"}.get(value, value)
+
+    return norm(a) == norm(b)
+
+
+def test_the_public_theme_surface_is_the_dashboards_token_names() -> None:
+    # A host page themes the portal's elements with the tokens it hands the
+    # embed SDK's setTheme({tokens}), so every name must be one that allowlist
+    # takes, and each keeps its older --kc-* alias in front of it.
+    light, dark = _theme_blocks()
+    allowed = _allowed_theme_tokens()
+    for block in (light, dark):
+        names = set(_aliases(block))
+        assert names, "theme.css reads no dashboard token"
+        assert sorted(names - allowed - FONT_TOKENS) == []
+    wanted = {"--bg", "--card", "--text", "--text-strong", "--muted", "--border"}
+    wanted |= {"--accent", "--accent-fg", "--accent-hover", "--accent-subtle", "--ring"}
+    wanted |= {"--ok", "--warn", "--danger", "--info"}
+    assert sorted(wanted - set(_aliases(light))) == []
+
+
+@pytest.mark.parametrize(("half", "palette"), [(0, "kiro-light"), (1, "kiro-dark")])
+def test_the_theme_defaults_are_the_dashboards_kiro_palette(half: int, palette: str) -> None:
+    # Unthemed, the elements look like the dashboard's own stock theme.
+    stock = _palette(palette)
+    defaults = _aliases(_theme_blocks()[half])
+    checked = 0
+    for token, (_, default) in defaults.items():
+        # An unset ring follows the accent, as in every stock palette.
+        if token == "--ring":
+            assert default == "var(--_accent)"
+        elif token in stock:
+            assert _same_colour(default, stock[token]), (palette, token, default, stock[token])
+            checked += 1
+    assert checked >= 15
+
+
+def test_the_brand_accent_is_the_dashboards_code_byte_for_byte() -> None:
+    # One accent formula: the elements run the dashboard's derivation, and
+    # website/src/whiteLabel/brandAccentParity.test.ts pins the outputs equal.
+    source = REPO / "website/src/whiteLabel/brandAccentCore.js"
+    assert (STATIC / "brand-accent.js").read_bytes() == source.read_bytes()
+    brand = (STATIC / "brand.js").read_text(encoding="utf-8")
+    assert "from './brand-accent.js'" in brand
+    theme = (STATIC / "theme.css").read_text(encoding="utf-8")
+    for name in ("accent", "accent-fg", "accent-hover", "accent-subtle", "ring"):
+        assert f"var(--_brand-{name}," in theme, name

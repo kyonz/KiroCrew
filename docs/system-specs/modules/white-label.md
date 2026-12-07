@@ -177,7 +177,10 @@ lock, the logo precedence, the served shell and manifest, the auth bypass, the L
 allowlist and the sandbox leaf). Frontend: `website/src/whiteLabel/brandAccent.test.ts`
 (the contrast floor in both modes, the foreground choice, determinism, refused
 input, the style element, the High Contrast exclusion, the embed override) and
-`brandAccentLive.test.tsx` (`BrandingProvider` painting and removing it).
+`brandAccentLive.test.tsx` (`BrandingProvider` painting and removing it);
+`brandAccentParity.test.ts` pins the portal's copy of the core byte for byte and
+value for value, and `test_private_crews_portal.py` pins the same copy from the
+Python side.
 
 ## Frontend
 
@@ -265,7 +268,14 @@ teammate never sends `GET /api/white-label` and sees `owner_only` instead.
 
 `website/src/whiteLabel/brandAccent.ts` derives the accent family from the one
 brand colour, per mode, as concrete values (no `color-mix`, which Tailwind's
-alpha utilities cannot nest):
+alpha utilities cannot nest). The derivation itself is the dependency-free ES
+module `brandAccentCore.js` beside it, which the Private Shared Crews portal
+uses too: its React page through `brandAccent.ts`, and its framework-free web
+components through a byte-for-byte copy at
+`src/kiro_crew/private_crews/portal/static/brand-accent.js`
+([private-crews](private-crews.md), "Theming the components"). There is no
+second formula; change the core and copy it, and the tests below fail while the
+two differ.
 
 - `--accent`: the colour moved in HSL lightness in small steps, lighter for
   dark mode and darker for light mode, until it reaches WCAG 3:1 against that

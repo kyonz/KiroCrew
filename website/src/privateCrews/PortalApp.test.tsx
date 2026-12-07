@@ -10,6 +10,7 @@ import { createTestStore } from '../test/helpers'
 import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
 import { seedGatewayReads } from './queryClient'
+import { BRAND_ACCENT_STYLE_ID, brandAccentCss } from '../whiteLabel/brandAccent'
 import type { Crew, ServerInfo } from './types'
 
 const INFO: ServerInfo = {
@@ -51,6 +52,17 @@ describe('the portal', () => {
   beforeEach(() => {
     portalApi.rememberCsrf('')
     server.use(http.get('*/api/v1/info', () => HttpResponse.json(INFO)))
+  })
+
+  it('paints the organization colour with the dashboard brand accent, not inline tokens', async () => {
+    server.use(
+      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, accent_color: '#1a7f37' })),
+      http.get('*/api/v1/me', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
+    )
+    renderPortal('/crews')
+    await waitFor(() => expect(document.getElementById(BRAND_ACCENT_STYLE_ID)?.textContent).toBe(brandAccentCss('#1a7f37')))
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('')
+    document.getElementById(BRAND_ACCENT_STYLE_ID)?.remove()
   })
 
   it('shows sign-in with each provider and the password form to a visitor', async () => {

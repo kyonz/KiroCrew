@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accentTokens, applyAccent, brandingFromInfo, safeLogoUrl } from './branding'
+import { brandingFromInfo, safeLogoUrl } from './branding'
 import type { ServerInfo } from './types'
 
 const INFO: ServerInfo = {
@@ -42,21 +42,5 @@ describe('portal branding', () => {
     expect(branding.whiteLabel?.supportUrl).toBe('https://help.example.com')
     expect(brandingFromInfo({ ...INFO, mascot: true }, 'Kiro Crew').whiteLabel?.mascot).toBe(true)
     expect(brandingFromInfo(undefined, 'Kiro Crew')).toEqual({ botName: 'Kiro Crew' })
-  })
-
-  it('derives legible accent tokens and refuses anything but #rrggbb', () => {
-    expect(accentTokens('#1a7f37')).toMatchObject({ '--accent': '#1a7f37', '--ring': '#1a7f37', '--accent-fg': '#fff' })
-    expect(accentTokens('#f5f5a0')?.['--accent-fg']).toBe('#000')
-    expect(accentTokens('red')).toBeNull()
-    expect(accentTokens('#abc')).toBeNull()
-    expect(accentTokens(null)).toBeNull()
-  })
-
-  it('applies the accent on the root and clears it again', () => {
-    const root = document.createElement('div')
-    applyAccent('#1a7f37', root)
-    expect(root.style.getPropertyValue('--accent')).toBe('#1a7f37')
-    applyAccent(null, root)
-    expect(root.style.getPropertyValue('--accent')).toBe('')
   })
 })

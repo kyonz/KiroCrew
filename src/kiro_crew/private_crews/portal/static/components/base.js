@@ -5,6 +5,7 @@
 import { client as sharedClient } from '../api.js';
 import { locale, t } from '../strings.js';
 import { icon } from '../icons.js';
+import { applyBranding, brandSheet } from '../brand.js';
 
 // -- style sheets --------------------------------------------------------------
 
@@ -438,6 +439,18 @@ export function confirmDialog(root, { title, body, confirmLabel, danger = false 
 
 // -- the base element ---------------------------------------------------------
 
+const brandedClients = new WeakSet();
+
+/**
+ * Read the organization's branding once per API client, so an element placed
+ * alone on a host page still takes the mascot switch and the accent colour.
+ */
+function loadBranding(api) {
+  if (!api || brandedClients.has(api)) return;
+  brandedClients.add(api);
+  api.info().then(applyBranding, () => brandedClients.delete(api));
+}
+
 export class KcElement extends HTMLElement {
   /** The element's own CSS, adopted after the theme and the shared base sheet. */
   static styles = '';
@@ -445,7 +458,7 @@ export class KcElement extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this.shadowRoot.adoptedStyleSheets = [themeSheet, baseSheet, ...sheetsFor(this.constructor)];
+    this.shadowRoot.adoptedStyleSheets = [themeSheet, brandSheet, baseSheet, ...sheetsFor(this.constructor)];
     this._client = null;
     this._started = false;
     this._onStringsChanged = () => {
@@ -467,6 +480,7 @@ export class KcElement extends HTMLElement {
     document.addEventListener('kc-strings-changed', this._onStringsChanged);
     if (!this._started) {
       this._started = true;
+      loadBranding(this.api);
       this.render();
       this.load();
     }

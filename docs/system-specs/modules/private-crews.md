@@ -463,7 +463,8 @@ menu is the Radix dropdown the dashboard uses; toasts are
 `i18n/format.ts`, and the theme is the dashboard's, light or dark. The
 organization's branding is mapped onto the dashboard's white-label seam
 (`BrandingValueProvider`, [white-label](white-label.md)): `accent_color` becomes
-the accent tokens, `logo_url` the rail logo, `support_url` the account menu's
+the dashboard's brand accent (`applyBrandAccent`, so an embedding host's tokens
+still win over it), `logo_url` the rail logo, `support_url` the account menu's
 help link, `mascot` the ghosts. The app routes among its addresses in the
 browser; a link from before this page (`#/crews`, `#/tokens`,
 `#/admin/settings/<section>`, `#/open/<id>?path=`, `#/set-password?token=`) is
@@ -476,8 +477,70 @@ build step) under `portal/static/`. `/portal/<file>` serves them always, with
 `/portal/embed.js` and place single elements (`<kc-crew-list>`,
 `<kc-share-dialog>`, `<kc-admin-runners>`...), even with `hosted_ui` off. Files
 come from a manifest read at start, so no request path reaches the filesystem.
-Every string sits in `strings.js`, every color and size in a `--kc-*` custom
-property, and every action fires a cancelable `kc-*` event a host can take over.
+Every string sits in `strings.js`, every color and size in a custom property
+(below), and every action fires a cancelable `kc-*` event a host can take over.
+
+**Theming the components.** Their public styling surface is the dashboard's
+own theme tokens ([theming-contract](../../../website/docs/theming-contract.md)),
+so a host page sets on an ancestor (or `:root`) the same tokens it passes to the
+embed SDK's `setTheme({tokens})` ([embedding](embedding.md)), and the elements
+look like the dashboard by default. Each token's default is the dashboard's
+stock Kiro palette (`kiro-light`, or `kiro-dark` under
+`prefers-color-scheme: dark`); `test_private_crews_portal.py` pins every name
+to the `setTheme` allowlist and every default to those palettes.
+
+| Token | What it styles |
+|---|---|
+| `--bg` | the toast's text, and what a few tints mix toward |
+| `--card` | panels, dialogs, inputs, buttons |
+| `--bg-accent` | table heads, chips, code blocks, dialog footers, skeletons |
+| `--bg-hover` | hovered buttons, rows and menu items |
+| `--panel` | a sidebar surface (`--kc-sidebar`; no shipped element paints one yet) |
+| `--text` | body text |
+| `--text-strong` | headings, labels, emphasized cells; the toast's fill |
+| `--muted` | hints, secondary text, neutral status pills |
+| `--border` / `--border-strong` | dividers and panel edges / input and button edges |
+| `--accent` | primary buttons, focused inputs, links (mixed toward the text), the boot ring |
+| `--accent-fg` | text on an accent fill |
+| `--accent-hover` | a hovered primary button |
+| `--accent-subtle` | the focus halo, avatar and empty-state tiles |
+| `--ring` | the keyboard focus outline (unset: `--accent`) |
+| `--ok` / `--warn` / `--danger` / `--info` | status pills, banners and toasts |
+| `--danger-fg` | text on a danger fill |
+| `--shadow-sm` / `--shadow-md` / `--shadow-lg` | buttons and panels / Crew cards and the sign-in and setup panels / dialogs, menus and toasts |
+| `--font-body` / `--mono` | the text face / code and IDs (not `setTheme` tokens) |
+
+The older `--kc-*` names keep working as aliases (`--kc-bg`, `--kc-surface` for
+`--card`, `--kc-surface-2` for `--bg-accent`, `--kc-surface-hover` for
+`--bg-hover`, `--kc-sidebar` for `--panel`, `--kc-fg` for `--text`,
+`--kc-fg-strong` for `--text-strong`, `--kc-muted`, `--kc-border`,
+`--kc-border-strong`, `--kc-accent`, `--kc-accent-fg`, `--kc-accent-hover`,
+`--kc-accent-subtle`, `--kc-focus` for `--ring`, `--kc-ok`, `--kc-warn`,
+`--kc-danger`, `--kc-danger-fg`, `--kc-info`, `--kc-shadow-sm`, `--kc-shadow`
+for `--shadow-md`, `--kc-shadow-lg`, `--kc-font` for `--font-body`,
+`--kc-font-mono` for `--mono`), and **a `--kc-*` name wins over the dashboard
+token it aliases**: it names only these elements, so a page can keep a generic
+`--bg` of its own and still give them another. What has no dashboard token stays
+`--kc-*` only: `--kc-accent-text`, `--kc-neutral`, `--kc-backdrop`, the radii,
+`--kc-space`, `--kc-font-size`, `--kc-content-width` and `--kc-sidebar-width`.
+The flip side of generic names is that a host page that already defines
+`--text` or `--border` for itself themes the elements with it; a `--kc-*` value
+overrides that.
+
+The organization's `accent_color` from `GET /api/v1/info` (read once per API
+client by the first element connected, and again by the sign-in element) is
+derived into the accent family by the dashboard's own code: `brand-accent.js` is
+a byte-for-byte copy of `website/src/whiteLabel/brandAccentCore.js`
+([white-label](white-label.md), "Brand accent"), and `brand.js` paints its light
+and dark families into one sheet every element adopts after the theme. Its
+values sit between a host's tokens and the stock defaults, so the order is
+`--kc-*`, then the dashboard token, then the organization's colour, then the
+Kiro palette, as on the dashboard, where an embedding host's tokens beat the
+brand accent. `website/src/whiteLabel/brandAccentParity.test.ts` and
+`test_private_crews_portal.py` fail while the copy differs from its source.
+`brand_accent` does not gate it: that switch says whether a hosted Crew's
+dashboard paints the colour, and the portal always shows its own organization's
+colour, on its React page and in the components alike.
 
 **The ghost mascot.** The portal page draws the dashboard's ghosts with the
 dashboard's own components: `GHOST_POSE_ICONS` in a `SwapCarousel` while a page
