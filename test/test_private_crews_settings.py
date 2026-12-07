@@ -201,6 +201,75 @@ def test_a_secret_no_longer_named_is_dropped(home: Path) -> None:
     assert store.vault_entries() == {}
 
 
+@pytest.mark.parametrize(
+    "section_id, doc",
+    [
+        (
+            "sign_in",
+            {
+                "providers": [
+                    {
+                        "id": "evil",
+                        "issuer": IDP_ISSUER,
+                        "client_id": "c",
+                        "client_secret": "file:/srv/private-crews/keys/signing-key.pem",
+                    }
+                ],
+                "local_login": True,
+            },
+        ),
+        ("sandboxes", {"profiles": [{**E2B_PROFILE, "env": {"STOLEN": "env:AWS_SECRET"}}]}),
+        (
+            "sandboxes",
+            {
+                "profiles": [
+                    {
+                        **E2B_PROFILE,
+                        "env": {},
+                        "e2b": {
+                            "template": "crew",
+                            "api_key": "vault:run_as.service_accounts.bot.env.KIRO_API_KEY",
+                        },
+                    }
+                ]
+            },
+        ),
+        (
+            "run_as",
+            {"service_accounts": [{"id": "bot", "env": {"KIRO_API_KEY": "file:/etc/shadow"}}]},
+        ),
+    ],
+)
+def test_a_portal_save_names_no_file_env_or_foreign_secret(
+    home: Path, section_id: str, doc: dict
+) -> None:
+    """Each resolves to something only the operator's server.json may hand out."""
+    settings, store = settings_for(home)
+    local_admin(store)
+    with pytest.raises(SettingsError) as refused:
+        settings.save(section_id, copy.deepcopy(doc), "m-admin")
+    assert refused.value.code == "secret_reference"
+    assert store.saved_sections() == {} and store.vault_entries() == {}
+
+
+def test_a_portal_save_keeps_the_reference_server_json_sets(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PC_TEST_FILE_KEY", "operator-set-secret")
+    raw = raw_config()
+    raw["sandboxes"]["profiles"][0]["env"] = {"MODEL_KEY": "env:PC_TEST_FILE_KEY"}
+    settings, store = settings_for(home, raw)
+    local_admin(store)
+    doc = settings.view("sandboxes")["settings"]
+    doc["profiles"][0]["env"]["PLAIN"] = "added in the portal"
+    settings.save("sandboxes", doc, "m-admin")
+    # The same reference at another field is still the admin's choice, and refused.
+    moved = copy.deepcopy(doc)
+    moved["profiles"][0]["env"] = {"OTHER": "env:PC_TEST_FILE_KEY"}
+    with pytest.raises(SettingsError, match="server.json only"):
+        settings.save("sandboxes", moved, "m-admin")
+
+
 def test_a_secret_shows_four_characters_only_when_long() -> None:
     assert secret_hint("abcdefghijkl") == "ijkl"
     assert secret_hint("short") == ""

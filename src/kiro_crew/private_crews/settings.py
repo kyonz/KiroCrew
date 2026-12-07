@@ -17,13 +17,20 @@ section put in its place, read by the very
 save the file reader would refuse is refused with the same message, and the
 running server never holds a config ``serve`` would not start on.
 
-Secrets. A field that holds a credential (a section's ``secret_paths``) takes,
-besides an ``env:``/``file:`` reference, ``{"set": "<the secret>"}``: the value
-is sealed by :class:`~kiro_crew.private_crews.secret_box.SecretBox` into the
-``vault`` table under a name derived from where it sits
-(``sign_in.providers.corp.client_secret``) and the document keeps only
-``vault:<name>``. :class:`StoreVault` opens it at the moment of use. A secret is
-write-only: reads show its name and the hint of its last four characters.
+Secrets. A field that holds a credential (a section's ``secret_paths``) takes
+``{"set": "<the secret>"}``: the value is sealed by
+:class:`~kiro_crew.private_crews.secret_box.SecretBox` into the ``vault`` table
+under a name derived from where it sits (``sign_in.providers.corp.client_secret``)
+and the document keeps only ``vault:<name>``. :class:`StoreVault` opens it at the
+moment of use. A secret is write-only: reads show its name and the hint of its last
+four characters. A saved document may otherwise hold only a ``vault:`` reference to
+the section's own stored secrets, or the very ``env:``/``file:`` reference
+``server.json`` sets at that field (:func:`check_references`): an ``env:`` or
+``file:`` reference resolves to whatever the server process can read, and the
+resolved value goes to a token endpoint, a Crew's environment or an E2B API the
+admin chose, so only the operator who writes ``server.json`` names one. A portal
+admin is less trusted than that operator, as the bootstrap keys being file-only
+already says.
 
 Applying. A save computes the new effective config and hands it to
 :meth:`~kiro_crew.private_crews.context.ServerContext.apply_config`, which swaps
@@ -50,6 +57,7 @@ from typing import Any, Mapping, Optional
 from aiohttp import web
 
 from kiro_crew.private_crews.config import (
+    _SECRET_REF_RE,
     VAULT_PREFIX,
     ConfigError,
     ServerConfig,
@@ -214,6 +222,40 @@ def vault_names(section: SettingsSection, doc: Any) -> set[str]:
     return names
 
 
+def check_references(
+    section: SettingsSection, doc: Any, file_doc: Optional[Mapping[str, Any]]
+) -> None:
+    """Refuse a reference a portal save may not make; see the module docstring.
+
+    Run after :func:`take_new_secrets`, so every secret typed in is already a
+    reference to the section's own vault.
+    """
+    from_file = {
+        name: container[key]
+        for container, key, name in secret_slots(section, file_doc or {})
+        if isinstance(container[key], str)
+    }
+    own = section.id + "."
+    for container, key, name in secret_slots(section, doc):
+        value = container[key]
+        if not isinstance(value, str) or not _SECRET_REF_RE.fullmatch(value.strip()):
+            continue
+        reference = value.strip()
+        if reference.startswith(VAULT_PREFIX):
+            if reference[len(VAULT_PREFIX) :].startswith(own):
+                continue
+            raise SettingsError(
+                "secret_reference", f"{name} may name only a secret stored in {section.id}"
+            )
+        if from_file.get(name, "").strip() == reference:
+            continue
+        raise SettingsError(
+            "secret_reference",
+            f"{name}: env: and file: references are set in server.json only; paste the"
+            " secret itself to store it",
+        )
+
+
 def take_new_secrets(section: SettingsSection, doc: dict[str, Any]) -> dict[str, str]:
     """Replace each ``{"set": value}`` in ``doc`` with its vault reference; the values."""
     found: dict[str, str] = {}
@@ -374,6 +416,7 @@ class Settings:
         doc = self._check_doc(section, doc)
         with self._lock:
             new_secrets = take_new_secrets(section, doc)
+            check_references(section, doc, file_document(section, self.source))
             saved = {k: v.doc for k, v in self.store.saved_sections().items()}
             before = saved.get(section_id)
             saved[section_id] = doc

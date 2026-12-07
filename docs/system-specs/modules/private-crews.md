@@ -1082,8 +1082,17 @@ row and its config reader exist.
 
 ### Secrets typed into the portal
 
-A secret field takes an `env:`/`file:` reference as in `server.json`, or
-`{"set": "<secret>"}`. The latter is sealed with `SecretBox` (section 6) into the
+A secret field saved in the portal takes `{"set": "<secret>"}`, a `vault:`
+reference to a secret the same section stored, or the very `env:`/`file:`
+reference `server.json` sets at that field; anything else is refused
+`secret_reference` (`settings.check_references`). An `env:` or `file:` reference
+resolves to whatever the server process can read (its signing key, the
+database, cloud credentials), and the value goes where the admin points it: a
+token endpoint's Basic auth, a Crew's environment, an E2B API URL. So only the
+operator who writes `server.json` names one, and a portal admin, who may be one
+only through an identity provider's `admin_groups`, cannot. A document saved
+before this rule keeps working until it is next saved. `{"set": ...}` is sealed
+with `SecretBox` (section 6) into the
 `vault` table under a name derived from its place
 (`sign_in.providers.<id>.client_secret`,
 `sandboxes.profiles.<id>.env.<NAME>`,
