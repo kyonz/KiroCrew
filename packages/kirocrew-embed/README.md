@@ -109,6 +109,43 @@ A request resolves when the dashboard answers it and rejects with an
 `unknown_component`, `invalid_payload`, `theme_overrides_disabled`,
 `token_rejected`, `no_composer`, `unsupported_locale`, `timeout` or `destroyed`.
 
+## Embedding a Crew your organization hosts
+
+A Crew that a Private Shared Crews server hosts is embedded through that
+server instead of with an embed token. The server's operator lists your
+console's origin under `embedding.allowed_origins`; your backend asks the
+server for a one-time link with a personal access token it keeps, and the page
+frames that link:
+
+```http
+POST https://crews.example.com/api/v1/crews/<crew id>/open
+Authorization: Bearer pcs_pat_...
+Content-Type: application/json
+
+{"embed_origin": "https://console.example.com", "component": "chat", "components": ["sessions"]}
+```
+
+```ts
+import { mountPrivateCrew } from '@kirocrew/embed'
+
+const crew = mountPrivateCrew('#crew', {
+  // Your backend's route that calls `open` and answers with its JSON (or just the `url`).
+  openUrl: () => fetch('/open-crew', { method: 'POST' }).then(r => r.json()),
+  theme: 'dark',
+})
+await crew.navigate('sessions') // only the components the open asked for
+```
+
+The link is spent on first load, so pass a function and every mount gets a
+fresh one. It signs the viewer in with a session scoped to your origin and the
+components the open named; no token reaches the page. The trusted origin is the
+link's own (the Crew's host), and the rest of the protocol is `mount()`'s. The
+link lands on its component, so `slug` and `chrome` do not apply; `theme` and
+`locale` arrive with the handshake. A refused open (`origin_not_allowed`,
+`invalid_origin`) surfaces as your function's rejection: an `error` event with
+code `token_failed`. Operator guide: "Embedding through Private Shared Crews"
+in the Kiro Crew docs (`docs/embedding.md`).
+
 ## Events
 
 | type | payload |
@@ -150,6 +187,8 @@ token overrides off; a mode is always accepted.
 the host page. Serve it from an allowed origin (for local trials,
 `http://localhost:<port>`), then open it with
 `?base=<gateway>&token=<token>` (a token from Settings > Embedding > Try it).
+`examples/private-crew.html` frames a Crew your organization hosts with
+`mountPrivateCrew` and navigates between the components its open granted.
 
 ## Development
 

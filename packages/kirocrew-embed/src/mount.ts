@@ -6,6 +6,9 @@
  * origin (`new URL(baseUrl).origin`), never `'*'`, and it accepts a message only
  * when `event.source` is its own iframe's window AND `event.origin` is that
  * origin AND the envelope parses. Everything else is ignored.
+ *
+ * `mount()` and `mountPrivateCrew()` (./privateCrew) share `mountFrame()`; they
+ * differ only in how the frame's address and trusted origin are found.
  */
 import {
   EMBED_PROTOCOL, componentPath, isEmbedComponent, parseChildEnvelope,
@@ -113,7 +116,27 @@ export function frameUrl(base: string, opts: Pick<MountOptions, 'component' | 's
 export function mount(target: HTMLElement | string, options: MountOptions): EmbedHandle {
   if (!isEmbedComponent(options.component)) throw new TypeError(`kirocrew-embed: unknown component ${String(options.component)}`)
   const { origin, base } = resolveBase(options.baseUrl)
+  return mountFrame(target, options, async () => {
+    const token = typeof options.token === 'function' ? await options.token() : options.token
+    if (typeof token !== 'string' || !token) throw new Error('kirocrew-embed: the token source returned no token')
+    return { src: frameUrl(base, options, token), origin }
+  })
+}
+
+/** What every mount shares: everything in `MountOptions` but how the frame is addressed. */
+export type FrameOptions = Pick<MountOptions, 'title' | 'theme' | 'locale' | 'autoResize' | 'requestTimeoutMs' | 'onEvent'>
+
+/** The frame's address and the one origin its messages may come from. */
+export interface FrameSource { src: string; origin: string }
+
+/**
+ * Frame the address `load()` resolves and speak the protocol with it. Until
+ * `load()` resolves there is no trusted origin, so every message is ignored; a
+ * rejection is reported as `token_failed`, like a failing token source.
+ */
+export function mountFrame(target: HTMLElement | string, options: FrameOptions, load: () => Promise<FrameSource>): EmbedHandle {
   const host = resolveTarget(target)
+  let origin = ''
   const timeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
 
   const iframe = document.createElement('iframe')
@@ -151,7 +174,7 @@ export function mount(target: HTMLElement | string, options: MountOptions): Embe
   }
 
   const post = (type: HostMessageType, payload: Record<string, unknown>, id?: string) => {
-    if (destroyed || !iframe.contentWindow) return
+    if (destroyed || !origin || !iframe.contentWindow) return
     iframe.contentWindow.postMessage({ protocol: EMBED_PROTOCOL, type, ...(id ? { id } : {}), payload }, origin)
   }
 
@@ -179,7 +202,7 @@ export function mount(target: HTMLElement | string, options: MountOptions): Embe
 
   const onMessage = (event: MessageEvent) => {
     if (destroyed) return
-    if (event.source !== iframe.contentWindow || event.origin !== origin) return
+    if (!origin || event.source !== iframe.contentWindow || event.origin !== origin) return
     const envelope = parseChildEnvelope(event.data)
     if (!envelope) return
     const { type, payload } = envelope
@@ -226,14 +249,11 @@ export function mount(target: HTMLElement | string, options: MountOptions): Embe
   }
 
   void Promise.resolve()
-    .then(() => (typeof options.token === 'function' ? options.token() : options.token))
-    .then(token => {
+    .then(load)
+    .then(source => {
       if (destroyed) return
-      if (typeof token !== 'string' || !token) {
-        fail('token_failed', 'kirocrew-embed: the token source returned no token')
-        return
-      }
-      iframe.src = frameUrl(base, options, token)
+      origin = source.origin
+      iframe.src = source.src
     }, (error: unknown) => fail('token_failed', error instanceof Error ? error.message : String(error)))
 
   return {

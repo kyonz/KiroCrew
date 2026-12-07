@@ -402,3 +402,15 @@ and the gateway serves it at the URL `/embed-sdk/kirocrew-embed.js` (route
 authentication, like `/vendor/`: it is public, non-secret script loaded with a
 plain `<script src>`, so it needs no CORS. The ES module build is for npm.
 `examples/host.html` frames two components side by side and themes them.
+
+`KiroCrewEmbed.mountPrivateCrew(target, {openUrl, ...})` (`src/privateCrew.ts`)
+frames a Crew a Private Shared Crews server hosts. `openUrl` is the `url` of the
+server's embedded `open` answer (or the answer itself, or an async function
+returning either, so each mount gets a fresh one-time link from the host's
+backend). The frame's `src` is that link, unchanged, with no token in it; the
+trusted origin is the link's own origin (the Crew's host), and before the link
+resolves no origin is trusted, so every message is ignored. A non-`http(s)` or
+credentialed link, or a rejected function, is the `token_failed` error. `mount`
+and `mountPrivateCrew` share `mountFrame(target, options, load)` and differ only
+in how the address and origin are found. `examples/private-crew.html` is the
+org-hosted example.

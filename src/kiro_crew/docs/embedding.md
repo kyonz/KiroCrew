@@ -135,6 +135,70 @@ The dashboard serves a small script that builds the iframe:
 `<kiro-crew-embed base-url="https://crew.example.com" component="chat"
 token-url="/crew-token"></kiro-crew-embed>`, where `token-url` returns `{"token"}`.
 
+## Embedding through Private Shared Crews
+
+A Crew that your organization's Private Shared Crews server hosts is embedded
+through that server, not with a host key: the server already knows who the
+viewer is, so the console asks it for a one-time link instead of minting a
+token.
+
+1. **The server operator allows the console.** In the server's `server.json`:
+
+   ```json
+   {
+     "embedding": {
+       "allowed_origins": ["https://console.example.com"]
+     }
+   }
+   ```
+
+   Restart the server, then restart the hosted Crews. On every start, `join`
+   sets each Crew's `dashboard.embedding` from this list: `enabled` with exactly
+   these origins, or off when the list is empty. The Crew re-checks every origin
+   with its own rule, so the server can only narrow what a Crew allows, and an
+   origin you add in a hosted Crew's own settings is replaced at its next start.
+   The Crew's `components` allowlist and theme-override switch stay its owner's.
+
+2. **The console's backend asks for a link.** With a personal access token
+   (`pcs_pat_...`, from the portal's API tokens page) kept on the backend:
+
+   ```http
+   POST https://crews.example.com/api/v1/crews/<crew id>/open
+   Authorization: Bearer pcs_pat_...
+   Content-Type: application/json
+
+   {"embed_origin": "https://console.example.com", "component": "chat", "components": ["sessions"]}
+   ```
+
+   The answer's `url` is the Crew's one-time link (valid 60 seconds, spent on
+   first load). `component` is where it lands (`chat` when left out);
+   `components` names the others the frame may navigate to. An origin not in
+   `allowed_origins` is refused with `403 origin_not_allowed`, a malformed one
+   with `400 invalid_origin`, and `path` cannot be combined with `embed_origin`.
+
+3. **The page frames it.** With the npm package `@kirocrew/embed`:
+
+   ```js
+   import { mountPrivateCrew } from "@kirocrew/embed";
+
+   const crew = mountPrivateCrew("#crew", {
+     // Your backend route that calls `open` and answers with its JSON.
+     openUrl: () => fetch("/open-crew", { method: "POST" }).then((r) => r.json()),
+   });
+   ```
+
+   Pass a function, so every mount gets a fresh link. After the handshake the
+   frame speaks the same protocol as `mount()`: `navigate`, `setTheme`,
+   `prefill` and the events above.
+
+The link signs the viewer in to the Crew's host with an embedded session: the
+cookie is `SameSite=None; Secure; Partitioned` so the browser keeps it inside the
+console's frame, and only the console's origin may frame the Crew. The viewer is
+the person whose token asked for the link, the Crew still checks they may open
+it, and the same owner-admin surface is refused with `embed_scope`. The session
+ends at the next request when the server operator removes the console's origin,
+or when the Crew's own embedding no longer allows it (`embed_revoked`).
+
 ## Troubleshooting
 
 - **The frame shows a refusal.** The page's origin is not in `allowed_origins`
@@ -142,5 +206,8 @@ token-url="/crew-token"></kiro-crew-embed>`, where `token-url` returns `{"token"
   frame loaded. Mint a fresh token.
 - **The frame keeps asking to sign in.** The dashboard is served over `http://`
   to a page on another site, so the browser drops the cookie. Serve it over HTTPS.
+- **`origin_not_allowed` from `open`.** The console's origin is not in the
+  Private Shared Crews server's `embedding.allowed_origins`, or differs in scheme
+  or port. Add it there and restart the server and the Crew.
 - **`embed_scope` in the browser console.** The embedded view tried an owner-admin
   action. Do that from your own dashboard.
