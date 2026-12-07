@@ -26,7 +26,7 @@ from kiro_crew.relay_client import protocol
 from kiro_crew.relay_client.connection import HostConnection, RelayTimings
 from kiro_crew.relay_client.protocol import FrameError, parse_inbound
 from kiro_crew.relay_client.token_source import HostCredential
-from kiro_crew.testing.wait import async_wait_until
+from kiro_crew.testing.wait import async_wait_until, await_until
 
 BOUND = 600
 
@@ -94,7 +94,7 @@ async def test_a_drain_lets_a_running_turn_finish_then_reports_drained() -> None
             orch.turns = 0
 
     drain = make(orch, state, clock, sleep)
-    outcome = await asyncio.wait_for(drain.drain(300), timeout=5)
+    outcome = await await_until(asyncio.ensure_future(drain.drain(300)))
     assert outcome == OUTCOME_DRAINED
     assert sleeps == [1.0, 1.0]
     # Admission closed through the restart's own pause, held under the drain's name.
@@ -113,7 +113,7 @@ async def test_a_drain_ends_at_its_bound_with_work_still_running() -> None:
         clock.now += seconds
 
     drain = make(orch, state, clock, sleep)
-    assert await asyncio.wait_for(drain.drain(30), timeout=5) == OUTCOME_TIMEOUT
+    assert await await_until(asyncio.ensure_future(drain.drain(30))) == OUTCOME_TIMEOUT
     assert clock.now == 1030.0
 
 
@@ -126,7 +126,7 @@ async def test_the_launch_bound_caps_what_the_server_asks_for() -> None:
         clock.now += seconds
 
     drain = make(orch, state, clock, sleep)
-    assert await asyncio.wait_for(drain.drain(10 * BOUND), timeout=5) == OUTCOME_TIMEOUT
+    assert await await_until(asyncio.ensure_future(drain.drain(10 * BOUND))) == OUTCOME_TIMEOUT
     assert clock.now == 1000.0 + BOUND
 
 
@@ -138,7 +138,7 @@ async def test_an_idle_crew_drains_without_waiting() -> None:
         raise AssertionError("an idle Crew never waits")
 
     drain = make(Orchestrator(), state, clock, sleep)
-    assert await asyncio.wait_for(drain.drain(BOUND), timeout=5) == OUTCOME_DRAINED
+    assert await await_until(asyncio.ensure_future(drain.drain(BOUND))) == OUTCOME_DRAINED
 
 
 @pytest.mark.asyncio
@@ -154,9 +154,9 @@ async def test_a_second_ask_joins_the_running_drain() -> None:
     drain = make(orch, state, clock, sleep)
     first = asyncio.ensure_future(drain.drain(BOUND))
     second = asyncio.ensure_future(drain.drain(BOUND))
-    await async_wait_until(lambda: drain.phase == PHASE_DRAINING, timeout=5)
+    await async_wait_until(lambda: drain.phase == PHASE_DRAINING)
     gate.set()
-    assert await asyncio.wait_for(asyncio.gather(first, second), timeout=5) == [
+    assert await await_until(asyncio.ensure_future(asyncio.gather(first, second))) == [
         OUTCOME_DRAINED,
         OUTCOME_DRAINED,
     ]
@@ -179,13 +179,13 @@ async def test_a_new_send_is_refused_while_the_crew_drains() -> None:
     request = make_mocked_request("POST", "/api/chat", app=app)
     assert hosted_drain.refuse_send(request) is None
     task = asyncio.ensure_future(state._hosted_drain.drain(BOUND))  # type: ignore[attr-defined]
-    await async_wait_until(lambda: state._hosted_drain.phase == PHASE_DRAINING, timeout=5)  # type: ignore[attr-defined]
+    await async_wait_until(lambda: state._hosted_drain.phase == PHASE_DRAINING)  # type: ignore[attr-defined]
     refused = hosted_drain.refuse_send(request)
     assert refused is not None and refused.status == 503
     assert json.loads(refused.text or "{}")["code"] == "crew_restarting"
     assert refused.headers["Retry-After"] == "10"
     gate.set()
-    await asyncio.wait_for(task, timeout=5)
+    await await_until(asyncio.ensure_future(task))
 
 
 @pytest.mark.asyncio
@@ -200,10 +200,10 @@ async def test_a_drain_no_stop_follows_reopens_admission() -> None:
     drain = HostedDrain(
         orch, state, bound_seconds=BOUND, clock=clock, sleep=sleep, release_after=300.0
     )
-    await asyncio.wait_for(drain.drain(BOUND), timeout=5)
+    await await_until(asyncio.ensure_future(drain.drain(BOUND)))
     drain.arm_release()
     assert drain._release is not None
-    await asyncio.wait_for(drain._release, timeout=5)
+    await await_until(asyncio.ensure_future(drain._release))
     assert waits == [300.0]
     assert orch.released == 1 and orch._update_pause_holder is None
     assert drain.phase == PHASE_IDLE and not drain.refuses_sends()
@@ -221,7 +221,7 @@ async def test_sigterm_drains_first_then_stops() -> None:
 
     state._hosted_drain = make(orch, state, clock, sleep)  # type: ignore[attr-defined]
     assert hosted_drain.begin_shutdown(state, stopped.set) is True
-    await asyncio.wait_for(stopped.wait(), timeout=5)
+    await await_until(stopped)
     assert state._hosted_drain.outcome == OUTCOME_DRAINED  # type: ignore[attr-defined]
     # A drain that already ended (the server asked first) is not run twice.
     assert hosted_drain.begin_shutdown(state, stopped.set) is False
@@ -298,7 +298,7 @@ async def test_the_relay_handler_drains_and_arms_the_release(monkeypatch) -> Non
     state._hosted_drain = drain  # type: ignore[attr-defined]
     handler = hosted_drain.relay_handler(state)
     assert handler is not None
-    assert await asyncio.wait_for(handler(60, "restart"), timeout=5) == OUTCOME_DRAINED
+    assert await await_until(asyncio.ensure_future(handler(60, "restart"))) == OUTCOME_DRAINED
     assert state.frames[-1] == ("crew_restart", {"phase": "restarting", "reason": "restart"})
     assert drain._release is not None
     drain._release.cancel()
@@ -352,9 +352,9 @@ async def test_the_client_drains_on_ask_and_answers_crew_drained() -> None:
     assert await conn._dispatch(ask) is None
     # A second ask while the first is awaited is answered by the same drain.
     assert await conn._dispatch(ask) is None
-    await async_wait_until(lambda: asked, timeout=5)
+    await async_wait_until(lambda: asked)
     release.set()
-    await async_wait_until(lambda: any(f["type"] == "crew-drained" for f in socket.sent), timeout=5)
+    await async_wait_until(lambda: any(f["type"] == "crew-drained" for f in socket.sent))
     assert asked == [(120, "restart")]
     assert [f for f in socket.sent if f["type"] == "crew-drained"] == [
         {"type": "crew-drained", "outcome": "timeout"}
