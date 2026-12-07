@@ -93,13 +93,13 @@ class Env:
 async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Env]:
     ctx = make_ctx(tmp_path / "server", Clock())
     ctx.orchestrator = FakeOrchestrator(ctx)
-    monkeypatch.setattr(ps, "_flows", Flows())
     async with running(ctx) as server:
         ctx.hub = FakeHub()
         ctx.config = dataclasses.replace(
             ctx.config, public_url=f"http://127.0.0.1:{server.server.port}"
         )
         app = web.Application()
+        ps.install(app)
         app.router.add_get("/api/private-servers", ps.api_private_servers)
         app.router.add_post("/api/private-servers/probe", ps.api_private_servers_probe)
         app.router.add_post("/api/private-servers/connect", ps.api_private_servers_connect)
@@ -404,6 +404,15 @@ def test_config_rows_drop_bad_and_duplicate_entries() -> None:
         ("https://a.example.com", "A"),
         ("https://c.example.com", "c.example.com"),
     ]
+
+
+def test_each_app_keeps_its_own_connects_in_progress() -> None:
+    first, second = web.Application(), web.Application()
+    ps.install(first)
+    ps.install(second)
+    flow = first[ps.FLOWS_KEY].start("https://crews.example.com", "Crews", "oob")
+    assert second[ps.FLOWS_KEY].spend(flow.state) is None
+    assert first[ps.FLOWS_KEY].spend(flow.state) == flow
 
 
 def test_flows_expire_and_spend_once() -> None:
