@@ -400,10 +400,18 @@ rejects on a refusal, a 10 s timeout, or `destroy`. `autoResize` sets the
 iframe height from `resize`. The iframe gets a `title`,
 `allow="clipboard-write"`, and a `sandbox` without `allow-top-navigation`.
 
+A theme may carry `brand` (`#rrggbb`): the SDK expands it to the accent family
+with `website/src/whiteLabel/brandAccentCore.js` (`src/brand.ts`, also exported as
+`brandTokens`), the one formula the dashboard's Branding accent and the Private
+Shared Crews portal paint with, and sends the result as `tokens` (explicit tokens
+win). The wire protocol is unchanged: the frame never sees `brand`. With no theme
+a frame keeps the Crew's own look, which is the default the portal's components
+share.
+
 `<kiro-crew-embed base-url component slug token token-url chrome theme
-auto-resize>` wraps `mount`: `token-url` is the host's own endpoint, POSTed
+brand-color auto-resize>` wraps `mount`: `token-url` is the host's own endpoint, POSTed
 `{component, slug}` same-origin, answering `{token}`; attribute changes to
-`component`/`slug` navigate and `theme` re-themes; events are re-dispatched as
+`component`/`slug` navigate and `theme` or `brand-color` re-themes; events are re-dispatched as
 `kirocrew:<type>` CustomEvents; disconnecting destroys the frame.
 
 The browser build (IIFE, global `KiroCrewEmbed`, defines the element on load)

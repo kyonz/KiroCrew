@@ -95,7 +95,7 @@
         const mode = document.getElementById('mode').value
         const accent = document.getElementById('accent').value
         for (const el of frames) {
-          el.embed?.setTheme({ mode, tokens: { '--accent': accent, '--ring': accent } })
+          el.embed?.setTheme({ mode, brand: accent })
             .catch(err => note(`theme refused: ${err.code}`))
         }
       }

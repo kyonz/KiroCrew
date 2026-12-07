@@ -13,11 +13,11 @@
  * re-themes it. Every dashboard event is re-dispatched on the element as a
  * `kirocrew:<type>` CustomEvent (`kirocrew:session.changed`, …).
  */
-import { mount, type EmbedHandle, type ThemeMode } from './mount'
+import { mount, type EmbedHandle, type ThemeInput, type ThemeMode } from './mount'
 import { isEmbedComponent } from './protocol'
 
 export const ELEMENT_NAME = 'kiro-crew-embed'
-const OBSERVED = ['base-url', 'component', 'slug', 'token', 'token-url', 'chrome', 'theme', 'locale', 'auto-resize'] as const
+const OBSERVED = ['base-url', 'component', 'slug', 'token', 'token-url', 'chrome', 'theme', 'brand-color', 'locale', 'auto-resize'] as const
 
 /** Fetch a token from the host's own backend. */
 export async function fetchToken(tokenUrl: string, body: { component: string; slug?: string }, fetchImpl: typeof fetch = fetch): Promise<string> {
@@ -36,6 +36,14 @@ export async function fetchToken(tokenUrl: string, body: { component: string; sl
 
 function themeAttr(value: string | null): ThemeMode | undefined {
   return value === 'light' || value === 'dark' || value === 'system' ? value : undefined
+}
+
+/** The `theme` and `brand-color` attributes as one theme: a bare mode without a brand colour. */
+function elementTheme(el: Element): ThemeInput | undefined {
+  const mode = themeAttr(el.getAttribute('theme'))
+  const brand = el.getAttribute('brand-color') || ''
+  if (!brand) return mode
+  return mode ? { mode, brand } : { brand }
 }
 
 /** Define `<kiro-crew-embed>` once. Safe to call repeatedly and where custom elements are absent. */
@@ -64,9 +72,9 @@ export function defineKiroCrewEmbedElement(name: string = ELEMENT_NAME): void {
         this.handle.navigate(component, slug || undefined).catch(error => this.dispatchError(error))
         return
       }
-      if (attr === 'theme') {
-        const mode = themeAttr(value)
-        if (mode) this.handle.setTheme(mode).catch(error => this.dispatchError(error))
+      if (attr === 'theme' || attr === 'brand-color') {
+        const theme = elementTheme(this)
+        if (theme) this.handle.setTheme(theme).catch(error => this.dispatchError(error))
         return
       }
       // Anything else changes how the frame was built: build it again.
@@ -90,7 +98,7 @@ export function defineKiroCrewEmbedElement(name: string = ELEMENT_NAME): void {
           slug,
           token: tokenUrl ? () => fetchToken(tokenUrl, slug ? { component, slug } : { component }) : literal!,
           chrome: this.getAttribute('chrome') !== '0',
-          theme: themeAttr(this.getAttribute('theme')),
+          theme: elementTheme(this),
           locale: this.getAttribute('locale') || undefined,
           autoResize: this.hasAttribute('auto-resize'),
           title: this.getAttribute('title') || undefined,
