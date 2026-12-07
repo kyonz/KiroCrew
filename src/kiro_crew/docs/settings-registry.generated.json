@@ -69,6 +69,51 @@
       "guidable": true
     },
     {
+      "id": "branding.brand-color",
+      "label": "Brand color",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.theme_color",
+      "hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
+      "configKey": "dashboard.white_label.theme_color",
+      "guidable": true
+    },
+    {
+      "id": "branding.lock-the-theme",
+      "label": "Lock the theme",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.lock_theme",
+      "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
+      "configKey": "dashboard.white_label.lock_theme",
+      "guidable": true
+    },
+    {
+      "id": "branding.product-name",
+      "label": "Product name",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.product_name",
+      "hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
+      "configKey": "dashboard.white_label.product_name",
+      "guidable": true
+    },
+    {
+      "id": "branding.short-name",
+      "label": "Short name",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.short_name",
+      "hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
+      "configKey": "dashboard.white_label.short_name",
+      "guidable": true
+    },
+    {
+      "id": "branding.support-link",
+      "label": "Support link",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.support_url",
+      "hint": "Where Settings > About sends people for help. It must start with https://.",
+      "configKey": "dashboard.white_label.support_url",
+      "guidable": true
+    },
+    {
       "id": "browser.browser-isolation",
       "label": "Browser isolation",
       "tab": "browser",
@@ -2409,6 +2454,41 @@
       "tab": "display",
       "route": "/settings/display/zoom?highlight=display.zoom-level",
       "guidable": true
+    },
+    {
+      "id": "embedding.allow-embedding",
+      "label": "Allow embedding",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.enabled",
+      "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
+      "configKey": "dashboard.embedding.enabled",
+      "guidable": true
+    },
+    {
+      "id": "embedding.allowed-origins",
+      "label": "Allowed origins",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.allowed_origins",
+      "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
+      "configKey": "dashboard.embedding.allowed_origins",
+      "guidable": false
+    },
+    {
+      "id": "embedding.let-hosts-restyle-the-frame",
+      "label": "Let hosts restyle the frame",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.allow_theme_overrides",
+      "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+      "configKey": "dashboard.embedding.allow_theme_overrides",
+      "guidable": true
+    },
+    {
+      "id": "embedding.token-lifetime-seconds",
+      "label": "Token lifetime (seconds)",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.token_ttl_seconds",
+      "configKey": "dashboard.embedding.token_ttl_seconds",
+      "guidable": false
     },
     {
       "id": "instances.auto-connect-crews",

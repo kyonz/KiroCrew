@@ -67,29 +67,34 @@ async def test_the_section_list_names_every_section_and_the_bootstrap_values(
 @pytest.mark.asyncio
 async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
-    async with running(ctx) as client:
-        browser = await admin(client)
-        status, view, _ = await browser.get(f"{SETTINGS}/sign_in")
-        assert view["urls"]["oidc_redirect_uri"] == ctx.config.public_url + "/auth/callback"
-        providers = view["settings"]["providers"] + [copy.deepcopy(OKTA)]
-        status, saved = await put(browser, "sign_in", {"providers": providers, "session_hours": 8})
-        assert status == 200, saved
-        assert saved["source"] == "saved"
-        secret_ref = "vault:sign_in.providers.okta.client_secret"
-        assert saved["settings"]["providers"][1]["client_secret"] == secret_ref
-        assert saved["secrets"][secret_ref[6:]]["hint"] == "wxyz"
-        assert "okta-client-secret" not in repr(saved)
-        _status, info, _ = await Browser(client).get("/api/v1/info")
-        assert [p["id"] for p in info["providers"]] == ["corp", "okta"]
-        okta = ctx.config.provider("okta")
-        assert okta is not None and resolve_secret(okta.client_secret) == "okta-client-secret-wxyz"
-        assert ctx.config.auth.session_hours == 8
-        assert "okta" in ctx.extras["web_auth"].clients
-        # Saving again with the reference keeps the stored secret.
-        status, again = await put(browser, "sign_in", saved["settings"])
-        assert status == 200 and again["secrets"] == saved["secrets"]
-        status, _body, headers = await Browser(client).get("/auth/login?provider=okta")
-        assert status in (302, 502)
+    async with idp_running(Clock()) as (_idp, fetcher):
+        async with running(ctx, fetcher) as client:
+            browser = await admin(client)
+            status, view, _ = await browser.get(f"{SETTINGS}/sign_in")
+            assert view["urls"]["oidc_redirect_uri"] == ctx.config.public_url + "/auth/callback"
+            providers = view["settings"]["providers"] + [copy.deepcopy(OKTA)]
+            status, saved = await put(
+                browser, "sign_in", {"providers": providers, "session_hours": 8}
+            )
+            assert status == 200, saved
+            assert saved["source"] == "saved"
+            secret_ref = "vault:sign_in.providers.okta.client_secret"
+            assert saved["settings"]["providers"][1]["client_secret"] == secret_ref
+            assert saved["secrets"][secret_ref[6:]]["hint"] == "wxyz"
+            assert "okta-client-secret" not in repr(saved)
+            _status, info, _ = await Browser(client).get("/api/v1/info")
+            assert [p["id"] for p in info["providers"]] == ["corp", "okta"]
+            okta = ctx.config.provider("okta")
+            assert (
+                okta is not None and resolve_secret(okta.client_secret) == "okta-client-secret-wxyz"
+            )
+            assert ctx.config.auth.session_hours == 8
+            assert "okta" in ctx.extras["web_auth"].clients
+            # Saving again with the reference keeps the stored secret.
+            status, again = await put(browser, "sign_in", saved["settings"])
+            assert status == 200 and again["secrets"] == saved["secrets"]
+            status, _body, headers = await Browser(client).get("/auth/login?provider=okta")
+            assert status == 302
     entries = [e for e in ctx.store.audit_entries() if e.action == "settings.save"]
     assert entries[-1].detail["secrets_set"] == ["sign_in.providers.okta.client_secret"]
     assert entries[-1].target == "sign_in"

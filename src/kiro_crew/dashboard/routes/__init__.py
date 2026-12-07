@@ -31,6 +31,7 @@ from kiro_crew.dashboard.routes import (
     chat,
     connections,
     crew_api,
+    embedding,
     local_authorization,
     memory,
     messaging,
@@ -41,6 +42,7 @@ from kiro_crew.dashboard.routes import (
     system,
     taskrunner,
     themes,
+    white_label,
 )
 
 # Original registration order. NOT alphabetical -- see the module docstring.
@@ -61,6 +63,8 @@ _REGISTRARS: tuple[tuple[str, object], ...] = (
     ("shared_crew", shared_crew.register),
     ("crew_api", crew_api.register),
     ("local_authorization", local_authorization.register),
+    ("white_label", white_label.register),
+    ("embedding", embedding.register),
 )
 
 REGISTRAR_NAMES: tuple[str, ...] = tuple(name for name, _ in _REGISTRARS)

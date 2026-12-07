@@ -38,6 +38,8 @@ const catalog = {
   'nav.sign_out': 'Sign out',
   'nav.menu': 'Menu',
   'nav.signed_in_as': 'Signed in as {name}',
+  'nav.support': 'Help and support',
+  'brand.powered_by': 'Powered by Kiro Crew',
 
   'signin.title': 'Sign in to {product}',
   'signin.subtitle': 'Use your organization account to reach your Crews.',
@@ -83,6 +85,7 @@ const catalog = {
   'password.submit': 'Set password and sign in',
   'password.working': 'Saving…',
   'password.to_sign_in': 'Go to sign-in',
+  'signin.support': 'Get help signing in',
 
   'crews.title': 'Crews',
   'crews.subtitle': 'Your agents, running in sandboxes your organization controls.',

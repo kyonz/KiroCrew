@@ -741,6 +741,18 @@ itself, there is nothing to enumerate, and a whole-catalog transform hook would
 hand an edition the power to break any string for what is a one-variable
 substitution.
 
+A white-labelled gateway can also set the name at runtime: it serves
+`<meta name="kirocrew-product-name">` in the page, and
+`whiteLabel/runtimeProductName.ts` (imported by `main.tsx` right after the
+composition root) hands it to `setRuntimeProductName()`. Precedence, highest
+first: the edition's `setProductName()`, the runtime meta, the stock name. The
+edition root runs first, so the runtime setter finds the edition's name already
+set and steps aside; it never throws, since the meta is data and not an
+ordering mistake. `getProductName()` reads the result for the few surfaces
+outside the catalog, and `UPSTREAM_PRODUCT_NAME` is the fixed upstream name for
+attribution. Detail:
+[white-label](../../docs/system-specs/modules/white-label.md#frontend).
+
 Scope: catalog strings only, and which catalog keys keep the literal name is
 [i18n-catalog](i18n-catalog.md#the-product-name-is-an-interpolation-variable)'s
 rule. The shell logo and welcome mark are the theme-branding seam's job; the chat

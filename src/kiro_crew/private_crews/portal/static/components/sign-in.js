@@ -6,7 +6,7 @@
 // `kc-signed-in` (cancelable; by default the page goes to `next`) after a
 // password sign-in.
 
-import { KcElement, errorMessage, h, safeHttpUrl, withBusy } from './base.js';
+import { KcElement, errorMessage, h, safeHttpUrl, showPoweredBy, supportUrl, withBusy } from './base.js';
 import { product, t } from '../strings.js';
 import { icon } from '../icons.js';
 
@@ -28,7 +28,7 @@ export class KcSignIn extends KcElement {
     form { display: grid; gap: var(--_s3); }
     .dev-head { display: grid; gap: 2px; }
     .dev-head strong { color: var(--_fg-strong); font-weight: 600; font-size: 0.95em; }
-    .footer { text-align: center; color: var(--_muted); font-size: 0.84em; }
+    .footer { text-align: center; color: var(--_muted); font-size: 0.84em; display: grid; gap: var(--_s1); }
     .skeleton.line { height: 42px; }
   `;
 
@@ -105,7 +105,11 @@ export class KcSignIn extends KcElement {
         parts.push(this.devForm());
       }
     }
-    parts.push(h('p', { class: 'footer', part: 'footer', text: t('signin.footer') }));
+    const footer = [h('span', { text: t('signin.footer') })];
+    const help = supportUrl(info);
+    if (help) footer.push(h('a', { part: 'support-link', href: help, target: '_blank', rel: 'noopener noreferrer', text: t('signin.support') }));
+    if (showPoweredBy(info, product(), t('product.default'))) footer.push(h('span', { part: 'powered-by', text: t('brand.powered_by') }));
+    parts.push(h('p', { class: 'footer', part: 'footer' }, footer));
     this.paint(h('main', { class: 'card', part: 'card' }, parts));
   }
 

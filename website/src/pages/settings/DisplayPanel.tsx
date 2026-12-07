@@ -47,6 +47,7 @@ import { CrewIndicatorSetting } from './CrewIndicatorSetting'
 import { useGatewayPlatform } from '../../hooks/useGatewayPlatform'
 import { ThemeDroppedRulesNotice } from './ThemeDroppedRulesNotice'
 import { ThemeExperienceSettings } from './ThemeExperienceSettings'
+import { ThemeLockedNotice, useThemeLocked } from '../../whiteLabel/ThemeLockedNotice'
 import { TaskRunnerSetting } from './TaskRunnerSetting'
 import { ThemeScheduleMethodSetting } from './ThemeScheduleMethodSetting'
 import { ChannelsSetting } from './ChannelsSetting'
@@ -174,6 +175,7 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
   const showThemeLoadError = installedThemeLoadFailed
   const isInstalledTheme = allThemes.find((t) => t.value === colorTheme)?.installed === true
   const { uiMode, setUIMode } = useUIMode()
+  const themeLocked = useThemeLocked()
   const editor = useThemeEditor()
   const { liquidGlass, setLiquidGlass } = useLiquidGlass()
   const { pref: contrast, active: contrastActive, setPref: setContrast } = useContrastPreference()
@@ -1354,6 +1356,7 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
           )
 
         case 'theme':
+          if (themeLocked) return <SettingsSection title={i18nT('pages.settings.displayPanel.theme')}><ThemeLockedNotice /></SettingsSection>
           return (
       <>
       <SettingsSection title={i18nT('pages.settings.displayPanel.theme')}>

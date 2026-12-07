@@ -71,7 +71,7 @@ export function useSharedCrewPeople(enabled = true, { fetchOnMount = true }: { f
  *  `client` names the cache for a caller that may render outside the provider. */
 export function useViewerIsNotOwner(client?: QueryClient) {
   const query = useQuery({ queryKey: [...sharedCrewKeys.viewer, 'owner-ok'], queryFn: () => api.viewerOwnerOk(), staleTime: 60_000, retry: false }, client)
-  return { notOwner: query.data === false, owner: query.data === true, failed: query.data === undefined && !!query.error, error: query.error, retry: query.refetch }
+  return { notOwner: query.data === false, owner: query.data === true, settled: !query.isPending, failed: query.data === undefined && !!query.error, error: query.error, retry: query.refetch }
 }
 
 /** A teammate's own principal for the account surfaces, read only once

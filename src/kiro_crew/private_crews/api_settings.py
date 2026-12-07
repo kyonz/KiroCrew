@@ -326,7 +326,7 @@ async def create_account(request: web.Request) -> web.Response:
     account = await call(ctx, ctx.store.local_account, member.id)
     view = account.to_public()
     view["member"] = member.to_public()
-    return json_ok({"account": view, **_link(ctx, token)}, status=201)
+    return json_ok({"account": view, **_link(ctx, token)}, created=True)
 
 
 async def reset_account(request: web.Request) -> web.Response:

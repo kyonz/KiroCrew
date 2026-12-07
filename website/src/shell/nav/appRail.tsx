@@ -15,6 +15,8 @@ import { surfaceSwitchedOn } from '../../surfaces/surfaceData'
 import { safeSetItem } from '../../utils/safeStorage'
 import { i18nT } from '../../i18n/t'
 import { NAV_ITEMS } from './navItems'
+import { isSurfaceHidden } from '../../whiteLabel/whiteLabel'
+import { useWhiteLabel } from '../../whiteLabel/useWhiteLabel'
 import { useNavTip } from './navTip'
 
 /**
@@ -79,6 +81,9 @@ export function useAppRailOrder(
   // propagation paths (same-tab event + cross-tab `storage`), so toggling the
   // pin control in a page header repaints the rail without a reload.
   const pinnedNavIds = useNavPinned()
+  // Surfaces the white label hides (`dashboard.white_label.hidden_surfaces`),
+  // dropped here so the desktop rail, the phone rail and the Apps group agree.
+  const hiddenSurfaces = useWhiteLabel().hiddenSurfaces
   // ONE derivation feeding BOTH rail list paths (the Apps group just below and
   // the Main group in the rail markup `App.tsx` renders). Filtering per call site is what leaks an
   // unreleased surface: the first preview-gated Apps-group surface would have
@@ -87,7 +92,7 @@ export function useAppRailOrder(
   // would appear on the rail in the other without the user pinning it.
   const advertisedNavItems = useMemo(
     () => NAV_ITEMS.filter(n => surfacePreviewEnabled(n) && surfaceSwitchedOn(n, kirocrewConfig)
-      && (!n.pinnable || pinnedNavIds.has(n.id))),
+      && (!n.pinnable || pinnedNavIds.has(n.id)) && !isSurfaceHidden(n.id, hiddenSurfaces)),
     // The revision is an invalidation token: what `surfacePreviewEnabled` reads
     // lives in localStorage, not in React state, so nothing else here can
     // express the dep. The directive stays on ONE line directly above the deps
@@ -95,7 +100,7 @@ export function useAppRailOrder(
     // rationale wrapped after it aims the directive at its own continuation and
     // suppresses nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [previewFlagRevision, pinnedNavIds, kirocrewConfig],
+    [previewFlagRevision, pinnedNavIds, kirocrewConfig, hiddenSurfaces],
   )
   // Apps nav reorder is dnd-kit sortable (mirrors QueueStack): rows reflow to
   // open a gap as you drag, and a DragOverlay renders the floating ghost.

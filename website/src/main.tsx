@@ -10,6 +10,9 @@ import './lib/installBasePath'
 // before store/providers/App so seam registrations run before render.
 // Empty in the stock build. See website/src/extensions.ts.
 import './extensions'
+// The white label's product name, from the gateway's served page. After the
+// extension root (an edition's own setProductName wins) and before initI18n.
+import './whiteLabel/runtimeProductName'
 import { startMemoryWatch } from './lib/memoryWatch'
 // Side effect only: when the slow frame log is on (Settings > Developer > Debug
 // tools), it starts here so it sees the page load. Off, it creates no observer.

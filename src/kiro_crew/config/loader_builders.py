@@ -1455,6 +1455,8 @@ def _build_dashboard_config(_degraded: set[str], dashboard_data: dict) -> Dashbo
             key_present="tailscale" in dashboard_data,
         ),
         shared_crew=_sections.shared_crew_config_from(dashboard_data.get("shared_crew")),
+        white_label=_sections.white_label_config_from(dashboard_data.get("white_label")),
+        embedding=_sections.embedding_config_from(dashboard_data.get("embedding")),
         restore_sessions=section.get("restore_sessions"),
         crewmate_threads=section.read("crewmate_threads", _safe_bool),
         crewmates_in_agent_picker=section.read("crewmates_in_agent_picker", _safe_bool),

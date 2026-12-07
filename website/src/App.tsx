@@ -64,13 +64,12 @@ const CrewBoardPage = lazy(() => import('./pages/CrewBoardPage'))
 const SessionDashboardsPage = lazy(() => import('./pages/chat/command-center/SessionDashboardsPage'))
 import ArtifactDetailPage from './pages/ArtifactDetailPage'
 import { ChangelogModal, UpdateErrorDialogFrame } from './shell/updates/updateFlow'
-import KiroCrewNavBridge from './components/KiroCrewNavBridge'
 import InstancesViewport from './components/InstancesViewport'
 import { LocalOverlayRoot, OffScreenOverlayScope } from './components/overlayRoot'
 import EmbeddedHostBridge from './components/EmbeddedHostBridge'
 import AppConfirmHost from './components/AppConfirmHost'
 import EmbeddedDragRegionReporter from './components/EmbeddedDragRegionReporter'
-import EmbedTabStrip from './components/EmbedTabStrip'
+import EmbedShell from './embed/EmbedShell'
 // Dev-only layout-editor harness (RFC §7 PR 2). Lazy so it never weighs the main
 // bundle — it is a developer route, not a shipped surface.
 const LayoutEditorHarnessPage = lazy(() => import('./pages/LayoutEditorHarnessPage'))
@@ -113,6 +112,7 @@ import { useLanguageGeneration } from './i18n/useLanguageGeneration'
 import { isAppNavId } from './appNotificationBadges'
 import { lazyPage, ConnectionsRedirect, McpRedirect, TasksRedirect, ChatRedirect, OrchestratedRedirect, TerminalRoute, ShareTargetRedirect } from './shell/routes'
 import { NAV_ITEMS } from './shell/nav/navItems'
+import { useHiddenSurfaceRoute } from './whiteLabel/useHiddenSurfaceRoute'
 import { RailHeaderGlyph } from './shell/nav/railChrome'
 import { AdaptiveMobileRail } from './shell/nav/adaptiveMobileRail'
 import { guideTarget } from './uiLocations/targetRegistry'
@@ -158,7 +158,6 @@ const ArtifactsPage = lazyPage(() => import('./pages/ArtifactsPage'))
 const RemoteArtifactDetailPage = lazyPage(() => import('./pages/RemoteArtifactDetailPage'))
 const ArtifactDeployPage = lazyPage(() => import('./pages/ArtifactDeployPage'))
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'))
-const EmbedSettingsPage = lazyPage(() => import('./pages/EmbedSettingsPage'))
 const DeveloperPage = lazyPage(() => import('./pages/DeveloperPage'))
 const SchedulePage = lazyPage(() => import('./pages/SchedulePage'))
 const AppPage = lazyPage(() => import('./pages/AppPage'))
@@ -375,6 +374,8 @@ export { NavItem, NavBadge }
 // are drawn again, not mounted again.
 const MainRoutes = memo(function MainRoutes() {
   useLanguageGeneration()
+  // A surface the white label hides opens home instead of its page.
+  if (useHiddenSurfaceRoute()) return <Navigate to="/" replace />
   return (
     <Routes>
       <Route path="/chat/:slug?" element={<ErrorBoundary><ChatPage /></ErrorBoundary>} />
@@ -554,7 +555,8 @@ export default function App() {
         )
       }
       const settingsSurface = NAV_ITEMS.find(n => n.id === 'settings')!
-      const capabilitiesSurface = NAV_ITEMS.find(n => n.id === 'capabilities')!
+      // From the advertised list: the white label may hide Customize.
+      const capabilitiesSurface = advertisedNavItems.find(n => n.id === 'capabilities')
       const searchLabel = quickSearchLauncher
         ? i18nT('app.open_command_bar')
         : i18nT('app.search_sessions_files_and_commands')
@@ -636,7 +638,7 @@ export default function App() {
                 onClickOverride={() => { onActivate(); if (terminalPoppedOut) focusTerminalPopout(); else toggleBottomTerminal(getActiveSlotProject()) }}
               />
             )}
-            {railRow(capabilitiesSurface)}
+            {capabilitiesSurface && railRow(capabilitiesSurface)}
             {/* The capsule's quiet "Sign in to Kiro" segment, for the phone. A
                 plain guarded route with `replace`, like Settings below: closing
                 the drawer first would pop history after this push lands. */}
@@ -746,19 +748,7 @@ export default function App() {
       </Routes>
       </>
     ) : isEmbed ? (
-      <div className="h-screen supports-[height:100dvh]:h-dvh w-screen overflow-hidden bg-bg flex flex-col">
-        <KiroCrewNavBridge />
-        <Suspense fallback={null}><SelectionActionLayer /></Suspense>
-        <EmbedTabStrip />
-        <div className="flex-1 min-h-0">
-          <Routes>
-            <Route path="/embed/chat/:slug?" element={<ErrorBoundary><ChatPage embedded embedMode="chat" /></ErrorBoundary>} />
-            <Route path="/embed/sessions" element={<ErrorBoundary><ChatPage embedded embedMode="sessions" /></ErrorBoundary>} />
-            <Route path="/embed/settings" element={<ErrorBoundary><EmbedSettingsPage /></ErrorBoundary>} />
-            <Route path="*" element={<Navigate to="/embed/sessions" replace />} />
-          </Routes>
-        </div>
-      </div>
+      <EmbedShell />
     ) : (
     /* h-dvh (100vh fallback) so the shell tracks the visible viewport on
        mobile: a 100vh shell extends under the browser's collapsible UI,

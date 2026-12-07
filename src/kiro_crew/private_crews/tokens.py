@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import (
     encode_dss_signature,
 )
 
+from kiro_crew.embedding.claims import EMBED_COMPONENTS_CLAIM, EMBED_ORIGIN_CLAIM
 from kiro_crew.owner_only_files import mkdirs_owner_only, write_text_owner_only
 from kiro_crew.relay_client.access_token import (
     ACCESS_TOKEN_ALG,
@@ -235,9 +236,28 @@ class Signer:
             endpoint_id, kind, subject, instance_id, times["iat"], times["exp"], jti
         )
 
-    def mint_access_token(self, *, user: str, endpoint_id: str, kind: str) -> tuple[str, float]:
-        """An access token naming ``user`` for one Crew; with its expiry."""
+    def mint_access_token(
+        self,
+        *,
+        user: str,
+        endpoint_id: str,
+        kind: str,
+        embed_origin: str = "",
+        embed_components: tuple[str, ...] = (),
+    ) -> tuple[str, float]:
+        """An access token naming ``user`` for one Crew; with its expiry.
+
+        For an embedded viewer session it also carries ``embed_origin`` and
+        ``embed_components`` (comma-joined, landing component first), the claims
+        a Crew reads as an embed grant once the token verifies.
+        """
         times = self._times()
+        embed: dict[str, str] = {}
+        if embed_origin and embed_components:
+            embed = {
+                EMBED_ORIGIN_CLAIM: embed_origin,
+                EMBED_COMPONENTS_CLAIM: ",".join(embed_components),
+            }
         claims = {
             "iss": self.issuer,
             "aud": ACCESS_TOKEN_AUDIENCE,
@@ -247,6 +267,7 @@ class Signer:
             "rgn": self.region,
             "jti": str(uuid.uuid4()),
             **times,
+            **embed,
         }
         return self._sign(ACCESS_TOKEN_TYPE, claims), float(times["exp"])
 

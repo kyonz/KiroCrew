@@ -174,6 +174,10 @@ _CREW_PRECREATE_READONLY_DIR_LEAVES: tuple[str, ...] = (
     # The redaction allow-list, on the same argument: no file means no host
     # allowed, which is what an empty directory means too, and the bind is live.
     "redaction-allow",
+    # The Branding assets, on the same argument: a configured name with no file
+    # serves the stock image, an empty directory is no asset either, and the bind is
+    # live, so the gateway's later uploads are seen.
+    "white_label",
     # Host-exec authorization grants (``apps/host_exec_grants.py``). Absent until the
     # first host-exec app is enabled, so without pre-creation the read-only seal is
     # skipped on every install that has not enabled one -- and a sandboxed shell could
@@ -255,6 +259,7 @@ _CREW_NOFOLLOW_READONLY_DIR_LEAVES: tuple[str, ...] = (
     "models",
     "kirocrew-bin",
     "redaction-allow",
+    "white_label",
     "cron-store",
     "host-exec-grants",
     "worktree-leftovers",
@@ -355,6 +360,10 @@ _DELEGATED_OVERLAP_LEAF_REASONS: "dict[str, tuple[str, str]]" = {
     "redaction-allow": (
         "sealed redaction allow-list",
         "the agent could allow the host it wants to send conversation data to",
+    ),
+    "white_label": (
+        "sealed branding assets",
+        "the agent could change the logo and favicon shown before sign-in",
     ),
     "host-exec-grants": (
         "sealed host-exec grant directory",
@@ -765,6 +774,9 @@ _CREW_PRECREATE_HIDDEN_DIR_LEAVES: tuple[str, ...] = (
     # The Web Push stores, written lazily on the first subscribe or key fetch; see
     # its entry in ``_CREW_HIDDEN_LEAVES``.
     "web-push",
+    # The Crew Anywhere host-key store, written on the first host added; see its
+    # entry in ``_CREW_HIDDEN_LEAVES``.
+    "embedding",
     # The governance cache, masked in every tier and lifted READ-ONLY for an LTS
     # sandbox (``sandbox_tiers.enterprise_policy_cache_view``). Written on the first
     # successful fetch, so a sandbox spawned before then would find no name to mask or

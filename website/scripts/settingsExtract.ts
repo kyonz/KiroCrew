@@ -179,6 +179,7 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // `telemetry.enabled` resolves to a deep link into the control rather than a
   // CLI command the user has to paste.
   'PrivacyPanel.tsx': 'privacy',
+  'EmbeddingPanel.tsx': 'embedding',
   // Every per-channel panel (standalone or fan-out) carries a labelSuffix:
   // it disambiguates same-label rows across channels ("Folder name (Teams)")
   // AND makes the derived ids order-stable — occurrence-numbered ids
@@ -260,6 +261,12 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // decision model picker. Governed like the card it belongs to.
   'DecisionsHostedKeyField.tsx': DEVELOPER_PREVIEWS,
   'AboutPanel.tsx': 'about',
+  // Its white-label line (the upstream credit and the support link).
+  'AboutPanelWhiteLabel.tsx': 'about',
+  // Settings > Branding, the owner's white label, and its image fields.
+  'BrandingPanel.tsx': 'branding',
+  'BrandingAssetField.tsx': 'branding',
+  'BrandingPreview.tsx': 'branding',
   // The Installed app updates group AboutPanel mounts below the gateway's own update rows.
   'AppUpdatesSection.tsx': 'about',
   // AboutPanel.tsx's owners (the in-app update step-up and request card; a gateway

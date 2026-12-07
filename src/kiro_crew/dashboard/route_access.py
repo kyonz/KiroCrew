@@ -415,4 +415,38 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # Owner dashboard only (handlers/kas_login.py). Lists the stored company sign-in's
     # Kiro profiles and registers a login that waits for a pick; stores nothing itself.
     ("POST", "/api/kas-login/profiles"): RouteAccess("kas_login.begin_profile_choice", UNSTABLE),
+    # Branding (white_label/routes.py). Owner dashboard only: read and partially
+    # update dashboard.white_label through the locked config write.
+    ("GET", "/api/white-label"): RouteAccess("white_label.read", UNSTABLE),
+    ("PUT", "/api/white-label"): RouteAccess("white_label.write", UNSTABLE),
+    # Owner dashboard only: store or clear the logo or favicon under the data home's
+    # white_label directory and point the config at it.
+    ("PUT", "/api/white-label/assets/logo"): RouteAccess("white_label.write", UNSTABLE),
+    ("DELETE", "/api/white-label/assets/logo"): RouteAccess("white_label.write", UNSTABLE),
+    ("PUT", "/api/white-label/assets/favicon"): RouteAccess("white_label.write", UNSTABLE),
+    ("DELETE", "/api/white-label/assets/favicon"): RouteAccess("white_label.write", UNSTABLE),
+    # Public (a method-scoped token-auth bypass): the stored image only, so the shell's
+    # favicon and the sign-in screen show it before a token exists. Writes nothing.
+    # Named outside ``white_label.*`` on purpose: that area is owner administration,
+    # and an embedded page must still be able to show the logo.
+    ("GET", "/api/white-label/assets/logo"): RouteAccess("branding.asset.read", UNSTABLE),
+    ("GET", "/api/white-label/assets/favicon"): RouteAccess("branding.asset.read", UNSTABLE),
+    # Crew Anywhere embedding (embedding/routes.py). Any authenticated caller, an
+    # embedded session included; reads the live config and the caller's own claims.
+    ("GET", "/api/embed/catalog"): RouteAccess("embed.catalog.read", UNSTABLE),
+    ("GET", "/api/embed/context"): RouteAccess("embed.context.read", UNSTABLE),
+    # The host owner's dashboard session, or a host backend's key in the bearer
+    # (verified by the handler); never an embedded session (embedding/scope.py).
+    ("POST", "/api/embed/tokens"): RouteAccess("embed.tokens.mint", UNSTABLE),
+    # Host owner only; never a teammate or an embedded session. POST returns the
+    # new key once; DELETE ends the host's key and every session it minted.
+    ("GET", "/api/embed/hosts"): RouteAccess("embed.hosts.read", UNSTABLE),
+    ("POST", "/api/embed/hosts"): RouteAccess("embed.hosts.write", UNSTABLE),
+    ("DELETE", "/api/embed/hosts/{id}"): RouteAccess("embed.hosts.write", UNSTABLE),
+    # Host owner only: the dashboard.embedding section, written through the locked
+    # config writer.
+    ("GET", "/api/embedding"): RouteAccess("embedding.read", UNSTABLE),
+    ("PUT", "/api/embedding"): RouteAccess("embedding.write", UNSTABLE),
+    # Public: the embed SDK's static build files (server_runtime/static_assets.py).
+    ("GET", "/embed-sdk/{tail}"): RouteAccess("embed.sdk.read", UNSTABLE),
 }

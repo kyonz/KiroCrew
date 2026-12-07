@@ -19,7 +19,7 @@ from kiro_crew.dashboard import server as server_mod
 from kiro_crew.dashboard.server import _register_dist_static_routes
 from kiro_crew.platform_compat import unlink_link_or_junction
 
-_PREFIXES = {"/assets", "/sprites", "/fonts", "/vendor", "/app-assets"}
+_PREFIXES = {"/assets", "/sprites", "/fonts", "/vendor", "/app-assets", "/embed-sdk"}
 
 
 def _registered_prefixes(app: web.Application) -> set[str]:
@@ -41,7 +41,7 @@ def _make_dist(root: Path, *subdirs: str) -> Path:
 
 
 def test_every_build_prefix_is_registered_whatever_the_build_holds(tmp_path) -> None:
-    """All five prefixes are routed even before the build has the subdirectory, or exists."""
+    """Every build prefix is routed even before the build has the subdirectory, or exists."""
     for dist in (_make_dist(tmp_path, "assets"), tmp_path / "not-built"):
         app = web.Application()
         _register_dist_static_routes(app, dist)
@@ -263,3 +263,26 @@ async def test_font_files_served_with_correct_content_type(
         resp = await client.get(f"/fonts/{filename}")
         assert resp.status == 200
         assert resp.content_type == expected_ct
+
+
+@pytest.mark.asyncio
+async def test_the_embed_sdk_is_served_from_the_build(tmp_path: Path) -> None:
+    """``/embed-sdk/kirocrew-embed.js`` is the build's ``embed-sdk/`` file, and a miss is a 404."""
+    dist = _make_dist(tmp_path, "embed-sdk")
+    (dist / "embed-sdk" / "kirocrew-embed.js").write_text("var KiroCrewEmbed={}", encoding="utf-8")
+    app = web.Application()
+    _register_dist_static_routes(app, dist)
+
+    async with TestClient(TestServer(app)) as client:
+        resp = await client.get("/embed-sdk/kirocrew-embed.js")
+        assert resp.status == 200
+        assert await resp.text() == "var KiroCrewEmbed={}"
+        assert (await client.get("/embed-sdk/../index.html")).status == 404
+
+
+def test_the_embed_sdk_needs_no_session_and_never_gets_the_shell() -> None:
+    """A host console loads the SDK before any session: auth-exempt, and never index.html."""
+    from kiro_crew.dashboard import token_auth_paths as paths
+
+    assert "/embed-sdk/" in paths._BYPASS_PREFIXES
+    assert "/embed-sdk/" in paths.SPA_FALLBACK_EXCLUDED_PREFIXES

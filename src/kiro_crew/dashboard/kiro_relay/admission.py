@@ -14,6 +14,11 @@ Admission runs before every token branch and token auth returns right after it, 
 no Crew credential is read, honored or issued over the relay: a ``?token=`` or a
 session cookie a relayed request carries is never validated, pinned, exchanged or
 turned into an app scope, and no Crew cookie is set on the response.
+
+A caller whose verified access token carried an embed grant is then judged by the
+embedding policy (``embedding.policy.enforce_relay_embed``), as a token with embed
+claims is: refused unless this Crew's ``dashboard.embedding`` allows the origin
+on this request, kept off the owner-admin surface, and framed only by that origin.
 """
 
 from __future__ import annotations
@@ -58,4 +63,8 @@ def admit_relay_caller(request: web.Request, caller: RelayCaller) -> web.Respons
     request["is_dashboard_user"] = True
     request["auth_from_query_token"] = False
     _log_auth(request, caller.audit_label, "granted", f"relay {caller.kind.value}")
+    if caller.embed is not None:
+        from kiro_crew.embedding.policy import enforce_relay_embed
+
+        return enforce_relay_embed(request, caller.embed.origin, caller.embed.components)
     return None

@@ -28,7 +28,9 @@ things:
   out), and otherwise serve a copy of the request
   with every relay header removed, ``request.remote`` set to
   :data:`~.caller.RELAY_REMOTE`, and the caller published under
-  :data:`~.caller.RELAY_CALLER_KEY` for token auth.
+  :data:`~.caller.RELAY_CALLER_KEY` for token auth, carrying the embed grant the
+  relay client stamped (:data:`~.caller.RELAY_EMBED_HEADER`) when the verified token
+  had one; a grant that does not parse refuses the request.
 
 The client-sent strip (:mod:`kiro_crew.dashboard.relay_headers`) sits just inside
 this layer, reads the same prefix, ``relay_headers.RELAY_HEADER_PREFIX``, and is the
@@ -54,6 +56,7 @@ from multidict import CIMultiDict
 
 from kiro_crew.dashboard.kiro_relay.caller import (
     RELAY_CALLER_KEY,
+    RELAY_EMBED_HEADER,
     RELAY_HANDOVER_HEADER,
     RELAY_REMOTE,
     RELAY_USER_EMAIL_HEADER,
@@ -70,6 +73,7 @@ from kiro_crew.dashboard.kiro_relay.limits import RemoteLimit, remote_limit_for
 from kiro_crew.dashboard.origin import request_is_unix_socket
 from kiro_crew.dashboard.relay_headers import without_relay_headers
 from kiro_crew.dashboard.urls import is_loopback
+from kiro_crew.relay_client.access_token import EmbedGrant
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +95,8 @@ USER_INVALID = RemoteLimit("relay_user_invalid", "The relay didn't name one vali
 NOT_OWNER = RemoteLimit("relay_not_owner", "Only this Crew's owner can reach it through the relay.")
 #: A request carrying a relay header whose headers cannot be rebuilt without it.
 HEADER_INVALID = RemoteLimit("relay_header_invalid", "A request header couldn't be read.")
+#: A stamped embed grant that is repeated or does not parse: never read as no grant.
+EMBED_INVALID = RemoteLimit("relay_embed_invalid", "The relay's embed grant couldn't be read.")
 
 
 class RelayIngressError(RuntimeError):
@@ -147,6 +153,7 @@ class RelayIngress:
         relay_user: str,
         relay_email: str = "",
         relay_name: str = "",
+        relay_embed: EmbedGrant | None = None,
     ) -> CIMultiDict[str]:
         """The headers for one handed-over request.
 
@@ -156,7 +163,8 @@ class RelayIngress:
         overwrites a client value, never sits beside it. *relay_email* and
         *relay_name* are the display labels from the same message: each is stamped
         only when it is a valid, non-empty label, and a bad one is left off rather
-        than refusing the request.
+        than refusing the request. *relay_embed* is the embed grant of the person's
+        verified access token, stamped only when there is one.
         """
         if not self._enabled:
             raise RelayIngressError("the relay is off")
@@ -174,6 +182,8 @@ class RelayIngress:
                 stamped[RELAY_USER_NAME_HEADER] = encode_display_name(relay_name)
             except ValueError:
                 pass
+        if relay_embed is not None:
+            stamped[RELAY_EMBED_HEADER] = relay_embed.header_value()
         stamped[RELAY_HANDOVER_HEADER] = self._handover
         return stamped
 
@@ -297,7 +307,11 @@ async def _serve_handover(
     users = request.headers.getall(RELAY_USER_HEADER, [])
     if len(users) != 1 or not is_kiro_user_id(users[0]):
         return _refuse(request, "", USER_INVALID)
-    caller = binding.caller_for(users[0], **_display_labels(request))
+    embeds = request.headers.getall(RELAY_EMBED_HEADER, [])
+    embed = EmbedGrant.from_header(embeds[0]) if len(embeds) == 1 else None
+    if len(embeds) > 1 or (embeds and embed is None):
+        return _refuse(request, f"relay:{users[0]}", EMBED_INVALID, status=400)
+    caller = binding.caller_for(users[0], embed=embed, **_display_labels(request))
     if caller is None:
         return _refuse(request, f"relay:{users[0]}", NOT_OWNER)
     limit = remote_limit_for(

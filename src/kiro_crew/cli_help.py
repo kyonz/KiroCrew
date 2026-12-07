@@ -117,6 +117,7 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ),
             ("tailnet", "Publish this dashboard on your tailnet (Tailscale)"),
             ("remote-control", "Turn personal Remote Control on or off, or see whether it is on"),
+            ("embed", "Let other consoles frame dashboard components: host keys, embed tokens"),
             (
                 "connected-computer",
                 "Share a folder on this computer with a remote gateway (feature preview)",

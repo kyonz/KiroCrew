@@ -9,8 +9,9 @@ document publishes (:func:`validate`, a strict subset: ``object`` with
 another reader checks), ``string`` with lengths, ``enum`` and
 ``pattern``, ``integer`` with bounds, ``boolean``, ``array`` of one item shape).
 
-Errors are always ``{"error": {"code", "message"}}`` with a stable ``code`` a
-program branches on and a ``message`` a person reads.
+Errors are always ``{"error": {"code", "message"}, "code"}`` with a stable ``code`` a
+program branches on and a ``message`` a person reads; the top-level ``code``
+repeats the nested one for clients written to the dashboard's error contract.
 """
 
 from __future__ import annotations
@@ -64,7 +65,9 @@ class ApiError(Exception):
 
 
 def error_response(status: int, code: str, message: str) -> web.Response:
-    return web.json_response({"error": {"code": code, "message": message}}, status=status)
+    return web.json_response(
+        {"error": {"code": code, "message": message}, "code": code}, status=status
+    )
 
 
 def not_found(what: str = "Crew") -> ApiError:
@@ -76,8 +79,12 @@ def from_store_error(exc: StoreError) -> ApiError:
     return ApiError(status, exc.code, str(exc))
 
 
-def json_ok(payload: Any, status: int = 200) -> web.Response:
-    return web.json_response(payload, status=status, headers={"Cache-Control": "no-store"})
+def json_ok(payload: Any, *, created: bool = False) -> web.Response:
+    """A success answer: 200, or 201 for a call that made a record."""
+    headers = {"Cache-Control": "no-store"}
+    if created:
+        return web.json_response(payload, status=201, headers=headers)
+    return web.json_response(payload, headers=headers)
 
 
 # -- request helpers -------------------------------------------------------------------

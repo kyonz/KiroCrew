@@ -22,6 +22,8 @@ __pycache__/
 /build
 # Python build artifacts (wheels / sdists from `python -m build` / `make wheel`)
 /dist/
+# The embedding SDK's own build output (`npm run build` in that package)
+/packages/kirocrew-embed/dist/
 
 # Generated agent config — contains machine-specific absolute paths
 .kiro/agents/kirocrew.json

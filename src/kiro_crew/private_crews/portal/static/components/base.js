@@ -302,6 +302,17 @@ export function safeHttpUrl(value, base) {
   }
 }
 
+/** The organization's support link from GET /api/v1/info: an `https:` URL, else `''`. */
+export function supportUrl(info) {
+  const url = info ? safeHttpUrl(info.support_url) : '';
+  return url.startsWith('https:') ? url : '';
+}
+
+/** Whether to credit the upstream product: a renamed portal whose info did not turn it off. */
+export function showPoweredBy(info, productName, defaultName) {
+  return Boolean(info) && info.show_powered_by !== false && productName !== defaultName;
+}
+
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);

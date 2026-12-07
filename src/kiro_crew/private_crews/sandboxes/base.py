@@ -39,6 +39,10 @@ ENV_KIND = "KIROCREW_PRIVATE_CREWS_KIND"
 ENV_LEASE_HOSTS = "KIROCREW_RELAY_LEASE_HOSTS"
 ENV_SHARED_CREW_PREVIEW = "KIROCREW_SHARED_CREW_PREVIEW"
 ENV_HOME = "KIROCREW_HOME"
+#: The console origins the server lets frame this Crew, space-separated (``""`` for
+#: none). In the launch contract rather than the public ``/api/v1/info``: who may
+#: embed is an access decision, delivered only to the organization's own sandboxes.
+ENV_EMBED_ORIGINS = "KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS"
 
 #: The Crew image's own user and home (``deploy/private-crews/Dockerfile.crew``):
 #: the persistent volume is mounted at the home, so the data home, kiro-cli's
@@ -171,6 +175,7 @@ def launch_env(
     env[ENV_URL] = config.public_url
     env[ENV_KIND] = crew.kind
     env[ENV_HOME] = data_home
+    env[ENV_EMBED_ORIGINS] = " ".join(config.embedding.allowed_origins)
     if host and not is_loopback_host(host):
         env[ENV_LEASE_HOSTS] = host
     if crew.kind == KIND_TEAM:

@@ -73,6 +73,18 @@ class TestPageAndAssets:
             "direct_local": True,
             "desktop_launcher": True,
             "remote_editor": {"editor": "", "host": ""},
+            "white_label": {
+                "active": False,
+                "product_name": "",
+                "short_name": "",
+                "logo_url": "",
+                "favicon_url": "",
+                "theme_color": "",
+                "lock_theme": False,
+                "hidden_surfaces": [],
+                "support_url": "",
+                "show_powered_by": True,
+            },
         }
 
     @pytest.mark.asyncio

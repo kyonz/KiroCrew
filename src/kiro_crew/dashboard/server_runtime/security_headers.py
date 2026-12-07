@@ -99,11 +99,23 @@ def _extra_frame_ancestors(
     never get its origin into ``frame-ancestors`` (clickjacking, CSE SEC-016).
     Empty (default ``'self'`` + ``X-Frame-Options`` posture) for any request
     without such a token. See docs/system-specs/modules/security.md.
+
+    An embed token (Crew Anywhere) adds its ``embed_origin`` the same way, exact and
+    signed, and only while embedding is on and the origin is still allowed
+    (docs/system-specs/modules/embedding.md).
     """
+    from kiro_crew.embedding.policy import frame_origin
+
     port = _embed_parent_port(request, app)
-    if port is None:
-        return []
-    return parent_port_frame_ancestors(port)
+    ancestors = parent_port_frame_ancestors(port) if port is not None else []
+    # Crew Anywhere: the one console origin an embed token names, published by the
+    # auth middleware only after it re-checked the origin against the live
+    # ``dashboard.embedding.allowed_origins`` (embedding/policy.py), so removing an
+    # origin stops its framing at the next request.
+    embed_origin = frame_origin(request)
+    if embed_origin:
+        ancestors.append(embed_origin)
+    return ancestors
 
 
 def _embed_parent_port(

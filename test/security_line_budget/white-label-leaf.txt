@@ -1,0 +1,2 @@
++12
+The white_label leaf on the write-protected list in paths_lists: the Branding logo and favicon the gateway serves before sign-in, which an agent must not be able to write.

@@ -1886,6 +1886,26 @@ per-person limits at the Crew's. Every switch that changes behaviour is off by
 default. Defaults and meanings: [shared-crew.md](shared-crew.md) section 4, Defaults
 and API.
 
+## Branding (`dashboard.white_label`)
+
+`config/sections_white_label.py` owns the section: the product name, short name,
+uploaded logo and favicon names, theme colour, theme lock, hidden nav surfaces,
+support link and powered-by switch. The load-time parser reads a value that breaks
+its rule as the field's default with one warning, and the owner write route
+(`PUT /api/white-label`) refuses it with the field named; both share one rule per
+field. `logo` and `favicon` are written only by the asset upload route. No field is
+`restart=True`. Rules, routes and readers: [white-label.md](white-label.md).
+
+## Embedding (`dashboard.embedding`)
+
+`config/sections_embedding.py` owns the section. The loader (`embedding_config_from`)
+is lenient and fail-narrow: `enabled` turns on only for a literal `true`, an invalid
+origin or unknown component is dropped, a wrong-typed value reads as its default and
+`token_ttl_seconds` is clamped to `EMBED_TOKEN_TTL_BOUNDS`. The owner route
+`PUT /api/embedding` validates strictly (`validate_embedding_update`) and writes
+nothing on any invalid field. Every reader takes the live config, so no field needs
+a restart. Fields and meanings: [embedding.md](embedding.md) section 2.
+
 ## Connected computers (`dashboard.feature_previews.connected_computers`)
 
 A feature preview in `FEATURE_PREVIEW_FLAGS` (`config/sections_dashboard.py`) that,

@@ -147,6 +147,7 @@ from kiro_crew.transcribe import (
     list_custom_vocabularies,
 )
 from kiro_crew.validation import QUALIFIED_MODEL_PATTERN
+from kiro_crew.white_label.view import branding_payload
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +237,9 @@ async def index(request: web.Request) -> web.Response:
     surface.
 
     SECURITY CONTRACT — DO NOT inject server/user/session state into this
-    response. The auth middleware serves this handler UNAUTHENTICATED on the
+    response. The one addition is the operator's Branding (title, theme colour,
+    favicon, product-name meta; ``white_label.shell``): public configuration,
+    the same for every caller. The auth middleware serves this handler UNAUTHENTICATED on the
     cold-start path (no/expired token, GET/HEAD), including to remote clients
     in non-local mode, so the SPA can boot and self-refresh. That bypass is
     only safe while the body is a static, secret-free bundle. Inlining
@@ -253,12 +256,27 @@ async def index(request: web.Request) -> web.Response:
     # (DNS, etc.) depends on. The mtime cache still serves repeat requests
     # without a read.
     loop = asyncio.get_running_loop()
-    html = await loop.run_in_executor(discovery_executor(), _resolve_index_html)
+    html = await loop.run_in_executor(discovery_executor(), _resolve_branded_index_html)
     return web.Response(text=html, content_type="text/html")
 
 
+def _resolve_branded_index_html() -> str:
+    """The SPA shell with the operator's Branding applied (``white_label.shell``).
+
+    Branding is operator configuration that is public by design, the same class
+    as ``/api/theme/boot``, and is applied identically for every caller, so the
+    shell stays request-independent. The not-found fallback is never patched.
+    """
+    from kiro_crew.white_label.shell import branded_index_html
+
+    html = _resolve_index_html()
+    if html is _DASHBOARD_HTML_NOT_FOUND:
+        return html
+    return branded_index_html(html)
+
+
 async def logo(request: web.Request) -> web.StreamResponse:
-    """Serve the logo — prefer custom avatar from config, fall back to default."""
+    """Serve the logo: the configured avatar, else the Branding logo, else the default."""
     import kiro_crew.dashboard.handlers as _h  # noqa: F811
     from kiro_crew.hooks import validate_file_path  # noqa: F811
 
@@ -272,6 +290,15 @@ async def logo(request: web.Request) -> web.StreamResponse:
         if validated:
             if await asyncio.to_thread(Path(validated).is_file):
                 return DistFileResponse(Path(validated))
+    # Branding comes next: the uploaded logo (for /favicon.ico the uploaded favicon
+    # first), served only when it sniffs as the image its stored name records.
+    from kiro_crew.white_label.assets import current_image
+
+    kinds = ("favicon", "logo") if request.path == "/favicon.ico" else ("logo",)
+    branded = await asyncio.to_thread(current_image, kinds)
+    if branded is not None:
+        stored, data = branded
+        return web.Response(body=data, content_type=stored.content_type)
     # The DEFAULT logo is channel-aware: nightly builds serve the night-sky
     # variant so the whole in-app surface -- sidebar logo, browser favicon,
     # and native-notification avatar all resolve through /logo.png -- matches
@@ -317,14 +344,16 @@ async def api_branding(request: web.Request) -> web.Response:
     # answer a clipboard copy, so the dashboard does not offer them. It is a
     # fact about this gateway process, read in a worker thread (a stat of a
     # fixed system path), and no part of the request decides it.
+    white_label = cfg.dashboard.white_label
     return web.json_response(
         {
-            "bot_name": cfg.dashboard.bot_name or "Kiro Crew",
+            "bot_name": cfg.dashboard.bot_name or white_label.product_name or "Kiro Crew",
             "instance_label": cfg.dashboard.instance_label,
             "avatar": "/logo.png",
             "direct_local": is_direct_local_request(request),
             "desktop_launcher": await asyncio.to_thread(platform_compat.desktop_launcher_available),
             "remote_editor": _remote_editor_branding(cfg.dashboard.remote_editor),
+            "white_label": branding_payload(white_label),
         }
     )
 
@@ -646,6 +675,18 @@ async def api_theme_config(request: web.Request) -> web.Response:
             )
         updates[key] = version
 
+    # Two statements, not `updates and await ...`: mypy types the right operand of
+    # `and` as the left one's type.
+    locked = bool(updates) and await asyncio.to_thread(_theme_lock_refuses, updates)
+    if locked:
+        return web.json_response(
+            {
+                "error": "the theme is locked by the administrator",
+                "code": "theme_locked",
+            },
+            status=409,
+        )
+
     if updates:
 
         def _apply_theme(doc: dict) -> dict | None:
@@ -681,6 +722,26 @@ async def api_theme_config(request: web.Request) -> web.Response:
     return web.json_response(await asyncio.to_thread(_theme_payload, cfg))
 
 
+#: The ``dashboard.*`` look keys ``dashboard.white_label.lock_theme`` freezes.
+_THEME_LOCKED_KEYS = ("theme_mode", "theme_schedule_light", "theme_schedule_dark", "theme_color")
+
+
+def _theme_lock_refuses(updates: dict[str, object]) -> bool:
+    """Whether the theme lock refuses *updates*. Synchronous: it loads the config.
+
+    Only a CHANGE to a locked key is refused. The dashboard re-sends the stored
+    mode and colour on its own (the boot migration, the onboarding flags beside
+    them), and those writes, like the language and onboarding flags this route
+    also carries, keep working while the theme is locked.
+    """
+    dashboard = KiroCrewConfig.load().dashboard
+    if dashboard.white_label.lock_theme is not True:
+        return False
+    return any(
+        key in updates and updates[key] != getattr(dashboard, key) for key in _THEME_LOCKED_KEYS
+    )
+
+
 async def pwa_file(request: web.Request) -> web.StreamResponse:
     """Serve PWA root files (manifest, service worker, icons) from dist/."""
     name = request.match_info["name"]
@@ -692,8 +753,21 @@ async def pwa_file(request: web.Request) -> web.StreamResponse:
         and await asyncio.to_thread(_DIST_DIR.resolve)
         in (await asyncio.to_thread(path.resolve)).parents
     ):
+        if name == "manifest.json":
+            branded = await asyncio.to_thread(_branded_manifest_or_none, path)
+            if branded is not None:
+                return web.Response(text=branded, content_type="application/manifest+json")
         return DistFileResponse(path)
     raise web.HTTPNotFound()
+
+
+def _branded_manifest_or_none(path: Path) -> str | None:
+    """The manifest with the operator's Branding applied, or ``None`` to serve it as built."""
+    from kiro_crew.white_label.shell import branded_manifest
+
+    text = path.read_text(encoding="utf-8")
+    branded = branded_manifest(text)
+    return None if branded is text else branded
 
 
 # This module is the facade of the core dashboard routes: every name is reached through it

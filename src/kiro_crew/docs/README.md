@@ -45,6 +45,7 @@ organized for someone browsing the repository.
 | [feature-videos.md](feature-videos.md) | Short intro clips for features this install has not used yet. |
 | [inbound-webhooks.md](inbound-webhooks.md) | Letting external systems trigger an agent turn over HTTP. |
 | [deploy-web.md](deploy-web.md) | Publishing artifacts to a public HTTPS URL on your own AWS. |
+| [embedding.md](embedding.md) | Showing dashboard components in another web console's iframe: allowed origins, host keys, minting embed tokens, the SDK, and embedding a Crew a Private Shared Crews server hosts. |
 | [snapshot-and-restore.md](snapshot-and-restore.md) | Backing up and restoring Kiro Crew state. |
 | [workflows.md](workflows.md) | Multi-phase agent runs you can watch, restart in part, and save for reuse. |
 | [secrets-vault.md](secrets-vault.md) | Storing credentials encrypted where the agent cannot read them. |

@@ -27,7 +27,8 @@ reads exactly that request and nothing after it.
 Before the caller is stamped, a frame that carries the person's Kiro access token
 has it checked (:mod:`kiro_crew.relay_client.access_token`): the stamp then names
 the token's verified ``sub``, and a token that fails any check refuses the request
-(:class:`IngressForbidden`). A frame with no token is still handed over as the relay
+(:class:`IngressForbidden`). A verified token's embed grant, when it carries one, is
+stamped beside the caller; a frame with no token never carries one. A frame with no token is still handed over as the relay
 named it, counted in :attr:`LoopbackIngress.tokenless_frames` with a rate-limited
 warning, until the relay sends the token on every frame.
 """
@@ -59,6 +60,8 @@ from kiro_crew.relay_client.access_token import (
     AccessScope,
     AccessTokenRefused,
     AccessTokenVerifier,
+    EmbedGrant,
+    VerifiedAccess,
 )
 
 if TYPE_CHECKING:
@@ -414,8 +417,8 @@ class LoopbackIngress:
     def _due(self, last: Optional[float]) -> bool:
         return last is None or self._monotonic() - last >= TOKEN_WARNING_INTERVAL_SECONDS
 
-    async def _verified_user(self, user: str, token: Optional[str], path: str) -> str:
-        """The user to stamp: the token's verified ``sub``, or *user* for a frame with none.
+    async def _verified_user(self, user: str, token: Optional[str], path: str) -> VerifiedAccess:
+        """Who to stamp: the token's verified ``sub`` and grant, or *user* for a frame with none.
 
         Raises :class:`IngressForbidden` for a token that fails any check.
         """
@@ -428,12 +431,12 @@ class LoopbackIngress:
                     "with nothing to check; handed over as named until it sends proof",
                     self.tokenless_frames,
                 )
-            return user
+            return VerifiedAccess(user=user)
         scope = self._scope
         try:
             if scope is None:
                 raise AccessTokenRefused("no_scope")
-            return await self._verifier.verify(token, scope=scope, user=user)
+            return await self._verifier.verify_access(token, scope=scope, user=user)
         except AccessTokenRefused as exc:
             self._refuse_token(exc.code, user, path)
             raise IngressForbidden(str(exc)) from None
@@ -467,6 +470,7 @@ class LoopbackIngress:
         *,
         email: str = "",
         name: str = "",
+        embed: Optional[EmbedGrant] = None,
     ) -> CIMultiDict[str]:
         from kiro_crew.dashboard.kiro_relay.ingress import RelayIngressError
 
@@ -476,6 +480,7 @@ class LoopbackIngress:
                 relay_user=user,
                 relay_email=email,
                 relay_name=name,
+                relay_embed=embed,
             )
         except (RelayIngressError, ValueError) as exc:
             raise IngressUnavailable(str(exc)) from exc
@@ -524,9 +529,13 @@ class LoopbackIngress:
     async def open_http(
         self, request: RelayedRequest, body: Optional[AsyncIterator[bytes]]
     ) -> IngressResponse:
-        user = await self._verified_user(request.user, request.access_token, request.path)
+        access = await self._verified_user(request.user, request.access_token, request.path)
         headers = self._stamped(
-            request.headers, user, email=request.user_email, name=request.user_name
+            request.headers,
+            access.user,
+            email=request.user_email,
+            name=request.user_name,
+            embed=access.embed,
         )
         data: Union[None, AsyncIterator[bytes], _FlushedBody] = body
         if body is not None and request.credited_body:
@@ -544,9 +553,13 @@ class LoopbackIngress:
         return _LoopbackResponse(response)
 
     async def open_websocket(self, request: RelayedWebSocket) -> IngressWebSocket:
-        user = await self._verified_user(request.user, request.access_token, request.path)
+        access = await self._verified_user(request.user, request.access_token, request.path)
         headers = self._stamped(
-            request.headers, user, email=request.user_email, name=request.user_name
+            request.headers,
+            access.user,
+            email=request.user_email,
+            name=request.user_name,
+            embed=access.embed,
         )
         try:
             ws = await self._client().ws_connect(

@@ -65,8 +65,13 @@ def _run(
     monkeypatch.setenv(ENV_HOME, environ.get(ENV_HOME, "/nonexistent"))
     monkeypatch.delenv(ENV_KEY, raising=False)
     recorder = Recorder()
-    code = join.main(argv or [], environ=environ, exec_=recorder)
+    code = join.main(argv or [], environ=environ, exec_=recorder, fetch=_offline)
     return code, recorder
+
+
+def _offline(url: str, limit: int) -> bytes:
+    """No server answers: ``join`` keeps the Crew's own branding (test_private_crews_join_seed)."""
+    raise OSError("offline")
 
 
 def _settings(home: Path) -> RelaySettings:

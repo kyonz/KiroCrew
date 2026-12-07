@@ -36,6 +36,7 @@ from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
+from kiro_crew.relay_client.access_token import EmbedGrant
 
 DB_FILE = "state.db"
 #: The most audit rows one read returns.
@@ -60,6 +61,15 @@ GRANTEE_GROUP = "group"
 WORK_STATES = ("queued", "claimed", "done", "failed")
 
 T = TypeVar("T")
+
+#: Columns added to a table after its first release, each with its default, so a
+#: database an earlier server created gains them in place at the next start.
+_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("tickets", "embed_origin", "TEXT NOT NULL DEFAULT ''"),
+    ("tickets", "embed_components", "TEXT NOT NULL DEFAULT ''"),
+    ("viewer_sessions", "embed_origin", "TEXT NOT NULL DEFAULT ''"),
+    ("viewer_sessions", "embed_components", "TEXT NOT NULL DEFAULT ''"),
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -139,14 +149,18 @@ CREATE TABLE IF NOT EXISTS viewer_sessions (
     member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
     crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
     created_at REAL NOT NULL,
-    expires_at REAL NOT NULL
+    expires_at REAL NOT NULL,
+    embed_origin TEXT NOT NULL DEFAULT '',
+    embed_components TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS tickets (
     digest TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
     crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
     path TEXT NOT NULL,
-    expires_at REAL NOT NULL
+    expires_at REAL NOT NULL,
+    embed_origin TEXT NOT NULL DEFAULT '',
+    embed_components TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS runners (
     id TEXT PRIMARY KEY,
@@ -342,11 +356,19 @@ class WebSession:
     expires_at: float
 
 
+def _embed_from_row(row: sqlite3.Row) -> Optional[EmbedGrant]:
+    """The embed grant a ticket or viewer session row carries, or ``None``."""
+    origin = row["embed_origin"]
+    components = tuple(c for c in str(row["embed_components"]).split(",") if c)
+    return EmbedGrant(origin, components) if origin and components else None
+
+
 @dataclass(frozen=True)
 class ViewerSession:
     member_id: str
     crew_id: str
     expires_at: float
+    embed: Optional[EmbedGrant] = None
 
 
 @dataclass(frozen=True)
@@ -354,6 +376,7 @@ class Ticket:
     member_id: str
     crew_id: str
     path: str
+    embed: Optional[EmbedGrant] = None
 
 
 @dataclass(frozen=True)
@@ -514,6 +537,7 @@ class Store(SettingsRecords, AccountRecords):
                 self._db.execute("PRAGMA journal_mode = WAL")
             self._db.execute("PRAGMA synchronous = NORMAL")
             self._migrate()
+            self._add_missing_columns()
         if str(self.path) != ":memory:":
             restrict_file_to_owner_soft(self.path)
 
@@ -539,6 +563,12 @@ class Store(SettingsRecords, AccountRecords):
                 if db.in_transaction:
                     db.execute("ROLLBACK")
                 raise
+
+    def _add_missing_columns(self) -> None:
+        for table, column, decl in _ADDED_COLUMNS:
+            present = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
+            if column not in present:
+                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     @classmethod
     def open(cls, home: Path, *, clock: Callable[[], float] = time.time) -> "Store":
@@ -1019,11 +1049,27 @@ class Store(SettingsRecords, AccountRecords):
             db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (row["member_id"],))
         return str(row["member_id"])
 
-    def create_ticket(self, member_id: str, crew_id: str, path: str, ttl: float) -> str:
+    def create_ticket(
+        self,
+        member_id: str,
+        crew_id: str,
+        path: str,
+        ttl: float,
+        embed: Optional[EmbedGrant] = None,
+    ) -> str:
         ticket = ids.new_secret("")
         self._run(
-            "INSERT INTO tickets (digest, member_id, crew_id, path, expires_at) VALUES (?, ?, ?, ?, ?)",
-            (ids.secret_digest(ticket), member_id, crew_id, path, self.clock() + ttl),
+            "INSERT INTO tickets (digest, member_id, crew_id, path, expires_at, embed_origin,"
+            " embed_components) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                ids.secret_digest(ticket),
+                member_id,
+                crew_id,
+                path,
+                self.clock() + ttl,
+                embed.origin if embed else "",
+                ",".join(embed.components) if embed else "",
+            ),
         )
         return ticket
 
@@ -1038,15 +1084,25 @@ class Store(SettingsRecords, AccountRecords):
             db.execute("DELETE FROM tickets WHERE digest = ?", (digest,))
         if row is None:
             return None
-        return Ticket(row["member_id"], row["crew_id"], row["path"])
+        return Ticket(row["member_id"], row["crew_id"], row["path"], _embed_from_row(row))
 
-    def create_viewer_session(self, member_id: str, crew_id: str, ttl: float) -> str:
+    def create_viewer_session(
+        self, member_id: str, crew_id: str, ttl: float, embed: Optional[EmbedGrant] = None
+    ) -> str:
         session_id = ids.new_secret("")
         now = self.clock()
         self._run(
-            "INSERT INTO viewer_sessions (digest, member_id, crew_id, created_at, expires_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (ids.secret_digest(session_id), member_id, crew_id, now, now + ttl),
+            "INSERT INTO viewer_sessions (digest, member_id, crew_id, created_at, expires_at,"
+            " embed_origin, embed_components) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                ids.secret_digest(session_id),
+                member_id,
+                crew_id,
+                now,
+                now + ttl,
+                embed.origin if embed else "",
+                ",".join(embed.components) if embed else "",
+            ),
         )
         return session_id
 
@@ -1057,7 +1113,9 @@ class Store(SettingsRecords, AccountRecords):
         )
         if row is None:
             return None
-        return ViewerSession(row["member_id"], row["crew_id"], row["expires_at"])
+        return ViewerSession(
+            row["member_id"], row["crew_id"], row["expires_at"], _embed_from_row(row)
+        )
 
     # -- runners --------------------------------------------------------------------
     def create_registration_token(

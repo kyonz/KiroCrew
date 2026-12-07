@@ -726,6 +726,8 @@ _EXPECTED_OPEN_ROUTES = {
     ("GET", "/api/ready"),
     ("GET", "/api/theme/boot"),
     ("GET", "/api/token/local"),
+    ("GET", "/api/white-label/assets/favicon"),
+    ("GET", "/api/white-label/assets/logo"),
     ("GET", "/favicon.ico"),
     ("GET", "/logo.png"),
     ("POST", "/api/auth/logout"),

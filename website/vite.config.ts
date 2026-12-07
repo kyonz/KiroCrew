@@ -27,6 +27,7 @@ import { stripHtmlCommentsPlugin } from './scripts/strip-html-comments.mjs'
 import { cosmosRoundedMarksPlugin } from './scripts/cosmos-rounded-marks.mjs'
 import { cosmosGraphActivityPlugin } from './scripts/cosmos-graph-activity.mjs'
 import { atomicPublishPlugin } from './scripts/publish-dist.mjs'
+import { embedSdkPlugin } from './scripts/embed-sdk-plugin.mjs'
 import { firstLoadGroups } from './scripts/lib/firstLoadGroup.mjs'
 import { uiAutoStampPlugin } from './scripts/lib/ui-auto-stamp.mjs'
 import { lucideDeepImportsPlugin } from './scripts/lib/lucideDeepImports.mjs'
@@ -804,7 +805,7 @@ export default defineConfig({
     react(), lucideDeepImportsPlugin({
       root: normalizePath(fileURLToPath(new URL('.', import.meta.url))).replace(/\/$/, ''),
       allow: normalizePath(fileURLToPath(new URL('./src/app-sdk/shared-modules.ts', import.meta.url))),
-    }), cosmosRoundedMarksPlugin(), cosmosGraphActivityPlugin(), tokenProxyPlugin(), appImportMapPlugin(), stripHtmlCommentsPlugin(), vendorRuntimePlugin(), excalidrawFontsPlugin(), swVersionPlugin(), buildIdPlugin(), editionExtensionPlugin(), editionLanguagesPlugin(), tailwindcss(), compileHintsPlugin(), bundleReportPlugin(), appWindowUrls(), precompressPlugin(), atomicPublishPlugin()],
+    }), cosmosRoundedMarksPlugin(), cosmosGraphActivityPlugin(), tokenProxyPlugin(), appImportMapPlugin(), stripHtmlCommentsPlugin(), vendorRuntimePlugin(), embedSdkPlugin(), excalidrawFontsPlugin(), swVersionPlugin(), buildIdPlugin(), editionExtensionPlugin(), editionLanguagesPlugin(), tailwindcss(), compileHintsPlugin(), bundleReportPlugin(), appWindowUrls(), precompressPlugin(), atomicPublishPlugin()],
   // Worker bundles do not inherit `plugins`; the hljs worker needs the edition
   // languages module (see editionLanguagesPlugin).
   worker: { plugins: () => [editionLanguagesPlugin()] },
@@ -930,7 +931,8 @@ export default defineConfig({
     // dynamic import past 5s and it times out. 15s gives headroom for
     // load-induced flakes while still failing real hangs.
     testTimeout: 15000,
-    include: ['integration/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
+    // The embedding SDK's own tests run in this suite: it has no install of its own.
+    include: ['integration/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}', '../packages/kirocrew-embed/test/**/*.test.ts'],
     // act() warnings are counted per file by integration/setup.ts, never filtered here.
     onConsoleLog: (log) =>
       // TipCard's useTipTrigger issues tipsStatus/tipsNext queries; the 232

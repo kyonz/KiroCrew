@@ -215,6 +215,9 @@ _CREW_SECRET_LEAVES: list[str] = [
     # Web Push: the VAPID private key and every device's push secret, enough to raise
     # OS banners on the owner's devices. Opened directly by the notification subsystem.
     "web-push",
+    # Crew Anywhere host keys (embedding/hosts.py): each mints embed sessions as the
+    # owner. Opened directly by the gateway and the owner's CLI.
+    "embedding",
     # The Notes builtin's vault registry. It is not a secret, but it stores each
     # vault's on-disk ``localPath``, which auto-sync trusts and runs ``git
     # add``/``commit``/``push`` against. A prompt-injected agent that could
@@ -1180,6 +1183,18 @@ _WRITE_PROTECTED_HOME_PATHS += [
     # is also mounted read-only in the sandbox (``sandbox._CREW_READONLY_LEAVES``);
     # this entry covers the file-edit tool on a host with no OS sandbox.
     f"{prefix}/redaction-allow"
+    for prefix in _CREW_HOME_PREFIXES
+]
+
+
+_WRITE_PROTECTED_HOME_PATHS += [
+    # The Branding logo and favicon (``white_label.assets``): served to every
+    # visitor before sign-in. Readable, since they are public images; there is no
+    # legitimate agent WRITE -- the gateway's owner-only ``/api/white-label/assets``
+    # routes write them directly. The directory is also mounted read-only in the
+    # sandbox (``sandbox._CREW_READONLY_LEAVES``); this entry covers the file-edit
+    # tool on a host with no OS sandbox.
+    f"{prefix}/white_label"
     for prefix in _CREW_HOME_PREFIXES
 ]
 

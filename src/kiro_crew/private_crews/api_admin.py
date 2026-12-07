@@ -166,7 +166,7 @@ async def create_registration_token(request: web.Request) -> web.Response:
             "expires_at": ctx.clock() + hours * 3600,
             "command": runner_command(ctx.config.public_url, token),
         },
-        status=201,
+        created=True,
     )
 
 

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!--
+  A host console framing the chat of a Crew that your organization's Private
+  Shared Crews server hosts.
+
+  1. On the server, add this page's origin to `embedding.allowed_origins` in its
+     config, and restart it and the Crew.
+  2. Give your console's backend a route, here `/open-crew`, that asks the
+     server for a one-time link with a personal access token kept on the
+     backend, and answers with the server's JSON:
+
+       POST https://crews.example.com/api/v1/crews/<crew id>/open
+       Authorization: Bearer pcs_pat_...
+       {"embed_origin": "https://console.example.com", "component": "chat"}
+
+  3. Put kirocrew-embed.js (`npm run build` writes it to dist/) next to this
+     page, serve both from that origin, and open the page.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acme Ops console: hosted Crew embed demo</title>
+  <style>
+    :root { color-scheme: light dark; font: 14px/1.4 system-ui, sans-serif; }
+    body { margin: 0; display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+    header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #8884; }
+    header h1 { font-size: 16px; margin: 0 auto 0 0; }
+    #crew { min-height: 0; }
+    #log { height: 120px; overflow: auto; margin: 0; padding: 8px 16px; border-top: 1px solid #8884; font: 12px/1.4 ui-monospace, monospace; }
+  </style>
+  <script src="./kirocrew-embed.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Acme Ops console</h1>
+    <button id="sessions" type="button">Sessions</button>
+    <button id="chat" type="button">Chat</button>
+  </header>
+  <main id="crew"></main>
+  <pre id="log" aria-live="polite"></pre>
+
+  <script type="module">
+    const log = document.getElementById('log')
+    const note = line => {
+      log.textContent += `${new Date().toISOString().slice(11, 19)}  ${line}\n`
+      log.scrollTop = log.scrollHeight
+    }
+
+    // A link is spent on first load, so every mount asks the backend for a new one.
+    const openUrl = async () => {
+      const res = await fetch('/open-crew', { method: 'POST' })
+      if (!res.ok) throw new Error(`open failed: ${res.status}`)
+      return res.json()
+    }
+
+    const crew = KiroCrewEmbed.mountPrivateCrew('#crew', { openUrl, title: 'Assistant', onEvent: e => note(`${e.type} ${JSON.stringify(e.payload)}`) })
+    // Only the components the open asked for (`component` plus `components`) are reachable.
+    document.getElementById('sessions').addEventListener('click', () => crew.navigate('sessions').catch(err => note(`refused: ${err.code}`)))
+    document.getElementById('chat').addEventListener('click', () => crew.navigate('chat').catch(err => note(`refused: ${err.code}`)))
+  </script>
+</body>
+</html>
