@@ -2,7 +2,8 @@
 
 * ``shares``: one row per Crew and grantee. A member share names the member id;
   a group share names ``<provider>:<group>`` (``config.group_key``), the group as
-  one identity provider sends it.
+  one identity provider sends it. A pending share names an email nobody signs in
+  with yet and grants nothing until a verified sign-in claims it.
 
 Mixed into :class:`~kiro_crew.private_crews.store.Store`; every method runs under
 the store's lock like the rest of it.
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     import sqlite3
 
     from kiro_crew.private_crews.store import Share, _Transaction
+
 
 class ShareRecords:
     if TYPE_CHECKING:

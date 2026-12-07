@@ -552,7 +552,9 @@ async def test_an_unverified_email_is_never_matched_shown_or_found(tmp_path: Pat
         status, body, _ = await ada.post(
             f"/api/v1/crews/{crew['id']}/shares", {"email": "victim@corp.example"}
         )
-        assert status == 404 and body["error"]["code"] == "member_not_found"
+        # Nobody verified holds the address, so the share waits for one who does.
+        assert status == 201 and body["share"]["grantee_type"] == "email"
+        assert all(s.grantee != mallory.id for s in e.ctx.store.shares(crew["id"]))
         _s, found, _h = await ada.get("/api/v1/directory", params={"q": "victim"})
         assert found["members"] == []
         _s, found, _h = await ada.get("/api/v1/directory", params={"q": "mallory"})
