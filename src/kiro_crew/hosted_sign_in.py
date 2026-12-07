@@ -167,12 +167,9 @@ def remote_sign_in(backend: str, host: Hosting, *, terminal_on: bool) -> Dict[st
 
 def terminal_on() -> bool:
     """Whether the dashboard Terminal is on here: config and security policy. Blocking."""
-    from kiro_crew.dashboard.handlers.terminal_session import (
-        _read_terminal_config,
-        _terminal_enabled,
-    )
+    from kiro_crew.dashboard.handlers.terminal_session import terminal_on as read_terminal_on
 
-    return _terminal_enabled(_read_terminal_config())
+    return read_terminal_on()
 
 
 def product_name() -> str:

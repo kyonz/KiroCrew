@@ -512,14 +512,14 @@ def _relay_port(request: web.Request) -> Optional[str]:
     (``relay_viewer.browser_origin``): it is not on this machine, or not on a
     dashboard port.
     """
-    from kiro_crew.apps.app_web_origin import _served_ports, dashboard_loopback_origins
-    from kiro_crew.dashboard.origin import _split_authority, is_direct_local_request
+    from kiro_crew.apps.app_web_origin import dashboard_loopback_origins, served_ports
+    from kiro_crew.dashboard.origin import is_direct_local_request, split_authority
 
     if not is_direct_local_request(request):
         return None
-    parts = _split_authority(request.headers.get("Host", ""))
+    parts = split_authority(request.headers.get("Host", ""))
     port = parts[1] if parts is not None else ""
-    served = _served_ports(dashboard_loopback_origins(request.app.get("allowed_origins") or ()))
+    served = served_ports(dashboard_loopback_origins(request.app.get("allowed_origins") or ()))
     return port if (port[1:] or "80") in served else None
 
 
