@@ -534,8 +534,8 @@ not acceptable.
 ### Network isolation
 
 A container Crew runs on a bridge network of its own, so it does not reach another
-Crew's container ports. A Kubernetes Crew gets the shipped
-`deploy/private-crews/kubernetes/network-policy.yaml`: no inbound connection, and
+Crew's container ports. A Kubernetes Crew gets the network policy shipped with
+the manifests under `deploy/private-crews/` (`network-policy.yaml`): no inbound connection, and
 outbound DNS plus everything outside the link-local range. What stays the
 operator's to close:
 
