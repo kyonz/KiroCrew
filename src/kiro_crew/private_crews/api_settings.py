@@ -79,6 +79,7 @@ BOOTSTRAP_KEYS = (
     "tls",
     "trusted_proxies",
     "hosted_ui",
+    "connect",
 )
 
 SAVE_SETTINGS_BODY: dict[str, Any] = {

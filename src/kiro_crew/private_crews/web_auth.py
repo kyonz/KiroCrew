@@ -37,7 +37,7 @@ on a local trial. Such a server is reachable from the same machine only.
 
 :func:`auth_middleware` publishes the caller at ``request[MEMBER_KEY]`` and how
 they authenticated at ``request[AUTH_KIND_KEY]`` (``session`` or ``api_token``).
-Under ``/api/v1`` it requires a member (``/info`` and ``/openapi.json`` are
+Under ``/api/v1`` it requires a member (:data:`PUBLIC_API_PATHS` are
 public), refuses a disabled one, and for a session-authenticated write requires
 both ``X-PCS-CSRF`` equal to the session's CSRF value and ``Origin`` equal to
 ``public_url``. A bearer ``pcs_pat_...`` token needs neither: a browser never
@@ -91,7 +91,14 @@ AUTH_SESSION = "session"
 AUTH_API_TOKEN = "api_token"
 #: ``/api/v1`` paths anyone may call.
 PUBLIC_API_PATHS = frozenset(
-    {API_PREFIX + "/info", API_PREFIX + "/openapi.json", API_PREFIX + "/setup"}
+    {
+        API_PREFIX + "/info",
+        API_PREFIX + "/openapi.json",
+        API_PREFIX + "/setup",
+        # A client's connect exchange carries its own proof: a one-time code and
+        # its PKCE verifier (``connect``).
+        API_PREFIX + "/connect/token",
+    }
 )
 #: Where a session lives on the request, for handlers that need its CSRF value.
 SESSION_KEY = "private_crews_web_session"

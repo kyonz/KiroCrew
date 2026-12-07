@@ -304,6 +304,14 @@ class EmbeddingSettings:
 
 
 @dataclass(frozen=True)
+class ConnectSettings:
+    """``connect`` (:mod:`.config_connect`): where a client sign-in may return to."""
+
+    #: Exact ``https://`` addresses, beyond loopback and the pasted code, a code may go to.
+    redirect_uris: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ServerConfig:
     home: Path
     public_url: str
@@ -322,6 +330,7 @@ class ServerConfig:
     default_profile: str = ""
     crews_per_member: int = DEFAULT_CREWS_PER_MEMBER
     run_as: RunAsConfig = RunAsConfig()
+    connect: ConnectSettings = ConnectSettings()
     #: The decoded document this config was read from, for merging saved settings.
     source: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -759,6 +768,7 @@ _TOP_KEYS = (
     "sandboxes",
     "limits",
     "run_as",
+    "connect",
 )
 
 
@@ -820,6 +830,9 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     from kiro_crew.private_crews.config_run_as import run_as_config
 
     run_as = run_as_config(data.get("run_as"))
+    from kiro_crew.private_crews.config_connect import connect_settings
+
+    connect = connect_settings(data.get("connect"))
     return ServerConfig(
         home=home,
         public_url=public_url,
@@ -840,6 +853,7 @@ def _parse(raw: object, home: Path) -> ServerConfig:
             limits, "crews_per_member", "limits", DEFAULT_CREWS_PER_MEMBER, 1, MAX_CREWS_PER_MEMBER
         ),
         run_as=run_as,
+        connect=connect,
         source=copy.deepcopy(data),
     )
 

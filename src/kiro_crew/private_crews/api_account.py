@@ -33,6 +33,7 @@ from kiro_crew.private_crews.api_common import (
     read_body,
 )
 from kiro_crew.private_crews.api_crews import NAME_SCHEMA, person
+from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.store import WebSession
 from kiro_crew.private_crews.web_auth import SESSION_KEY
 
@@ -57,32 +58,35 @@ CREATE_TOKEN_BODY: dict[str, Any] = {
 }
 
 
+def info_fields(config: ServerConfig) -> dict[str, Any]:
+    """``/info`` without the setup state: what a client shows for this server."""
+    branding = config.branding
+    return {
+        "api_version": API_VERSION,
+        "product_name": branding.product_name,
+        "accent_color": branding.accent_color or None,
+        "logo_url": branding.logo_url or None,
+        "short_name": branding.short_name or None,
+        "lock_theme": branding.lock_theme,
+        "hidden_surfaces": list(branding.hidden_surfaces),
+        "support_url": branding.support_url or None,
+        "show_powered_by": branding.show_powered_by,
+        "mascot": branding.mascot,
+        "public_url": config.public_url,
+        "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
+        "dev_login": config.auth.dev_login,
+        "local_login": config.auth.local_login,
+        "hosted_ui": config.hosted_ui,
+    }
+
+
 async def info(request: web.Request) -> web.Response:
     from kiro_crew.private_crews.setup import state_of
 
     ctx = ctx_of(request)
-    config = ctx.config
-    branding = config.branding
-    return json_ok(
-        {
-            "api_version": API_VERSION,
-            "product_name": branding.product_name,
-            "accent_color": branding.accent_color or None,
-            "logo_url": branding.logo_url or None,
-            "short_name": branding.short_name or None,
-            "lock_theme": branding.lock_theme,
-            "hidden_surfaces": list(branding.hidden_surfaces),
-            "support_url": branding.support_url or None,
-            "show_powered_by": branding.show_powered_by,
-            "mascot": branding.mascot,
-            "public_url": config.public_url,
-            "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
-            "dev_login": config.auth.dev_login,
-            "local_login": config.auth.local_login,
-            "setup_required": await state_of(ctx).needed(ctx),
-            "hosted_ui": config.hosted_ui,
-        }
-    )
+    fields = info_fields(ctx.config)
+    fields["setup_required"] = await state_of(ctx).needed(ctx)
+    return json_ok(fields)
 
 
 async def me(request: web.Request) -> web.Response:
