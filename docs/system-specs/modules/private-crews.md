@@ -157,7 +157,10 @@ in:
   loads `https://<crew host>/_kiro/relay/redeem?ticket=...`; the answer sets the
   host-only cookie `__Host-pcs_crew` (`Secure`, `HttpOnly`, `SameSite=Lax`) and
   redirects to the ticket's path. The cookie names a viewer session bound to one
-  member and one Crew, 12 hours, revoked with the member's sign-out.
+  member and one Crew, 12 hours, revoked with the member's sign-out. On a loopback
+  `http` dev server, where a browser keeps no `Secure` cookie, the cookie is
+  `pcs_crew` without `Secure`, and no access token is sent: a Crew verifies only
+  an `https` issuer.
 * **Machine viewer.** `Kiro-Relay-Authorization: Bearer <access token>`, minted by
   `CreateCrewAccessToken`, as the Kiro relay admits a viewer.
 
@@ -166,9 +169,13 @@ them (or theirs), and the Crew holds a host connection (else a small page or
 502 `crew_not_connected`). The server forwards the request as `request`,
 `request-chunk`, `request-end` frames (`ws-upgrade` and `ws-frame` for a
 WebSocket) carrying `user`, `userEmail`, `userName` and a fresh `accessToken`, and
-never forwards its own cookie, `Kiro-Relay-Authorization`, hop-by-hop headers or a
-client-sent `x-kiro-relay-*` header. `/_kiro/relay/` paths are the server's own
-and never reach a Crew.
+never forwards its own cookie, `Kiro-Relay-Authorization`, hop-by-hop or
+forwarding headers, or a client-sent `x-kiro-*` header; forwarded headers over the
+fixture's `viewerRequestHeaderBytes` are 431. A Crew's `Set-Cookie` that names the
+relay's cookie or carries a `Domain` (which would reach sibling Crews) is dropped.
+`/_kiro/relay/` paths are the server's own and never reach a Crew.
+`test/test_private_crews_relay_e2e.py` runs the shipped relay client, renewing its
+lease against `/cps`, through this server to a Crew web server.
 
 ## 4. Sandboxes
 

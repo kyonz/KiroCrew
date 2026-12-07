@@ -1,11 +1,74 @@
-"""Private Shared Crews: the relay part. Filled in by its own modules."""
+"""Private Shared Crews: the relay, server side of Kiro relay protocol v1.
+
+* :mod:`~kiro_crew.private_crews.relay.hub` -- which Crew holds which endpoint.
+* :mod:`~kiro_crew.private_crews.relay.host_leg` -- ``GET /_relay/host``, the
+  WebSocket each hosted Crew's relay client holds open.
+* :mod:`~kiro_crew.private_crews.relay.viewer_leg` -- requests for a Crew's own
+  host name, relayed down that Crew's host connection.
+* :mod:`~kiro_crew.private_crews.relay.streams` -- one relayed exchange or WebSocket.
+
+:func:`install` wires them, the lease service (``/cps``) and the key set a Crew
+checks access tokens against (``/.well-known/jwks.json``) onto the server's app.
+"""
 
 from __future__ import annotations
 
+from typing import Optional
+
 from aiohttp import web
 
-from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews import lease_service
+from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext, context_of
+from kiro_crew.private_crews.relay.host_leg import HOST_PATH, HostLegTimings, handle_host
+from kiro_crew.private_crews.relay.hub import RelayHubImpl
+from kiro_crew.private_crews.relay.viewer_leg import (
+    VIEWER_STATE_KEY,
+    ViewerState,
+    crew_host_middleware,
+)
+from kiro_crew.relay_client.access_token import KEY_SET_PATH
+
+__all__ = ["HUB_KEY", "crew_host_middleware", "install"]
+
+HUB_KEY: web.AppKey[RelayHubImpl] = web.AppKey("private_crews_relay_hub", RelayHubImpl)
+#: How long a client may cache the key set; a rotation keeps the old key published
+#: for longer than any token it signed lives.
+KEY_SET_MAX_AGE_SECONDS = 300
 
 
-def install(app: web.Application, ctx: ServerContext) -> None:
-    """Register this part's routes, middlewares and background work on ``app``."""
+async def _key_set(request: web.Request) -> web.Response:
+    response = web.json_response(context_of(request.app).signer.key_set())
+    response.headers["Cache-Control"] = f"public, max-age={KEY_SET_MAX_AGE_SECONDS}"
+    return response
+
+
+def install(
+    app: web.Application,
+    ctx: ServerContext,
+    *,
+    timings: Optional[HostLegTimings] = None,
+) -> RelayHubImpl:
+    """Register the relay's routes, its first middleware and its shutdown on ``app``.
+
+    :func:`crew_host_middleware` goes first, so a request for a Crew's host name is
+    relayed before any other layer reads it; a server that assembles its own
+    middleware list puts it first itself.
+    """
+    if CONTEXT_KEY not in app:
+        app[CONTEXT_KEY] = ctx
+    hub = RelayHubImpl(ctx, timings=timings)
+    ctx.hub = hub
+    app[HUB_KEY] = hub
+    app[VIEWER_STATE_KEY] = ViewerState()
+    app.router.add_get(HOST_PATH, handle_host)
+    app.router.add_get(KEY_SET_PATH, _key_set)
+    lease_service.install(app)
+    if crew_host_middleware not in app.middlewares:
+        app.middlewares.insert(0, crew_host_middleware)
+
+    async def _close_host_connections(_app: web.Application) -> None:
+        await hub.close_all()
+
+    app.on_shutdown.append(_close_host_connections)
+    app.on_cleanup.append(_close_host_connections)
+    return hub

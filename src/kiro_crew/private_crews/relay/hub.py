@@ -1,0 +1,126 @@
+"""The relay hub: which Crew holds which endpoint's host connection right now.
+
+One :class:`RelayHubImpl` per server, at ``ctx.hub``. The host leg attaches each
+connection once it is ready and detaches it when it ends; the viewer leg asks the
+hub for the endpoint's live connection and opens its streams there. The hub keeps
+each Crew's ``state`` in step: ``running`` (with ``connected_at``) while it holds a
+connection, ``starting`` when it loses one while still wanted, ``stopped`` when it
+was asked to stop.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from typing import TYPE_CHECKING, Callable, Optional
+
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.store import DESIRED_RUNNING, Store
+
+if TYPE_CHECKING:
+    from kiro_crew.private_crews.relay.host_leg import HostConnection, HostLegTimings
+
+logger = logging.getLogger(__name__)
+
+#: A Crew's last relayed request is recorded at most this often.
+TOUCH_INTERVAL_SECONDS = 30.0
+#: Crews whose last touch the hub remembers; the oldest is forgotten past it.
+TOUCH_TRACKED_CREWS = 100_000
+
+
+class RelayHubImpl:
+    """The registry of live host connections, keyed by endpoint id."""
+
+    def __init__(
+        self,
+        ctx: ServerContext,
+        *,
+        timings: Optional["HostLegTimings"] = None,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        from kiro_crew.private_crews.relay.host_leg import HostLegTimings
+
+        self.ctx = ctx
+        self.timings = timings or HostLegTimings()
+        self._monotonic = monotonic
+        self._connections: dict[str, "HostConnection"] = {}
+        self._touched: dict[str, float] = {}
+
+    # -- RelayHub ---------------------------------------------------------------------
+    def is_connected(self, endpoint_id: str) -> bool:
+        return self.connection(endpoint_id) is not None
+
+    def connected_people(self, endpoint_id: str) -> int:
+        conn = self.connection(endpoint_id)
+        return conn.people() if conn is not None else 0
+
+    async def disconnect(self, endpoint_id: str, *, code: int, reason: str) -> None:
+        conn = self._connections.get(endpoint_id)
+        if conn is not None:
+            await conn.close(code, reason)
+
+    # -- the host leg -----------------------------------------------------------------
+    def connection(self, endpoint_id: str) -> Optional["HostConnection"]:
+        conn = self._connections.get(endpoint_id)
+        return conn if conn is not None and not conn.closing else None
+
+    async def attach(self, conn: "HostConnection") -> None:
+        """Make *conn* its endpoint's connection; a connection it replaces is closed."""
+        from kiro_crew.private_crews.relay.host_leg import CLOSE_REPLACED, CLOSE_SAME_INSTANCE
+
+        # Recorded first, so a Crew the hub calls connected always reads as running.
+        await self.ctx.store.call(_mark_connected, self.ctx.store, conn.crew_id, self.ctx.clock())
+        previous = self._connections.get(conn.endpoint_id)
+        self._connections[conn.endpoint_id] = conn
+        if previous is not None and previous is not conn:
+            # Another instance took the lease over; the same instance redialed.
+            same = previous.instance_id == conn.instance_id
+            await previous.close(
+                CLOSE_SAME_INSTANCE if same else CLOSE_REPLACED,
+                "replaced by a newer connection",
+            )
+        logger.info("relay: crew %s connected (instance %s)", conn.crew_id, conn.instance_id)
+
+    async def detach(self, conn: "HostConnection") -> None:
+        """*conn* ended; when it was still its endpoint's, the Crew reads as not connected."""
+        if self._connections.get(conn.endpoint_id) is not conn:
+            return
+        del self._connections[conn.endpoint_id]
+        await self.ctx.store.call(_mark_disconnected, self.ctx.store, conn.crew_id)
+        logger.info(
+            "relay: crew %s disconnected (close %s)", conn.crew_id, conn.close_code or "none"
+        )
+
+    # -- the viewer leg ---------------------------------------------------------------
+    async def touch(self, crew_id: str) -> None:
+        """Record a relayed request for *crew_id*, at most once per touch interval."""
+        now = self._monotonic()
+        last = self._touched.pop(crew_id, None)
+        if last is not None and now - last < TOUCH_INTERVAL_SECONDS:
+            self._touched[crew_id] = last
+            return
+        self._touched[crew_id] = now
+        while len(self._touched) > TOUCH_TRACKED_CREWS:
+            self._touched.pop(next(iter(self._touched)))
+        await self.ctx.store.call(self.ctx.store.touch_crew, crew_id)
+
+    # -- lifecycle --------------------------------------------------------------------
+    async def close_all(self, code: int = 1001, reason: str = "the server is stopping") -> None:
+        conns = list(self._connections.values())
+        await asyncio.gather(*(c.close(code, reason) for c in conns), return_exceptions=True)
+
+
+def _mark_connected(store: Store, crew_id: str, now: float) -> None:
+    crew = store.crew(crew_id)
+    if crew is not None and crew.desired == DESIRED_RUNNING:
+        store.update_crew(crew_id, state="running", state_detail="", connected_at=now)
+
+
+def _mark_disconnected(store: Store, crew_id: str) -> None:
+    crew = store.crew(crew_id)
+    if crew is None:
+        return
+    state = "starting" if crew.desired == DESIRED_RUNNING else "stopped"
+    if crew.state != state:
+        store.update_crew(crew_id, state=state)
