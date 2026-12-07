@@ -165,7 +165,7 @@ async def _deny_non_owner(
     )
 
 
-def _row(state: Any, selectable: set) -> Dict[str, Any]:
+def _row(state: Any, selectable: set, hosted: "_Hosted | None" = None) -> Dict[str, Any]:
     """One backend's wire row, from its install state and the selectable set.
 
     Shared by both verbs on purpose. The re-check returns the SAME shape the GET
@@ -182,6 +182,7 @@ def _row(state: Any, selectable: set) -> Dict[str, Any]:
     )
     from kiro_crew.agent_sdk.backends import ACP_BACKENDS_INDEPENDENT_SETUP
     from kiro_crew.agent_sdk.host_auth import sign_in_remedy
+    from kiro_crew.hosted_sign_in import remote_sign_in, server_name
 
     return {
         # The config-file spelling, so a row id is exactly what the panel PATCHes
@@ -235,7 +236,38 @@ def _row(state: Any, selectable: set) -> Dict[str, Any]:
         # all: a capability label is reused by every harness, so a new
         # harness costs no locale edit while a new LINE costs thirteen.
         **card_payload(state.backend),
+        # Only on a hosted Crew: whether a person can sign this harness in from
+        # their own browser here, and how (``kiro_crew.hosted_sign_in``).
+        **(
+            {}
+            if hosted is None
+            else {
+                "remote_sign_in": {
+                    **remote_sign_in(state.backend, hosted.host, terminal_on=hosted.terminal_on),
+                    "server_name": server_name(hosted.host, hosted.product_name),
+                }
+            }
+        ),
     }
+
+
+class _Hosted:
+    """What the rows of a hosted Crew are read against. Built off the loop."""
+
+    def __init__(self, host: Any, terminal_on: bool, product_name: str) -> None:
+        self.host = host
+        self.terminal_on = terminal_on
+        self.product_name = product_name
+
+
+def _hosted() -> "_Hosted | None":
+    """BLOCKING. ``None`` on a Crew no Private Shared Crews server hosts."""
+    from kiro_crew import hosted_sign_in
+
+    host = hosted_sign_in.hosting()
+    if host is None:
+        return None
+    return _Hosted(host, hosted_sign_in.terminal_on(), hosted_sign_in.product_name())
 
 
 def _sandbox_refusal(backend: str) -> str:
@@ -278,7 +310,8 @@ def _snapshot() -> List[Dict[str, Any]]:
     from kiro_crew.dashboard.handlers.core import _selectable_acp_backends
 
     selectable = set(_selectable_acp_backends())
-    return [_row(state, selectable) for state in probe_backends()]
+    hosted = _hosted()
+    return [_row(state, selectable, hosted) for state in probe_backends()]
 
 
 def _recheck(backend: str) -> Dict[str, Any]:
@@ -294,7 +327,7 @@ def _recheck(backend: str) -> Dict[str, Any]:
     from kiro_crew.dashboard.handlers.core import _selectable_acp_backends
 
     selectable = set(_selectable_acp_backends())
-    return _row(probe_backend(backend), selectable)
+    return _row(probe_backend(backend), selectable, _hosted())
 
 
 async def api_acp_backend_status(request: web.Request) -> web.Response:
@@ -322,6 +355,14 @@ async def api_acp_backend_status(request: web.Request) -> web.Response:
     }
     if crewmates is not None:
         body["crewmate_harness"] = crewmates
+    # ``hosted``: present only on a Crew a Private Shared Crews server hosts. Names
+    # the host for "Not available on ..." and says whether this caller may sign the
+    # harness in (``hosted_sign_in.hosted_payload``).
+    hosted = await asyncio.to_thread(_hosted)
+    if hosted is not None:
+        from kiro_crew.hosted_sign_in import hosted_payload
+
+        body["hosted"] = hosted_payload(request, hosted.host, hosted.product_name)
     return web.json_response(body)
 
 

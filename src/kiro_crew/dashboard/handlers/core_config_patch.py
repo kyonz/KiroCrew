@@ -290,6 +290,18 @@ def _profile_ids(section: dict) -> set[str]:
     }
 
 
+def _hosted_harness_refusal(value: str) -> Any:
+    """Why a hosted Crew refuses picking the harness *value* names, or ``None``. Blocking."""
+    from kiro_crew import hosted_sign_in
+    from kiro_crew.acp_backends import backend_from_stored
+
+    host = hosted_sign_in.hosting()
+    backend = backend_from_stored(value)
+    if host is None or not isinstance(backend, str):
+        return None
+    return hosted_sign_in.selection_refusal(backend, host, terminal_on=hosted_sign_in.terminal_on())
+
+
 async def api_kirocrew_config_patch(request: web.Request) -> web.Response:
     """PATCH /api/config/kirocrew — update a single config field."""
     from kiro_crew.config.loader import (
@@ -382,6 +394,18 @@ async def api_kirocrew_config_patch(request: web.Request) -> web.Response:
         return web.json_response(
             {"error": LOCKED_BY_POLICY, "code": "locked_by_policy"}, status=409
         )
+
+    from kiro_crew import hosted_sign_in
+
+    if path_key in hosted_sign_in.HARNESS_PICK_PATHS and isinstance(value, str):
+        # On a hosted Crew, a harness nobody can sign in from their own browser
+        # there would leave every session failing at sign-in.
+        refusal = await asyncio.to_thread(_hosted_harness_refusal, value)
+        if refusal is not None:
+            _log_sel("denied", f"{path_key}={value}")
+            return web.json_response(
+                {"error": refusal.message, "code": refusal.code}, status=refusal.status
+            )
 
     # ``unset`` removes the stored value so the field reads its default again,
     # including a later release's default. Only a schema-derived rule allows it: a

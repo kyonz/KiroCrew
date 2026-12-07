@@ -149,6 +149,70 @@ longer allowed, the service account is gone or no longer allows the kind, a
 reference does not resolve, or a sealed key does not open with the server's key
 (`run_as.launch_problem`, checked before the key is minted).
 
+### Signing a hosted Crew's harness in (`kiro_crew.hosted_sign_in`)
+
+People reach a hosted Crew only through the relay, from a browser on their own
+machine, so every agent harness sign-in has to finish there. Each harness declares
+the sign-ins that do (`AgentAuthDeclaration.remote_sign_in` in
+`agent_sdk/host_auth.py`; the per-harness row is in
+[agent-host-contract](agent-host-contract.md) § 3), and the Crew offers the ones
+its hosting allows. A Crew knows it is hosted from its launch contract
+(`KIROCREW_PRIVATE_CREWS_URL` in the gateway's environment), never from a request.
+
+| Method | What the person does | Offered when |
+|---|---|---|
+| `kiro_device` | Kiro sign-in card: opens the verification page on their own device and approves the code | the Crew does not run on a service account |
+| `server_key` | nothing: the launch delivers `KIRO_API_KEY` (`run_as`) | the launch carried the key |
+| `harness_key` | types the provider key into the harness's card in Settings > Agent Harness | always |
+| `terminal` | runs the harness's own command-line sign-in in the dashboard's Terminal, ending on a device code, a pasted code or a key prompt | a personal Crew whose Terminal is on (a team Crew has no Terminal over the relay: every relayed person is a teammate) |
+
+| Harness | Remote sign-ins | On a hosted Crew |
+|---|---|---|
+| KAS (Kiro Crew's engine) | `kiro_device` (Builder ID, company SSO, Google, GitHub), `server_key` | supported; on a service-account Crew only with the server's key |
+| Kiro CLI | `server_key`, `terminal` (`kiro-cli login --use-device-flow`) | with the server's key, or on a personal Crew with the Terminal |
+| Strands, DeepSeek Harness | `harness_key` | supported |
+| Claude Code, Codex, OpenCode, MiMo Code, pi, goose, GitHub Copilot CLI | `terminal` (`claude` `/login` with a pasted code; `codex login --device-auth`; `opencode auth login`; `mimo providers login`; pi's `/login`; `goose configure`; `copilot login` / `gh auth login`) | personal Crew with the Terminal on; not available on a team Crew |
+| Google Antigravity | none: its Google sign-in returns to a loopback callback on the Crew's machine | not available |
+
+What makes each one work through the relay:
+
+* The Kiro sign-in card asks `GET /api/kas-login`, which answers `transport:
+  device` to every relayed request whatever the install shape
+  (`auth.shape.transport_for_request`), and `POST /api/kas-login/loopback` answers
+  a relayed request 409 `loopback_unavailable`, which sends the card to the device
+  flow: a portal redirect to the Crew's loopback could never reach the person's
+  browser.
+* A harness card stores its key through `GET`/`POST /api/harness-keys`
+  (`dashboard.handlers.harness_keys`), write-only and only under a harness-owned
+  vault name (`STRANDS_<ENV>`, `DEEPSEEK_HARNESS_API_KEY`), because the relay
+  refuses the vault's own routes to every relayed caller (`kiro_relay.limits`).
+* A harness's own credential file lives under the Crew's `HOME`, which is the
+  persistent volume in a container (`/home/kirocrew`) and the Crew's own folder on
+  a process runner, so a sign-in survives a restart and stays with its Crew.
+* Each flow needs the sandbox's egress to reach its provider's sign-in and API
+  hosts (AWS SSO-OIDC and Kiro's auth service for Kiro; the harness's provider for
+  the rest); the organization's network policy decides that.
+
+**Who signs in.** Only the Crew's owner. On a personal Crew the relay admits
+nobody else. On a team Crew the relay makes everyone a teammate, so the owner is
+the relayed person whose ID equals `KIROCREW_PRIVATE_CREWS_OWNER` (an older server
+that does not send it names the owner through `run_as`, `owner:<id>`). A teammate
+works on the owner's sign-in and cannot start, replace or sign out the Kiro sign-in
+(403 `sign_in_owner_only`) or store a harness key (403 `harness_key_not_allowed`).
+On a Crew that runs on a service account the Kiro identity is the organization's:
+nobody signs in to Kiro inside it (409 `sign_in_managed_by_server`); its owner can
+still store a harness key.
+
+**What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
+(`supported`, the offered `methods`, and a `reason`: `local_browser_only`,
+`no_terminal` or `server_managed`) on every row of a hosted Crew, and a top-level
+`hosted` (`server_name`: the Crew's branded product name, else the server's host
+name; `kind`; `service_account`; `may_sign_in` for this caller). The dashboard's
+harness picker shows an unsupported harness as "Not available on <server name>"
+with the reason and no Use button, and the config PATCH refuses to pick it for
+`agent.acp_backend`, `agent.member_acp_backend` or `knowledge.extraction_backend`
+(409 `harness_unavailable_hosted`). A Crew no server hosts sees none of this.
+
 ### Shares
 
 A share grants a team Crew to a member or a group. Everyone a Crew is shared with
@@ -307,9 +371,10 @@ a Kiro Crew sign-in stored in the Crew's vault wins over `KIRO_API_KEY`, so it i
 removed (`KasLoginService.logout`) on every start on a service account and on any
 start whose `KIROCREW_PRIVATE_CREWS_RUN_AS` differs from the last one, recorded
 in `private-crews-run-as` in the data home; a start on the same owner keeps the
-owner's interactive sign-in. A sign-out that fails stops the start. Someone who
-signs in interactively inside a service-account Crew runs it on their own
-account until its next start, which drops that sign-in. kiro-cli's own login,
+owner's interactive sign-in. A sign-out that fails stops the start. Nobody signs in
+to Kiro through the relay inside a service-account Crew (section 2, "Signing a
+hosted Crew's harness in"); a sign-in made some other way, on the sandbox itself,
+is dropped at its next start. kiro-cli's own login,
 which only a Crew whose `agent.acp_backend` selects kiro-cli uses, is outside
 this; such a Crew reads `KIRO_API_KEY` directly. It then sets `tunnel.relay_enabled`,
 `tunnel.relay_lease_url` (`<public_url>/cps`), `tunnel.relay_lease_credential`

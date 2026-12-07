@@ -141,6 +141,7 @@ from kiro_crew.dashboard.handlers.artifacts import (  # noqa: F401
     api_remote_artifacts_fork,
 )
 from kiro_crew.dashboard.handlers.feedback import setup_feedback_routes
+from kiro_crew.dashboard.handlers.harness_keys import setup_harness_keys_routes
 from kiro_crew.dashboard.handlers.knowledge import setup_knowledge_routes
 from kiro_crew.dashboard.handlers.link_meta import setup_link_meta_routes
 from kiro_crew.dashboard.handlers.secrets import setup_secrets_routes
@@ -1023,6 +1024,7 @@ async def start_dashboard(
     setup_weixin_routes(app)
     setup_feedback_routes(app)
     setup_secrets_routes(app)
+    setup_harness_keys_routes(app)
     setup_whatsapp_routes(app)
 
     # Link previews (chat unfurl). Route is always registered; the handler gates

@@ -91,6 +91,30 @@ async def _refuse_profile_change(request: web.Request, operation: str) -> web.Re
     return _owner_denial_response(request, "Only the machine owner can change the Kiro profile.")
 
 
+async def _refuse_hosted_sign_in(request: web.Request, operation: str) -> web.Response | None:
+    """The audited refusal of a Kiro sign-in a hosted Crew keeps from this caller.
+
+    On a Crew a Private Shared Crews server hosts, only the Crew's owner signs in,
+    and nobody does on a Crew that runs on the server's service account
+    (:func:`kiro_crew.hosted_sign_in.sign_in_refusal`). ``None`` everywhere else.
+    """
+    from kiro_crew.hosted_sign_in import sign_in_refusal
+
+    refusal = sign_in_refusal(request, kiro_identity=True)
+    if refusal is None:
+        return None
+    await _audit(request, operation, "denied", error=refusal.code)
+    return web.json_response(
+        {"error": refusal.message, "code": refusal.code}, status=refusal.status
+    )
+
+
+def _browser_is_remote(request: web.Request) -> bool:
+    from kiro_crew.hosted_sign_in import browser_is_remote
+
+    return browser_is_remote(request)
+
+
 def _caller(request: web.Request) -> str:
     user = request.get("user", "")
     return str(user) if user else "dashboard-user"
@@ -199,6 +223,12 @@ async def api_kas_login_status(request: web.Request) -> web.Response:
         body["company_sign_in"] = await asyncio.to_thread(_company_sign_in)
         body["local_agent_off_start_urls"] = await asyncio.to_thread(_local_agent_off_start_urls)
         body["organisation_only"] = _sign_in_policy().require_profile
+        if _browser_is_remote(request):
+            # A relayed browser never shares this machine's loopback, so the card
+            # starts the device flow whatever the install shape says.
+            from kiro_crew.auth.shape import transport_for_request
+
+            body["transport"] = transport_for_request(browser_is_remote=True).value
         return web.json_response(body)
     except TokenStoreError as err:
         # A refused (e.g. linked) token-store directory is a coded storage
@@ -217,6 +247,9 @@ async def api_kas_login_begin_device(request: web.Request) -> web.Response:
     IAM Identity Center portal); other providers ignore them.
     """
     denied = await _require_owner(request, "kas_login_begin_device")
+    if denied is not None:
+        return denied
+    denied = await _refuse_hosted_sign_in(request, "kas_login_begin_device")
     if denied is not None:
         return denied
     service = _service(request)
@@ -439,6 +472,9 @@ async def api_kas_login_logout(request: web.Request) -> web.Response:
     denied = await _require_owner(request, "kas_login_logout")
     if denied is not None:
         return denied
+    denied = await _refuse_hosted_sign_in(request, "kas_login_logout")
+    if denied is not None:
+        return denied
     service = _service(request)
     if service is None:
         return _unavailable()
@@ -515,6 +551,9 @@ async def api_kas_login_begin_loopback(request: web.Request) -> web.Response:
     denied = await _require_owner(request, "kas_login_begin_loopback")
     if denied is not None:
         return denied
+    denied = await _refuse_hosted_sign_in(request, "kas_login_begin_loopback")
+    if denied is not None:
+        return denied
     service = _service(request)
     if service is None:
         return _unavailable()
@@ -528,6 +567,15 @@ async def api_kas_login_begin_loopback(request: web.Request) -> web.Response:
     refused = _refuse_ineligible_provider(provider)
     if refused is not None:
         return refused
+    if _browser_is_remote(request):
+        # The portal would redirect to this machine's loopback, which a browser on
+        # another machine cannot reach: the same 409 that sends the card to the
+        # device flow.
+        await _audit(request, "kas_login_begin_loopback", "failed", error="remote browser")
+        return web.json_response(
+            {"error": "Loopback sign-in is not available here.", "code": "loopback_unavailable"},
+            status=409,
+        )
     try:
         result = await service.begin_loopback(provider, replaces=replaces)
     except UnknownIdentityError:

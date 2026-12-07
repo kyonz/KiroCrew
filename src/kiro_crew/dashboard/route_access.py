@@ -415,6 +415,11 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # Owner dashboard only (handlers/kas_login.py). Lists the stored company sign-in's
     # Kiro profiles and registers a login that waits for a pick; stores nothing itself.
     ("POST", "/api/kas-login/profiles"): RouteAccess("kas_login.begin_profile_choice", UNSTABLE),
+    # The machine owner, or a hosted Crew's owner through the relay
+    # (handlers/harness_keys.py): which harness keys are stored, by name, and store
+    # one, write-only, under a harness-owned vault name.
+    ("GET", "/api/harness-keys"): RouteAccess("harness_keys.list", UNSTABLE),
+    ("POST", "/api/harness-keys"): RouteAccess("harness_keys.set", UNSTABLE),
     # Branding (white_label/routes.py). Owner dashboard only: read and partially
     # update dashboard.white_label through the locked config write.
     ("GET", "/api/white-label"): RouteAccess("white_label.read", UNSTABLE),
