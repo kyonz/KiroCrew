@@ -15,7 +15,13 @@ data home (:data:`PROCESS_USER_HOME`), as a container Crew has its volume's: an
 agent harness that keeps its sign-in under the home (Codex, Claude Code, GitHub
 Copilot CLI and the rest) then keeps it with that Crew, kept on stop and removed on
 delete, instead of in the runner user's home, where one person's sign-in would
-sign every Crew on the runner in.
+sign every Crew on the runner in. Each also gets its own port: the gateway is
+started with ``--port auto`` (:data:`PROCESS_GATEWAY_ARGS`) and binds whatever free
+port the operating system hands it, since every Crew on the runner shares one network
+and a fixed default port would let only the first of them start. Nothing outside the
+Crew needs that port: the Crew reaches the server outbound, and its relay leg dials
+the port the gateway reports it bound (``KIROCREW_BOUND_PORT``). A container Crew
+keeps the default port inside its own network namespace.
 
 Both act only on names :func:`~kiro_crew.private_crews.sandboxes.base.checked_name`
 accepts, and :meth:`observe` reports each Crew they hold by its id, which the name
@@ -272,6 +278,8 @@ class ContainerEngine:
 
 #: The folder under a process Crew's state folder that is its ``HOME``.
 PROCESS_USER_HOME = "user"
+#: What ``join`` passes on to a process Crew's gateway: an ephemeral port of its own.
+PROCESS_GATEWAY_ARGS = ("--", "--port", "auto")
 
 
 class ProcessEngine:
@@ -306,6 +314,7 @@ class ProcessEngine:
             try:
                 proc = await asyncio.create_subprocess_exec(
                     *self.join_command,
+                    *PROCESS_GATEWAY_ARGS,
                     stdin=asyncio.subprocess.DEVNULL,
                     stdout=log,
                     stderr=log,
