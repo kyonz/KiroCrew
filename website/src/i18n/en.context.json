@@ -1621,6 +1621,8 @@
     "pages.membersPage.goals_reports_none_turn_on": "Bot Goals tab, Reports card with no report yet. <schedules/> is replaced by the Schedules tab's name as a link to that tab, where the Weekly report and Monthly review check-ins are switched on; keep the tag as is. Use the same names those switches use.",
     "pages.membersPage.checkins_reports_on_goals": "Bot Schedules tab, one link line under the Check-ins card: the weekly and monthly reports those check-ins write are listed on the Goals tab; tapping it opens that tab. Followed by a chevron icon.",
     "autoImprovement.stoppingBtn": "Label of the busy button that replaces \"Stop run\" after the user pressed it, while the run winds down. The button stays focusable but does nothing when pressed again. Present progressive of the verb \"stop\" (the run is being stopped), ending in an ellipsis.",
-    "autoImprovement.stoppingStatus": "Status line next to that button while the run winds down after Stop. \"Change\" is the code change the run is currently testing; the run finishes it and then ends. No placeholders."
+    "autoImprovement.stoppingStatus": "Status line next to that button while the run winds down after Stop. \"Change\" is the code change the run is currently testing; the run finishes it and then ends. No placeholders.",
+    "privateCrews.members.you": "Private Shared Crews portal, Members page: a small badge on the row of the person who is signed in, marking that row as their own account. Second person singular pronoun, not a verb.",
+    "privateCrews.settings.field_id": "Private Shared Crews portal, server settings dialogs: the label of the field holding a provider's, profile's or service account's short identifier (lower-case letters, digits, '-' and '_'). Abbreviation of identifier."
   }
 }

@@ -113,6 +113,9 @@ function appImportMapPlugin(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
+        // The Private Shared Crews portal loads no apps, and its server's
+        // Content-Security-Policy allows no inline script: no import map.
+        if (ctx.path === '/private-crews.html') return html
         const tag = `<script type="importmap">${JSON.stringify(vendorImportMap(base))}</script>`
         // Only the dashboard shell registers the service worker; app windows do not.
         const shell = base === '/' || ctx.path !== '/index.html' ? html : withoutServiceWorker(html)
@@ -743,6 +746,8 @@ function appWindowAssetChunk(id: string): string | null {
   return match ? `${match[1]}-assets` : null
 }
 
+const PRIVATE_CREWS_ENTRY = fileURLToPath(new URL('./private-crews.html', import.meta.url))
+
 function appWindowEntries(): Record<string, string> {
   const entries: Record<string, string> = {}
   if (!existsSync(APP_WINDOWS_ROOT)) return entries
@@ -1070,6 +1075,9 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         ...appWindowEntries(),
+        // The Private Shared Crews server's portal (src/privateCrews), served
+        // by `kiro_crew.private_crews.portal`, not by the gateway.
+        'private-crews': PRIVATE_CREWS_ENTRY,
       },
       output: {
         // Split the heaviest eager vendor libraries out of the ~6MB main
@@ -1265,7 +1273,7 @@ export default defineConfig({
             // keeps each chunk near 1 MB, so that cost stays where it was.
             ...firstLoadGroups({
               mainEntryId: fileURLToPath(new URL('./index.html', import.meta.url)),
-              otherEntryIds: Object.values(appWindowEntries()),
+              otherEntryIds: [...Object.values(appWindowEntries()), PRIVATE_CREWS_ENTRY],
               layers: 4,
               priority: 1,
             }),
