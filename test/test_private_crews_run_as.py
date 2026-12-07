@@ -8,6 +8,7 @@ Time is the store's injected clock; nothing here waits on time.
 from __future__ import annotations
 
 import copy
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -414,6 +415,30 @@ async def test_an_owner_crew_carries_the_owners_key_in_the_secrets_only(tmp_path
     assert "KIRO_API_KEY" not in launch.env and OWNER_KEY not in str(dict(launch.env))
     assert backend.secrets[0]["KIRO_API_KEY"] == OWNER_KEY
     assert OWNER_KEY not in repr(launch)
+
+
+@pytest.mark.asyncio
+async def test_a_launch_resolves_the_identity_once_and_off_the_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx, orch, backend = _launching(tmp_path)
+    ada = add_member(ctx, "ada@corp.example")
+    rules.store_member_key(ctx, ada, OWNER_KEY)
+    crew = ctx.store.create_crew(
+        name="p", kind="personal", owner_id=ada.id, profile_id="std", max_per_owner=5
+    )
+    loop_thread = threading.get_ident()
+    threads: list[int] = []
+    resolve = rules.identity_env
+
+    def recording(ctx: ServerContext, crew: Any) -> dict[str, str]:
+        threads.append(threading.get_ident())
+        return resolve(ctx, crew)
+
+    monkeypatch.setattr(rules, "identity_env", recording)
+    await _launch(ctx, orch, crew)
+    assert len(threads) == 1 and threads[0] != loop_thread
+    assert backend.secrets[0]["KIRO_API_KEY"] == OWNER_KEY
 
 
 @pytest.mark.asyncio

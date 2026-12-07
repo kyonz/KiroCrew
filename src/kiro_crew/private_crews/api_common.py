@@ -17,6 +17,7 @@ repeats the nested one for clients written to the dashboard's error contract.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Mapping, Optional
@@ -29,8 +30,10 @@ from kiro_crew.private_crews.context import (
     ServerContext,
     context_of,
 )
-from kiro_crew.private_crews.store import Member, StoreError
+from kiro_crew.private_crews.store import Member, StoreError, is_busy
 from kiro_crew.stream_capped_read import read_capped
+
+logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api/v1"
 #: The largest JSON body an API call reads.
@@ -108,7 +111,10 @@ def auth_kind_of(request: web.Request) -> str:
 
 
 async def call(ctx: ServerContext, method: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-    """Run a store method (or ``ctx.audit``) off the event loop, mapping its refusals."""
+    """Run a store method (or ``ctx.audit``) through :meth:`Store.call`, mapping its refusals.
+
+    The method runs inline on the event loop (the store's module docstring says why).
+    """
     try:
         return await ctx.store.call(method, *args, **kwargs)
     except StoreError as exc:
@@ -284,3 +290,8 @@ async def api_errors(request: web.Request, handler: Handler) -> web.StreamRespon
             413: "body_too_large",
         }.get(exc.status, "http_error")
         return error_response(exc.status, code, exc.reason)
+    except Exception as exc:  # noqa: BLE001 - every failure answers the uniform body
+        if is_busy(exc):
+            return error_response(503, "busy", "The server is busy. Try again.")
+        logger.exception("private crews api: %s %s failed", request.method, request.path)
+        return error_response(500, "internal_error", "Something went wrong on the server.")

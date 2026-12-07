@@ -147,7 +147,8 @@ A launch fails, the Crew `failed` with the reason and no retry until someone
 starts it again, when the owner's account is disabled, the owner kind is no
 longer allowed, the service account is gone or no longer allows the kind, a
 reference does not resolve, or a sealed key does not open with the server's key
-(`run_as.launch_problem`, checked before the key is minted).
+(`run_as.resolve_identity`, resolved once per launch on a worker thread, before
+the key is minted).
 
 ### Signing a hosted Crew's harness in (`kiro_crew.hosted_sign_in`)
 
@@ -1139,6 +1140,13 @@ the design keeps any single loop turn short:
 * `tune_gc` freezes the start heap and raises the young-generation threshold:
   with the interpreter's default, a full collection walked every connection's
   objects about three times a minute and held the loop for most of a second.
+* a second connection to the database (the `admin` commands, which write while
+  the server runs) never holds the loop for SQLite's usual seconds: the serving
+  connection waits at most 100 ms for its lock (`store.SERVING_BUSY_SECONDS`) and
+  a request that loses answers `503 busy`, while the admin commands keep the
+  patient wait;
+* what is not a store statement stays off the loop: scrypt, a `file:` secret and
+  opening a sealed key (`asyncio.to_thread`), the identity once per launch.
 
 The limit is then the loop's single core. `test/test_private_crews_scale.py`
 pins each of these properties; the harness measures them.

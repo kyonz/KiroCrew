@@ -6,6 +6,7 @@ and relay hub, and people sign in through the developer sign-in the portal uses.
 
 from __future__ import annotations
 
+import sqlite3
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +14,8 @@ from typing import Any, AsyncIterator
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from aiohttp.test_utils import TestClient
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 from private_crews_helpers import (
     PUBLIC_URL,
     Browser,
@@ -27,9 +29,16 @@ from private_crews_helpers import (
 
 from kiro_crew.crew_avatar_seed import default_icon_avatar
 from kiro_crew.private_crews import api
-from kiro_crew.private_crews.api_common import API_PREFIX
+from kiro_crew.private_crews.api_common import API_PREFIX, api_errors
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.store import Member
+from kiro_crew.private_crews.store import (
+    BUSY_SECONDS,
+    DB_FILE,
+    SERVING_BUSY_SECONDS,
+    Member,
+    Store,
+    is_busy,
+)
 
 ADMIN_EMAIL = "boss@corp.example"
 
@@ -809,3 +818,58 @@ def test_every_body_schema_rejects_unknown_fields() -> None:
         if route.body is not None:
             assert route.body["type"] == "object"
             assert route.body.get("additionalProperties") is False, route.operation_id
+
+
+# -- failures the handlers did not expect ------------------------------------------------
+
+
+async def _answer_of(handler: Any) -> tuple[int, Any]:
+    app = web.Application(middlewares=[api_errors])
+    app.router.add_get(API_PREFIX + "/probe", handler)
+    async with TestClient(TestServer(app)) as http:
+        resp = await http.get(API_PREFIX + "/probe")
+        return resp.status, await resp.json()
+
+
+@pytest.mark.asyncio
+async def test_an_unexpected_failure_answers_the_uniform_error_body() -> None:
+    async def broken(request: Any) -> Any:
+        raise RuntimeError("boom")
+
+    status, body = await _answer_of(broken)
+    assert status == 500
+    assert body == {
+        "error": {"code": "internal_error", "message": "Something went wrong on the server."},
+        "code": "internal_error",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_write_another_connection_holds_up_answers_busy(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    other = sqlite3.connect(str(tmp_path / DB_FILE), isolation_level=None)
+    try:
+        assert ctx.store._db.execute("PRAGMA busy_timeout").fetchone()[0] == int(
+            SERVING_BUSY_SECONDS * 1000
+        )
+        other.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError) as caught:
+            ctx.store.audit("test", "probe")
+        assert is_busy(caught.value)
+
+        async def writes(request: Any) -> Any:
+            ctx.store.audit("test", "probe")
+
+        status, body = await _answer_of(writes)
+        assert status == 503 and body["code"] == "busy"
+    finally:
+        other.close()
+        ctx.store.close()
+
+
+def test_an_admin_connection_keeps_the_patient_wait(tmp_path: Path) -> None:
+    store = Store.open(tmp_path)
+    try:
+        assert store._db.execute("PRAGMA busy_timeout").fetchone()[0] == int(BUSY_SECONDS * 1000)
+    finally:
+        store.close()

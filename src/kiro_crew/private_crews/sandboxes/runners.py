@@ -577,7 +577,8 @@ class RunnerApi:
             return None
         key = await store.call(store.rotate_crew_key, crew.id)
         try:
-            item["secrets"] = secret_launch_env(profile, key, identity)
+            # A file: reference is a disk read: off the event loop.
+            item["secrets"] = await asyncio.to_thread(secret_launch_env, profile, key, identity)
         except ConfigError as exc:
             with contextlib.suppress(Exception):
                 await store.call(store.revoke_crew_key, crew.id)

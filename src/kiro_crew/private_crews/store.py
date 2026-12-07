@@ -15,6 +15,14 @@ One lock still serializes every statement for a caller on another thread, so a
 check and the write it guards (a lease held by another instance, a single-use
 ticket) are one atomic step either way.
 
+A second connection to the same file (the ``kirocrew private-crews admin``
+commands, which write while the server runs) can hold SQLite's write lock. The
+serving connection waits at most :data:`SERVING_BUSY_SECONDS` for it, not
+SQLite's usual seconds, so such a write never freezes the event loop for long;
+a statement that loses raises ``sqlite3.OperationalError`` (:func:`is_busy`),
+which the API answers ``503 busy``. Any other connection keeps the patient
+default (:data:`BUSY_SECONDS`): the admin commands wait for the server instead.
+
 A secret is never stored: crew keys, API tokens, runner tokens, registration
 tokens, tickets and session ids are kept as their SHA-256 (``ids.secret_digest``),
 and a lookup is by digest. Rows carry times as UNIX seconds from the injected
@@ -67,6 +75,11 @@ WAL_AUTOCHECKPOINT_PAGES = 1000
 WAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
 #: An API token's ``last_used_at`` is written at most this often.
 TOKEN_USE_RECORD_SECONDS = 60.0
+#: How long a connection waits for a lock another connection holds.
+BUSY_SECONDS = 30.0
+#: The same wait for the server's own connection, which runs on the event loop:
+#: an admin command's write takes milliseconds.
+SERVING_BUSY_SECONDS = 0.1
 
 ROLE_MEMBER = "member"
 ROLE_ADMIN = "admin"
@@ -236,6 +249,14 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 #: mixed-in records module owns.
 MIGRATIONS: tuple[str, ...] = (_SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,)
 SCHEMA_VERSION = len(MIGRATIONS)
+
+
+def is_busy(exc: BaseException) -> bool:
+    """Whether ``exc`` is SQLite giving up on a lock another connection held."""
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    # The primary code is the low byte of an extended one (SQLITE_BUSY_SNAPSHOT).
+    return exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
 class StoreError(Exception):
@@ -553,14 +574,20 @@ def _work(row: sqlite3.Row) -> RunnerWork:
 class Store(SettingsRecords, AccountRecords, CredentialRecords):
     """The server's database. Thread-safe; see the module docstring."""
 
-    def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        clock: Callable[[], float] = time.time,
+        busy_timeout: float = BUSY_SECONDS,
+    ) -> None:
         self.path = Path(path)
         self.clock = clock
         self._lock = threading.RLock()
         if str(self.path) != ":memory:":
             mkdirs_owner_only(self.path.parent)
         self._db = sqlite3.connect(
-            str(self.path), check_same_thread=False, isolation_level=None, timeout=30
+            str(self.path), check_same_thread=False, isolation_level=None, timeout=busy_timeout
         )
         self._db.row_factory = sqlite3.Row
         self._checkpointer: Optional[Checkpointer] = None
@@ -598,8 +625,14 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
                 raise
 
     @classmethod
-    def open(cls, home: Path, *, clock: Callable[[], float] = time.time) -> "Store":
-        return cls(Path(home) / DB_FILE, clock=clock)
+    def open(
+        cls,
+        home: Path,
+        *,
+        clock: Callable[[], float] = time.time,
+        busy_timeout: float = BUSY_SECONDS,
+    ) -> "Store":
+        return cls(Path(home) / DB_FILE, clock=clock, busy_timeout=busy_timeout)
 
     def close(self) -> None:
         self.stop_checkpointer()
@@ -609,9 +642,11 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
     async def call(self, method: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         """Run one of this store's methods (or a function of a few of them) now.
 
-        Inline on the event loop: see the module docstring for why that never
-        waits on the disk. ``method`` must stay short; one that scans every
-        Crew does not belong on a request's path.
+        Inline on the event loop, never on a thread: see the module docstring for
+        why that never waits on the disk, and for the bounded wait on another
+        connection's lock. ``method`` must stay short; one that scans every Crew
+        does not belong on a request's path, and one that reads a file or opens a
+        sealed secret runs with ``asyncio.to_thread`` instead.
         """
         return method(*args, **kwargs)
 

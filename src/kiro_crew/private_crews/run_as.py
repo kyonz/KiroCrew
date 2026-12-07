@@ -27,6 +27,7 @@ whose identity cannot be resolved fails with a detail the owner reads.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -230,15 +231,8 @@ def identity_env(ctx: ServerContext, crew: Crew) -> dict[str, str]:
     return env
 
 
-def launch_problem(ctx: ServerContext, crew: Crew) -> str:
-    """Why ``crew`` cannot launch on its identity now, or ``""``; blocking."""
-    try:
-        identity_env(ctx, crew)
-    except SandboxError as exc:
-        return str(exc)
-    return ""
-
-
 async def resolve_identity(ctx: ServerContext, crew: Crew) -> dict[str, str]:
-    """:func:`identity_env` off the event loop."""
-    return await ctx.store.call(identity_env, ctx, crew)
+    """:func:`identity_env` on a worker thread: a ``file:`` secret is a disk read and
+    a stored key an AES-GCM open, neither of which belongs on the event loop. Its
+    few store reads take the store's lock there like any other caller's."""
+    return await asyncio.to_thread(identity_env, ctx, crew)

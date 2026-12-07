@@ -22,6 +22,7 @@ Two rules every backend keeps:
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass, field
 from typing import (
@@ -264,7 +265,8 @@ class _Secrets:
         identity = await self._identity()
         key = await self._mint()
         try:
-            return secret_launch_env(self._profile, key, identity)
+            # A file: reference is a disk read: off the event loop.
+            return await asyncio.to_thread(secret_launch_env, self._profile, key, identity)
         except ConfigError as exc:
             raise SandboxError(str(exc)) from None
 

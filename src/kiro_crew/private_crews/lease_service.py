@@ -420,7 +420,8 @@ def _owner_active(store: Store, crew: Crew) -> bool:
 def _renew_lease(ctx: ServerContext, crew_id: str, instance: str, *, mint: bool) -> _Renewal:
     """Check the Crew may run, hold its lease, and mint a host token when one is due.
 
-    Runs on the store's worker thread, so the reads and the hold see one moment.
+    Runs as one store call with no ``await`` between the reads and the hold, so
+    they see one moment.
     """
     store = ctx.store
     crew = store.crew(crew_id)

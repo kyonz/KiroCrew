@@ -15,8 +15,8 @@ and an explicit start, stop or delete never interleave on the same Crew):
   Crew is in use.
 * ``desired`` stopped: stops whatever runs and marks the Crew ``stopped``.
 
-A start whose identity cannot be used (:func:`~kiro_crew.private_crews.run_as.launch_problem`:
-the owner disabled, a service account gone or not allowing the Crew's
+A start whose identity cannot be used (:func:`~kiro_crew.private_crews.run_as.resolve_identity`
+raises: the owner disabled, a service account gone or not allowing the Crew's
 kind, a sealed key that does not open) marks the Crew ``failed`` at once with
 that reason: trying again cannot help until someone changes it. A
 :meth:`SandboxOrchestrator.restart` stops a running sandbox so the next pass
@@ -445,8 +445,11 @@ class SandboxOrchestrator:
             crew, state="provisioning", state_detail=crew.state_detail if counted else ""
         )
         crew_id = crew.id
-        problem = await store.call(run_as_identity.launch_problem, self.ctx, crew)
-        if problem:
+        try:
+            # Resolved once: the check below and the launch use the same answer.
+            resolved = await run_as_identity.resolve_identity(self.ctx, crew)
+        except SandboxError as exc:
+            problem = str(exc)
             await self._set(crew, state="failed", state_detail=problem, failures=MAX_FAILURES)
             self.ctx.audit(ACTOR, "crew.failed", crew.id, detail=problem)
             return
@@ -455,7 +458,7 @@ class SandboxOrchestrator:
             return await store.call(store.rotate_crew_key, crew_id)
 
         async def identity() -> dict[str, str]:
-            return await run_as_identity.resolve_identity(self.ctx, crew)
+            return dict(resolved)
 
         self._acted.add(crew.id)
         launch = LaunchSpec.build(self.ctx.config, crew, profile, mint, identity)
