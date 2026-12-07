@@ -811,8 +811,12 @@ phone. They are meant to move into the portal's own entry once it has one; the
 flow and its checks stay in `connect`.
 
 The Kiro Crew side is `kiro_crew.private_servers` (client, vault store, flows)
-and `dashboard/handlers/private_servers.py`, owner-only and never through the
-relay. The dashboard starts a connect (`POST /api/private-servers/connect`
+and `dashboard/handlers/private_servers.py`, the machine owner's alone and never
+through the relay. A Shared Crew teammate on any transport (an SSM invite guest, a
+Tailscale collaborator, a relay teammate) is refused every route with
+`owner_only`: the prefix is in `teammate_access.PRIVATE_SERVER_PATH_PREFIXES`,
+because the stored member token's one-time open links sign a browser in to the
+owner's Crews as the owner. The dashboard starts a connect (`POST /api/private-servers/connect`
 `{url, origin}`); the gateway keeps the verifier and `state` for 600 s. When
 `origin` is loopback the `redirect_uri` is that origin plus
 `/api/private-servers/callback` (only the origin is taken), a GET served

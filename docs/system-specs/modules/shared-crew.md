@@ -691,6 +691,9 @@ registered outside those prefixes.
 /api/gateway/live-target/cutover` (`GATEWAY_CUTOVER_PATHS`): it repoints the gateway
 at another checkout and restarts it there, choosing the code every person on the
 Crew runs next. A teammate keeps `POST /api/restart`, which restarts the same code.
+So are the owner's Private Shared Crews server connections, `/api/private-servers/*`
+(`PRIVATE_SERVER_PATH_PREFIXES`): the stored member token lists the owner's Crews on
+that server and its one-time open links sign a browser in to them as the owner.
 
 Three things stay the machine owner's (`is_owner_only_for_teammates`). The
 Terminal's own surface; it is a UI boundary, not a sandbox, since YOLO, cron scripts
