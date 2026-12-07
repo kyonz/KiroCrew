@@ -48,6 +48,13 @@ Content-Type: application/json
 attributed to the person later. Expose the mint to your own front end, for
 example as `POST /api/kiro-crew-token` answering `{"token": "…"}`.
 
+**One token per page, covering every component on it.** The browser keeps one
+session per Crew origin, so every frame a page shows from the same Crew shares
+it, and the newest token a frame exchanges replaces it for all of them. A page
+showing `sessions` beside `chat` mints one token with
+`"components": ["sessions", "chat"]` and hands it to both mounts; minting one
+token per component leaves only the last one's components allowed.
+
 ## 3. Embed
 
 Declaratively:

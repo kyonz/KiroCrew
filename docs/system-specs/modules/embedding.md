@@ -266,6 +266,11 @@ effect at the next request, with no token list to revoke.
 - The SPA cold-start shell served for an expired embed session carries the default
   `frame-ancestors 'self'`, so the frame shows the browser's refusal until the host
   mints a fresh link.
+- The session cookie is one per Crew origin, so every frame a host page shows from
+  one Crew shares one embed session, and the newest exchange sets the components
+  for all of them. A page mints one token covering every component it shows (the
+  SDK README and the operator guide say so); per-component tokens leave only the
+  last one's components allowed.
 - `embed_url` uses `dashboard.url` when it is set; behind a proxy that does not
   set it, the base is the host the request arrived on.
 

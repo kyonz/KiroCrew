@@ -103,6 +103,11 @@ session. `principal` names the person on the host side for display and audit; it
 grants nothing. The token is a sign-in link valid for five minutes, so mint it
 when the page loads, not ahead of time.
 
+Mint one token per page that lists every component the page shows. All frames
+from one Crew share one browser session, and the newest token any of them
+exchanges replaces it for the others, so a page that mints `sessions` and `chat`
+separately ends up allowing only whichever loaded last.
+
 Errors carry a `code`: `embedding_disabled` (409), `invalid_host_key` (401),
 `origin_not_allowed` or `component_not_allowed` (403), or an `invalid_*` code
 with the offending `field` (400).
@@ -204,6 +209,8 @@ or when the Crew's own embedding no longer allows it (`embed_revoked`).
 - **The frame shows a refusal.** The page's origin is not in `allowed_origins`
   (or not on the host key), embedding is off, or the token expired before the
   frame loaded. Mint a fresh token.
+- **One frame says its component is not available, the other works.** The page
+  minted a token per component; mint one token listing all of them (step 4).
 - **The frame keeps asking to sign in.** The dashboard is served over `http://`
   to a page on another site, so the browser drops the cookie. Serve it over HTTPS.
 - **`origin_not_allowed` from `open`.** The console's origin is not in the
