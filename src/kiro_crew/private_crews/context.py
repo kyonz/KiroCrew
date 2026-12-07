@@ -18,6 +18,7 @@ clients, sandbox backends) registers a listener in ``config_listeners``.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Protocol
@@ -27,6 +28,8 @@ from aiohttp import web
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.store import Crew, Member, Store
 from kiro_crew.private_crews.tokens import Signer
+
+logger = logging.getLogger(__name__)
 
 CONTEXT_KEY: web.AppKey["ServerContext"] = web.AppKey("private_crews_context")
 #: Request key under which sign-in publishes the authenticated member.
@@ -46,6 +49,14 @@ class RelayHub(Protocol):
 
     async def disconnect(self, endpoint_id: str, *, code: int, reason: str) -> None:
         """Close the endpoint's host connection, if any."""
+        ...
+
+    async def end_viewer(self, member_id: str, *, crew_id: Optional[str] = None) -> int:
+        """End the member's open streams on one Crew, or on every Crew; how many."""
+        ...
+
+    async def recheck_viewers(self, crew_id: str) -> int:
+        """End the Crew's streams of every viewer who may no longer open it; how many."""
         ...
 
 
@@ -100,3 +111,28 @@ class ServerContext:
 
 def context_of(app: web.Application) -> ServerContext:
     return app[CONTEXT_KEY]
+
+
+async def end_viewer_access(
+    ctx: ServerContext, member_id: str = "", *, crew_id: Optional[str] = None
+) -> None:
+    """End open streams whose viewer just lost access; never fails the caller.
+
+    With ``member_id``, that member's streams (on ``crew_id``, or every Crew); with
+    ``crew_id`` alone, the Crew's viewers who may no longer open it.
+    """
+    hub = ctx.hub
+    if hub is None:
+        return
+    try:
+        if member_id:
+            ended = await hub.end_viewer(member_id, crew_id=crew_id)
+        elif crew_id:
+            ended = await hub.recheck_viewers(crew_id)
+        else:
+            return
+    except Exception:  # noqa: BLE001 - the access change is made; the relay must not undo it
+        logger.exception("relay: ending a revoked viewer's streams failed")
+        return
+    if ended:
+        logger.info("relay: ended %d stream(s) of a viewer whose access ended", ended)

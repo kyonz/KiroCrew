@@ -289,9 +289,16 @@ async def test_a_reset_clears_the_password_and_ends_sessions(tmp_path: Path) -> 
             headers=JSON,
         )
         assert (await person.get("/api/v1/me"))[0] == 200
+        # A token whoever took the account over minted outlives every session.
+        _token, secret = ctx.store.create_api_token(member_id, "taker")
+        robot = Browser(client)
+        robot.token = secret
+        assert (await robot.get("/api/v1/me"))[0] == 200
         status, reset, _ = await admin.post(f"/api/v1/admin/settings/users/{member_id}/reset")
         assert status == 200 and "token=" in reset["link"]
         assert (await person.get("/api/v1/me"))[0] == 401
+        assert ctx.store.api_tokens(member_id) == []
+        assert (await robot.get("/api/v1/me"))[0] == 401
         assert (await password_login(Browser(client), "bob", PASSWORD))[0] == 401
         status, _b, _ = await admin.post("/api/v1/admin/settings/users/m-nope/reset")
         assert status == 404
@@ -404,5 +411,14 @@ async def test_a_member_changes_their_own_password(tmp_path: Path) -> None:
         status, refused, _ = await admin.post("/api/v1/me/password", body)
         assert status == 403 and refused["error"]["code"] == "bad_credentials"
         body["current_password"] = PASSWORD
+        # What someone who knew the old password could hold: another browser, a token.
+        other = await password_login(Browser(client), "root", PASSWORD)
+        assert other[0] == 200
+        member_id = other[1]["member"]["id"]
+        ctx.store.create_api_token(member_id, "taker")
         assert (await admin.post("/api/v1/me/password", body))[0] == 204
+        assert (await admin.get("/api/v1/me"))[0] == 200
+        sessions = ctx.store._all("SELECT * FROM web_sessions WHERE member_id = ?", (member_id,))
+        assert len(sessions) == 1
+        assert ctx.store.api_tokens(member_id) == []
         assert (await password_login(Browser(client), "root", PASSWORD + " 2"))[0] == 200

@@ -65,6 +65,35 @@ class RelayHubImpl:
         if conn is not None:
             await conn.close(code, reason)
 
+    async def end_viewer(self, member_id: str, *, crew_id: Optional[str] = None) -> int:
+        """End ``member_id``'s open streams on ``crew_id``'s connection, or on every one."""
+        ended = 0
+        for conn in list(self._connections.values()):
+            if crew_id is None or conn.crew_id == crew_id:
+                ended += await conn.end_viewer(member_id)
+        return ended
+
+    async def recheck_viewers(self, crew_id: str) -> int:
+        """End the streams on ``crew_id`` of every viewer who may no longer open it."""
+        conns = [c for c in self._connections.values() if c.crew_id == crew_id]
+        if not conns:
+            return 0
+        store = self.ctx.store
+        crew = await store.call(store.crew, crew_id)
+        ended = 0
+        for conn in conns:
+            for member_id in conn.viewers():
+                member = await store.call(store.member, member_id)
+                allowed = (
+                    crew is not None
+                    and member is not None
+                    and member.is_active
+                    and (crew.owner_id == member.id or await store.call(store.can_open, member, crew))
+                )
+                if not allowed:
+                    ended += await conn.end_viewer(member_id)
+        return ended
+
     # -- the host leg -----------------------------------------------------------------
     def connection(self, endpoint_id: str) -> Optional["HostConnection"]:
         conn = self._connections.get(endpoint_id)

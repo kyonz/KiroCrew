@@ -48,7 +48,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
     read_body,
 )
-from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.context import ServerContext, end_viewer_access
 from kiro_crew.private_crews.store import (
     CREW_KINDS,
     DESIRED_RUNNING,
@@ -558,4 +558,6 @@ async def remove_share(request: web.Request) -> web.Response:
         grantee_type=share.grantee_type,
         grantee=share.grantee,
     )
+    # Whoever the share admitted, and no other share still does, leaves now.
+    await end_viewer_access(ctx, crew_id=crew.id)
     return web.Response(status=204)

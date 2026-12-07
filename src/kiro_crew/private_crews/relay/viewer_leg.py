@@ -518,10 +518,10 @@ async def serve_crew_host(
     hub.touch(viewer.crew.id)
     head = {"path": split[0], "query": split[1], **_person(ctx, request, viewer)}
     if websocket:
-        return await _relay_websocket(request, conn, head, headers)
+        return await _relay_websocket(request, conn, head, headers, viewer.member.id)
     head["method"] = request.method
     head["headers"] = dict(headers)
-    return await _relay_http(request, conn, head)
+    return await _relay_http(request, conn, head, viewer.member.id)
 
 
 async def redeem(request: web.Request, ctx: ServerContext, endpoint_id: str) -> web.Response:
@@ -619,10 +619,10 @@ def _failure_response(failure: StreamFailed) -> web.Response:
 
 
 async def _relay_http(
-    request: web.Request, conn: HostConnection, head: dict[str, Any]
+    request: web.Request, conn: HostConnection, head: dict[str, Any], member_id: str
 ) -> web.StreamResponse:
     try:
-        stream = await conn.open_http(head)
+        stream = await conn.open_http(head, member_id)
     except StreamFailed as failure:
         return _failure_response(failure)
     pump: Optional[asyncio.Task[None]] = None
@@ -675,6 +675,7 @@ async def _relay_websocket(
     conn: HostConnection,
     head: dict[str, Any],
     headers: list[tuple[str, str]],
+    member_id: str,
 ) -> web.StreamResponse:
     asked = request.headers.get("Sec-WebSocket-Protocol", "")
     protocols = tuple(p.strip() for p in asked.split(",") if p.strip())
@@ -682,7 +683,7 @@ async def _relay_websocket(
     if asked:
         frame["protocols"] = asked
     try:
-        stream = await conn.open_ws(frame)
+        stream = await conn.open_ws(frame, member_id)
     except StreamFailed as failure:
         return _failure_response(failure)
     # The viewer's handshake completes before the Crew's: the relay picks the

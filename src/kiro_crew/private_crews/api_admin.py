@@ -26,7 +26,7 @@ from kiro_crew.private_crews.api_common import (
     query_text,
     read_body,
 )
-from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.context import ServerContext, end_viewer_access
 from kiro_crew.private_crews.store import (
     AUDIT_PAGE_MAX,
     MEMBER_STATUSES,
@@ -110,6 +110,8 @@ async def update_member(request: web.Request) -> web.Response:
     if "status" in body and body["status"] != target.status:
         updated = await call(ctx, ctx.store.set_member_status, target.id, body["status"])
         await call(ctx, ctx.audit, actor, "member.status", target.id, status=body["status"])
+        if not updated.is_active:
+            await end_viewer_access(ctx, target.id)
     return json_ok({"member": updated.to_public()})
 
 

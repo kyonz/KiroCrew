@@ -116,6 +116,8 @@ class FakeOrchestrator:
 @dataclass
 class FakeHub:
     connected: set[str] = field(default_factory=set)
+    #: ``(member id, crew id)`` per ended viewer: ``("", crew)`` for a recheck.
+    ended: list[tuple[str, Optional[str]]] = field(default_factory=list)
 
     def is_connected(self, endpoint_id: str) -> bool:
         return endpoint_id in self.connected
@@ -125,6 +127,14 @@ class FakeHub:
 
     async def disconnect(self, endpoint_id: str, *, code: int, reason: str) -> None:
         self.connected.discard(endpoint_id)
+
+    async def end_viewer(self, member_id: str, *, crew_id: Optional[str] = None) -> int:
+        self.ended.append((member_id, crew_id))
+        return 0
+
+    async def recheck_viewers(self, crew_id: str) -> int:
+        self.ended.append(("", crew_id))
+        return 0
 
 
 def add_member(

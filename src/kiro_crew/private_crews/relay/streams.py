@@ -570,6 +570,15 @@ class WsRelayStream:
                 frame["reason"] = truncate_utf8(reason, WS_CLOSE_REASON_BYTES)
             await self._send_quietly(frame)
 
+    async def revoke(self, close: WsClose) -> None:
+        """The viewer's access ended: tell the Crew they left, and close the viewer now.
+
+        What is still queued for the viewer is dropped, not delivered.
+        """
+        await self.close(close.code, close.reason)
+        self._events.append(close)
+        self._wake.set()
+
     def release(self) -> None:
         self._budget.give(self._queued)
         self._queued = 0

@@ -47,7 +47,7 @@ from kiro_crew.private_crews.config import (
     SamlProvider,
     ServerConfig,
 )
-from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.context import ServerContext, end_viewer_access
 from kiro_crew.private_crews.oidc import OidcError
 from kiro_crew.private_crews.passwords import (
     PasswordPolicyError,
@@ -62,7 +62,8 @@ from kiro_crew.private_crews.settings import (
     merged_raw,
     settings_of,
 )
-from kiro_crew.private_crews.store import ROLE_MEMBER, ROLES, Store
+from kiro_crew.private_crews.store import ROLE_MEMBER, ROLES, Store, WebSession
+from kiro_crew.private_crews.web_auth import SESSION_KEY
 from kiro_crew.private_crews.store_accounts import (
     LOCAL_PROVIDER,
     PASSWORD_LINK_SECONDS,
@@ -342,6 +343,7 @@ async def reset_account(request: web.Request) -> web.Response:
     if token is None:
         raise not_found("local account")
     await call(ctx, ctx.audit, actor, "account.reset", member_id)
+    await end_viewer_access(ctx, member_id)
     return json_ok(_link(ctx, token))
 
 
@@ -360,8 +362,11 @@ async def change_password(request: web.Request) -> web.Response:
         new_hash = await asyncio.to_thread(hash_password, body["new_password"])
     except PasswordPolicyError as exc:
         raise ApiError(400, "weak_password", str(exc)) from None
-    await call(ctx, ctx.store.set_local_password, member.id, new_hash)
+    session = request.get(SESSION_KEY)
+    keep = session.csrf if isinstance(session, WebSession) else ""
+    await call(ctx, ctx.store.change_local_password, member.id, new_hash, keep)
     await call(ctx, ctx.audit, member, "auth.password_changed", member.id)
+    await end_viewer_access(ctx, member.id)
     return web.Response(status=204)
 
 

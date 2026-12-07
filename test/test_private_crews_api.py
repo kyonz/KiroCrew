@@ -540,6 +540,8 @@ async def test_removing_a_share_ends_access_on_the_next_request(tmp_path: Path) 
         assert status == 200
         status, _b, _h = await ada.request("DELETE", f"{base}/{body['share']['id']}")
         assert status == 204
+        # The relay ends the open streams of whoever no longer may open the Crew.
+        assert e.hub.ended == [("", crew["id"])]
         status, _b, _h = await bob.get(f"/api/v1/crews/{crew['id']}")
         assert status == 404
         status, answer, _ = await ada.request("DELETE", f"{base}/{body['share']['id']}")
@@ -712,6 +714,7 @@ async def test_admins_change_roles_and_status_but_keep_one_admin(tmp_path: Path)
             "PATCH", f"/api/v1/admin/members/{ada.id}", json_body={"status": "disabled"}
         )
         assert status == 200 and body["member"]["status"] == "disabled"
+        assert e.hub.ended == [(ada.id, None)]
         status, body, _ = await admin.request(
             "PATCH", f"/api/v1/admin/members/{ada.id}", json_body={}
         )

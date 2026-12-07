@@ -232,6 +232,32 @@ class AccountRecords:
             > 0
         )
 
+    def change_local_password(self, member_id: str, password_hash: str, keep_csrf: str) -> bool:
+        """Set the password and end every other way in: the member's other browser
+        sessions (all but the one whose CSRF value is ``keep_csrf``), Crew viewer
+        sessions and tickets, and API tokens, any of which an attacker who knew the
+        old password could hold."""
+        with self._tx() as db:
+            changed = db.execute(
+                "UPDATE local_accounts SET password_hash = ?, password_set_at = ?"
+                " WHERE member_id = ?",
+                (password_hash, self.clock(), member_id),
+            ).rowcount
+            if not changed:
+                return False
+            db.execute(
+                "DELETE FROM web_sessions WHERE member_id = ? AND csrf != ?",
+                (member_id, keep_csrf),
+            )
+            self._end_other_access(db, member_id)
+        return True
+
+    @staticmethod
+    def _end_other_access(db: sqlite3.Connection, member_id: str) -> None:
+        db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (member_id,))
+        db.execute("DELETE FROM tickets WHERE member_id = ?", (member_id,))
+        db.execute("DELETE FROM api_tokens WHERE member_id = ?", (member_id,))
+
     # -- one-time password links ------------------------------------------------------
     def _new_link(self, db: sqlite3.Connection, member_id: str) -> str:
         token = ids.new_secret("")
@@ -245,7 +271,9 @@ class AccountRecords:
         return token
 
     def reset_local_account(self, member_id: str) -> Optional[str]:
-        """Clear the password, end every session, and mint a new link; ``None`` if not local."""
+        """Clear the password, end every session and API token, and mint a new link;
+        ``None`` if not local. A reset follows a suspected takeover, and a token the
+        taker minted would outlive every session."""
         with self._tx() as db:
             if not db.execute(
                 "SELECT 1 FROM local_accounts WHERE member_id = ?", (member_id,)
@@ -257,8 +285,7 @@ class AccountRecords:
                 (member_id,),
             )
             db.execute("DELETE FROM web_sessions WHERE member_id = ?", (member_id,))
-            db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (member_id,))
-            db.execute("DELETE FROM tickets WHERE member_id = ?", (member_id,))
+            self._end_other_access(db, member_id)
             return self._new_link(db, member_id)
 
     def password_link_account(self, token: str) -> Optional[LocalAccount]:

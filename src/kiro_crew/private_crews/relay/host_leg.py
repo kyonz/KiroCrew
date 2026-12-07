@@ -17,6 +17,11 @@ frame must carry a valid host token for the same endpoint and instance, newer th
 the current one, or the connection closes with 4401; when the newest token runs
 out with no newer one it closes with 4403.
 
+Every stream remembers the member it relays for (:meth:`HostConnection.end_viewer`),
+so when that member's access ends (a share removed, the member disabled, a password
+reset or changed) the hub ends their open WebSockets and requests at once rather
+than when they next reconnect.
+
 Agreed features: ``flow-credit`` (the relay grants response credit as the viewer
 reads), ``ws-flow`` (it pauses a Crew's WebSocket for a slow viewer) and
 ``request-credit`` (it sends a request body only as far as the Crew granted).
@@ -74,6 +79,12 @@ from kiro_crew.relay_client.protocol import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: What a viewer's WebSocket closes with when their access to the Crew ends: a
+#: policy violation, since the viewer no longer may hold it.
+WS_CLOSE_ACCESS_REVOKED = 1008
+#: The failure a viewer's in-flight request ends with when their access ends.
+ERR_ACCESS_REVOKED = "access_revoked"
 
 HOST_PATH = "/_relay/host"
 #: The relay's lowest protocol version today.
@@ -213,6 +224,8 @@ class HostConnection:
         self._claims = claims
         self._monotonic = monotonic
         self._streams: dict[int, Stream] = {}
+        #: The member each open stream relays for, so access that ends can end them.
+        self._viewers: dict[int, str] = {}
         self._next_id = 0
         self._send_lock = asyncio.Lock()
         self._budget = Budget()
@@ -253,7 +266,29 @@ class HostConnection:
         self._next_id += 1
         return sid
 
-    async def open_http(self, head: dict[str, Any]) -> HttpRelayStream:
+    def viewers(self) -> set[str]:
+        """The members with a stream open on this connection now."""
+        return set(self._viewers.values())
+
+    async def end_viewer(self, member_id: str) -> int:
+        """End every stream ``member_id`` has open here; how many ended.
+
+        A WebSocket closes with 1008 and the Crew is told the viewer left; a request
+        still being answered fails and is cancelled on the Crew.
+        """
+        ended = 0
+        for sid, owner in list(self._viewers.items()):
+            stream = self._streams.get(sid)
+            if owner != member_id or stream is None:
+                continue
+            ended += 1
+            if isinstance(stream, HttpRelayStream):
+                stream.fail(StreamFailed(ERR_ACCESS_REVOKED, "the viewer's access ended"))
+            else:
+                await stream.revoke(WsClose(WS_CLOSE_ACCESS_REVOKED, "access revoked"))
+        return ended
+
+    async def open_http(self, head: dict[str, Any], member_id: str = "") -> HttpRelayStream:
         """Register a stream and send its ``request`` head (``id`` is filled in here)."""
         sid = self._take_id()
         stream = HttpRelayStream(
@@ -269,10 +304,11 @@ class HostConnection:
         if stream.initial_credit is not None:
             frame["initialCredit"] = stream.initial_credit
         self._streams[sid] = stream
+        self._viewers[sid] = member_id
         await self._open(sid, frame)
         return stream
 
-    async def open_ws(self, head: dict[str, Any]) -> WsRelayStream:
+    async def open_ws(self, head: dict[str, Any], member_id: str = "") -> WsRelayStream:
         sid = self._take_id()
         stream = WsRelayStream(
             sid,
@@ -283,6 +319,7 @@ class HostConnection:
             ws_flow=FEATURE_WS_FLOW in self.features,
         )
         self._streams[sid] = stream
+        self._viewers[sid] = member_id
         await self._open(sid, {"type": "ws-upgrade", "id": sid, **head})
         return stream
 
@@ -291,10 +328,12 @@ class HostConnection:
             await self.send(frame)
         except ConnectionError:
             self._streams.pop(sid, None)
+            self._viewers.pop(sid, None)
             raise StreamFailed(ERR_CREW_UNREACHABLE, "the Crew's host connection closed") from None
 
     def _stream_done(self, sid: int) -> None:
         self._streams.pop(sid, None)
+        self._viewers.pop(sid, None)
 
     async def close(self, code: int, reason: str = "") -> None:
         self.closing = True
@@ -459,6 +498,7 @@ class HostConnection:
             else:
                 stream.end(close)
         self._streams.clear()
+        self._viewers.clear()
 
 
 async def _on_response(stream: Stream, frame: dict[str, Any]) -> None:

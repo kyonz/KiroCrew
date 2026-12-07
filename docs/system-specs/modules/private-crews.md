@@ -359,12 +359,23 @@ Every request then checks, in order: the member is active, the Crew is shared wi
 them (or theirs), and the Crew holds a host connection (else a small page or
 502 `crew_not_connected`). The server forwards the request as `request`,
 `request-chunk`, `request-end` frames (`ws-upgrade` and `ws-frame` for a
-WebSocket) carrying `user`, `userEmail`, `userName` and a fresh `accessToken`, and
-never forwards its own cookie, `Kiro-Relay-Authorization`, hop-by-hop or
+WebSocket) carrying `user`, `userEmail` (a verified email only), `userName` and a
+fresh `accessToken`, and never forwards its own cookie, `Kiro-Relay-Authorization`, hop-by-hop or
 forwarding headers, or a client-sent `x-kiro-*` header; forwarded headers over the
 fixture's `viewerRequestHeaderBytes` are 431. A Crew's `Set-Cookie` that names the
 relay's cookie or carries a `Domain` (which would reach sibling Crews) is dropped.
 `/_kiro/relay/` paths are the server's own and never reach a Crew.
+
+Those checks run when a request or WebSocket starts, so a stream already open
+would outlive access that ended. Each stream on a host connection remembers its
+member (`HostConnection.end_viewer`), and the change that ends access ends them
+through `context.end_viewer_access`: removing a share rechecks every viewer of
+that Crew (`RelayHubImpl.recheck_viewers`: active, the owner, or `can_open`);
+disabling a member, an admin's password reset and the member's own password
+change end that member's streams on every Crew. A WebSocket closes with 1008
+`access revoked` and the Crew gets its `ws-close`; a request still being answered
+fails and is cancelled on the Crew. An IdP group a member loses applies at their
+next sign-in, as before.
 `test/test_private_crews_relay_e2e.py` runs the shipped relay client, renewing its
 lease against `/cps`, through this server to a Crew web server.
 
@@ -1134,8 +1145,10 @@ with, a name and a role. The server never chooses or shows a password: creating
 an account, or resetting one, answers a one-time link
 `<public_url>/#/set-password?token=...` (72 hours, stored as a digest) for the
 admin to hand over. Following it, the person sets their password and is signed
-in. A reset also clears the old password and ends the person's sessions at
-once. Disabling a local account is the member status, as for anyone.
+in. A reset also clears the old password and ends the person's sessions, Crew
+viewer sessions and open relay streams, and every API token they hold, at once:
+a reset follows a suspected takeover, and a token the taker minted would
+outlive every session. Disabling a local account is the member status, as for anyone.
 
 Passwords: at least 12 characters (at most 256, no control characters), hashed
 with scrypt (`n=2**15, r=8, p=1`, 16-byte salt per password) and compared in
@@ -1150,10 +1163,13 @@ client address in a sliding fifteen minutes (an IPv6 address counted as its
 clock); a limited try answers `429` with `Retry-After` and is not checked at all.
 Each try is counted before the password check awaits and given back when it
 succeeds, so a burst of parallel tries gets no more guesses than the limit. The
-setup code's per-address limit keys addresses the same way. The session is the same web session an identity provider's
-sign-in makes. `POST /auth/password/link` names the account a link is for and
+setup code's per-address limit keys addresses the same way. The session is the
+same web session an identity provider's sign-in makes. `POST /auth/password/link` names the account a link is for and
 `POST /auth/password/set` spends it. A local member changes their own password
-with `POST /api/v1/me/password`.
+with `POST /api/v1/me/password`, which ends every other way in (their other
+browser sessions, their Crew viewer sessions and open relay streams, and every
+API token, the desktop app's connection included) and keeps only the browser that
+made the change.
 
 ### Schema
 
