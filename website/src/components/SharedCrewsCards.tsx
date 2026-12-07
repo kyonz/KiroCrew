@@ -63,10 +63,13 @@ interface RowRefusal { text: string; code?: string }
 /** One openable Crew row: the Crew's name, a status line, and an Open mark. The
  *  whole row is the Open button. Shared by the Kiro relay's rows below and a
  *  private server's rows (`PrivateServersSection`), so both read the same. */
-export function CrewOpenRow({ name, online, statusText, typeLabel, ownWindowMark, onOpen, testId = 'shared-crew-row', detail, busy = false, children }: {
+export function CrewOpenRow({ name, online, live = online, statusText, typeLabel, ownWindowMark, onOpen, testId = 'shared-crew-row', detail, busy = false, children }: {
   name: string
   /** Openable now; a row that isn't stays focusable and its tooltip says why. */
   online: boolean
+  /** Running and reachable now, which the status dot shows; a Crew that starts
+   *  when opened is openable without being live. Defaults to `online`. */
+  live?: boolean
   statusText: string
   typeLabel: string
   /** The Crew opens in a window of its own, so the row says so. */
@@ -102,12 +105,13 @@ export function CrewOpenRow({ name, online, statusText, typeLabel, ownWindowMark
         <span className="flex flex-col min-w-0 flex-1">
           <span className="truncate text-sm font-medium text-text-strong">{name}</span>
           <span className="flex items-center gap-1.5 min-w-0 text-[12px] text-muted">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${online ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]'}`} aria-hidden />
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${live ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]'}`} aria-hidden />
             <span className="truncate">{statusText}</span>
             <span aria-hidden>·</span>
             <span className="shrink-0 text-[11px] px-1.5 rounded border border-border">{typeLabel}</span>
-            {detail && <span className="truncate">{detail}</span>}
           </span>
+          {/* Its own line, so a phone keeps the status words whole. */}
+          {detail && <span className="truncate text-[12px] text-muted">{detail}</span>}
         </span>
         {/* The whole row is the Open button; this is its visible label. */}
         {online && (

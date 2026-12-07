@@ -63,6 +63,7 @@ function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: Pr
       name={crew.name}
       // The server starts a stopped Crew when it is opened; only a stopping one waits.
       online={crew.state !== 'stopping'}
+      live={crew.connected}
       busy={opening}
       statusText={privateCrewStatusText(crew)}
       typeLabel={crew.kind === 'team' ? t('components.relayCrews.type_team') : t('components.relayCrews.type_personal')}
