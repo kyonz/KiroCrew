@@ -8673,7 +8673,7 @@
       "state_stopping": "Останавливается",
       "state_failed": "Сбой",
       "state_stopped": "Остановлена · запустится при открытии",
-      "refusal_invalid_url": "Введи адрес сервера, например https://crews.example.com.",
+      "refusal_invalid_url": "Введи адрес сервера, например https://shared.example.com.",
       "refusal_not_a_server": "Этот адрес не отвечает как сервер Private Shared Crews.",
       "refusal_unreachable": "Не удаётся связаться с сервером. Проверь адрес и сеть.",
       "refusal_signed_out": "Сервер больше не принимает этот вход. Подключись снова.",

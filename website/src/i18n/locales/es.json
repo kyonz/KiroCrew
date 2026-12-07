@@ -8522,7 +8522,7 @@
       "state_stopping": "Deteniéndose",
       "state_failed": "Error",
       "state_stopped": "Detenida · se inicia al abrirla",
-      "refusal_invalid_url": "Introduce la dirección del servidor, por ejemplo https://crews.example.com.",
+      "refusal_invalid_url": "Introduce la dirección del servidor, por ejemplo https://shared.example.com.",
       "refusal_not_a_server": "Esa dirección no responde como un servidor de Private Shared Crews.",
       "refusal_unreachable": "No se puede contactar con ese servidor. Comprueba la dirección y tu red.",
       "refusal_signed_out": "El servidor ya no acepta este inicio de sesión. Vuelve a conectarte.",

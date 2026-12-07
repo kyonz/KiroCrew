@@ -3814,7 +3814,7 @@
       "state_stopping": "Stopping",
       "state_failed": "Failed",
       "state_stopped": "Stopped · starts when opened",
-      "refusal_invalid_url": "Enter the server's address, like https://crews.example.com.",
+      "refusal_invalid_url": "Enter the server's address, like https://shared.example.com.",
       "refusal_not_a_server": "That address doesn't answer as a Private Shared Crews server.",
       "refusal_unreachable": "Can't reach that server. Check the address and your network.",
       "refusal_signed_out": "The server no longer accepts this sign-in. Connect again.",

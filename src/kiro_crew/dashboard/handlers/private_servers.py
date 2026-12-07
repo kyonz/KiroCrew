@@ -223,7 +223,7 @@ async def api_private_servers_probe(request: web.Request) -> web.Response:
 
     url = _server_url((await _body(request)).get("url"))
     if url is None:
-        return _error("Enter the server's address, like https://crews.example.com.", "INVALID_URL")
+        return _error("Enter the server's address, like https://shared.example.com.", "INVALID_URL")
     try:
         info = await client.fetch_info(url)
     except client.ServerRefused as exc:
@@ -242,7 +242,7 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
     body = await _body(request)
     url = _server_url(body.get("url"))
     if url is None:
-        return _error("Enter the server's address, like https://crews.example.com.", "INVALID_URL")
+        return _error("Enter the server's address, like https://shared.example.com.", "INVALID_URL")
     try:
         info = await client.fetch_info(url)
     except client.ServerRefused as exc:

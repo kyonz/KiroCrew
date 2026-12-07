@@ -8371,7 +8371,7 @@
       "state_stopping": "Wird beendet",
       "state_failed": "Fehlgeschlagen",
       "state_stopped": "Gestoppt · startet beim Öffnen",
-      "refusal_invalid_url": "Gib die Adresse des Servers ein, z. B. https://crews.example.com.",
+      "refusal_invalid_url": "Gib die Adresse des Servers ein, z. B. https://shared.example.com.",
       "refusal_not_a_server": "Diese Adresse antwortet nicht wie ein Private-Shared-Crews-Server.",
       "refusal_unreachable": "Der Server ist nicht erreichbar. Prüfe die Adresse und dein Netzwerk.",
       "refusal_signed_out": "Der Server akzeptiert diese Anmeldung nicht mehr. Verbinde dich erneut.",

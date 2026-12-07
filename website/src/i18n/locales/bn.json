@@ -8371,7 +8371,7 @@
       "state_stopping": "বন্ধ হচ্ছে",
       "state_failed": "ব্যর্থ",
       "state_stopped": "বন্ধ · খুললে চালু হবে",
-      "refusal_invalid_url": "সার্ভারের ঠিকানা লেখো, যেমন https://crews.example.com।",
+      "refusal_invalid_url": "সার্ভারের ঠিকানা লেখো, যেমন https://shared.example.com।",
       "refusal_not_a_server": "এই ঠিকানা Private Shared Crews সার্ভারের মতো সাড়া দেয় না।",
       "refusal_unreachable": "সেই সার্ভারে পৌঁছানো যাচ্ছে না। ঠিকানা ও নেটওয়ার্ক যাচাই করো।",
       "refusal_signed_out": "সার্ভার আর এই সাইন ইন গ্রহণ করে না। আবার কানেক্ট করো।",

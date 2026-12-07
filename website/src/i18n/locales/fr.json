@@ -8522,7 +8522,7 @@
       "state_stopping": "Arrêt en cours",
       "state_failed": "Échec",
       "state_stopped": "Arrêtée · démarre à l’ouverture",
-      "refusal_invalid_url": "Saisis l’adresse du serveur, par exemple https://crews.example.com.",
+      "refusal_invalid_url": "Saisis l’adresse du serveur, par exemple https://shared.example.com.",
       "refusal_not_a_server": "Cette adresse ne répond pas comme un serveur Private Shared Crews.",
       "refusal_unreachable": "Impossible de joindre ce serveur. Vérifie l’adresse et ton réseau.",
       "refusal_signed_out": "Le serveur n’accepte plus cette connexion. Reconnecte-toi.",

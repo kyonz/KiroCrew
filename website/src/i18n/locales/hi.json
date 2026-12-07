@@ -8371,7 +8371,7 @@
       "state_stopping": "रुक रहा है",
       "state_failed": "विफल",
       "state_stopped": "रुका हुआ · खोलने पर शुरू होगा",
-      "refusal_invalid_url": "सर्वर का पता डालो, जैसे https://crews.example.com।",
+      "refusal_invalid_url": "सर्वर का पता डालो, जैसे https://shared.example.com।",
       "refusal_not_a_server": "यह पता Private Shared Crews सर्वर की तरह जवाब नहीं देता।",
       "refusal_unreachable": "उस सर्वर तक नहीं पहुँचा जा सका। पता और अपना नेटवर्क जाँचो।",
       "refusal_signed_out": "सर्वर अब यह साइन इन स्वीकार नहीं करता। फिर से कनेक्ट करो।",

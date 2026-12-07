@@ -8220,7 +8220,7 @@
       "state_stopping": "正在停止",
       "state_failed": "失败",
       "state_stopped": "已停止 · 打开时启动",
-      "refusal_invalid_url": "输入服务器地址，例如 https://crews.example.com。",
+      "refusal_invalid_url": "输入服务器地址，例如 https://shared.example.com。",
       "refusal_not_a_server": "该地址的响应不像 Private Shared Crews 服务器。",
       "refusal_unreachable": "无法连接该服务器。请检查地址和网络。",
       "refusal_signed_out": "服务器不再接受此登录。请重新连接。",

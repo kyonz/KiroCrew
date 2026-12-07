@@ -8220,7 +8220,7 @@
       "state_stopping": "停止中",
       "state_failed": "失敗",
       "state_stopped": "停止 · 開くと起動",
-      "refusal_invalid_url": "サーバーのアドレスを入力してください（例: https://crews.example.com）。",
+      "refusal_invalid_url": "サーバーのアドレスを入力してください（例: https://shared.example.com）。",
       "refusal_not_a_server": "そのアドレスは Private Shared Crews サーバーとして応答しません。",
       "refusal_unreachable": "そのサーバーに接続できません。アドレスとネットワークを確認してください。",
       "refusal_signed_out": "サーバーはこのサインインを受け付けなくなりました。再接続してください。",
