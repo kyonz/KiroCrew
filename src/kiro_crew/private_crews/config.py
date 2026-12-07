@@ -322,6 +322,19 @@ class Branding:
     #: its plain marks instead. A portal look only; hosted Crews never read it.
     mascot: bool = True
 
+    @property
+    def logo_origin(self) -> str:
+        """``https://host[:port]`` of an ``https`` logo, the one source the CSP adds.
+
+        Rebuilt from the parsed host and port, never the raw netloc, so nothing
+        else in ``logo_url`` reaches the Content-Security-Policy header.
+        """
+        if not self.logo_url.startswith("https://"):
+            return ""
+        parts = urlsplit(self.logo_url)
+        port = f":{parts.port}" if parts.port else ""
+        return f"https://{parts.hostname}{port}"
+
 
 @dataclass(frozen=True)
 class EmbeddingSettings:
@@ -481,6 +494,41 @@ def _vault_ref(value: str, name: str) -> str:
     if not vault.has(value[len(VAULT_PREFIX) :]):
         raise ConfigError(f"{name} names a stored secret that does not exist")
     return VaultRef(value, vault)
+
+
+#: Characters a logo URL never needs and a header or attribute could split on.
+_LOGO_FORBIDDEN_RE = re.compile(r"[\s;,'\"<>\\]")
+
+
+def _logo_url(logo: str) -> str:
+    """``branding.logo_url``: a path on this server, or an https URL on a DNS host.
+
+    Its host becomes an ``img-src`` source in the Content-Security-Policy, so it
+    must be a plain host name (``_HOST_RE``) with at most a numeric port: a ``;``
+    or a space there would add a directive of the URL's choosing.
+    """
+    bad = ConfigError("branding.logo_url must be https://<host>/... or a path on this server")
+    if not logo:
+        return ""
+    if _LOGO_FORBIDDEN_RE.search(logo) or logo.startswith("//"):
+        raise bad
+    if logo.startswith("/"):
+        return logo
+    if not logo.startswith("https://"):
+        raise bad
+    try:
+        parts = urlsplit(logo)
+        parts.port  # raises ValueError for a port that is not a number
+    except ValueError as exc:
+        raise bad from exc
+    host = parts.hostname or ""
+    if parts.username is not None or parts.password is not None:
+        raise bad
+    if not (_HOST_RE.fullmatch(host) or is_loopback_host(host)):
+        raise bad
+    if parts.netloc.lower() not in (host, f"{host}:{parts.port}"):
+        raise bad
+    return logo
 
 
 def _https_url(value: str, name: str, *, allow_loopback_http: bool) -> str:
@@ -743,11 +791,7 @@ def _branding(raw: object) -> Branding:
     accent = _text(data, "accent_color", "branding", limit=7)
     if accent and not _COLOR_RE.fullmatch(accent):
         raise ConfigError("branding.accent_color must be a #rrggbb color")
-    logo = _text(data, "logo_url", "branding", limit=2048)
-    if logo and not (logo.startswith("https://") or logo.startswith("/")):
-        raise ConfigError("branding.logo_url must be https:// or a path on this server")
-    if logo.startswith("//"):
-        raise ConfigError("branding.logo_url must be https:// or a path on this server")
+    logo = _logo_url(_text(data, "logo_url", "branding", limit=2048))
     fields = _white_label_fields(data)
     return Branding(
         product_name=_text(data, "product_name", "branding", default=DEFAULT_PRODUCT_NAME, limit=64)

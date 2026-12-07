@@ -26,7 +26,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Awaitable, Callable, Optional
-from urllib.parse import urlsplit
 
 from aiohttp import web
 
@@ -159,9 +158,8 @@ def page_policy(ctx: ServerContext) -> str:
     the organization's ``https`` logo host.
     """
     images = "'self' data: blob:"
-    logo = ctx.config.branding.logo_url
-    if logo.startswith("https://"):
-        images += f" https://{urlsplit(logo).netloc}"
+    if ctx.config.branding.logo_origin:
+        images += f" {ctx.config.branding.logo_origin}"
     return (
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
         f"img-src {images}; font-src 'self' data:; connect-src 'self'; "

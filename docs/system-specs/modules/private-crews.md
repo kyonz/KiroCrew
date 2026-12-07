@@ -972,14 +972,18 @@ desktop browser on an `https` server, through the relay viewer with
 ### Organization branding and embedding (`server.json`)
 
 `branding` carries `product_name`, `accent_color` (`#rrggbb`), `logo_url`
-(`https://` or a path on this server, never `//`), and the Crew's white-label
+(`https://` on a plain DNS host with at most a numeric port, or a path on this
+server; never `//`, credentials, whitespace or any of `;,'"<>\`), and the Crew's white-label
 fields `short_name`, `brand_accent`, `lock_theme`, `hidden_surfaces`,
 `support_url` (`https://`) and `show_powered_by`, each validated with the Crew's own white-label rule
 (`check_white_label_field`), so a value the server accepts is one every Crew
 accepts. Every key is optional and an older file reads as before. The portal
 uses them too: the logo, a support link in the sidebar and on the sign-in page,
 and a "powered by" credit when `show_powered_by` is on and the product is
-renamed. `join` carries them to every hosted Crew (section 4).
+renamed. `join` carries them to every hosted Crew (section 4). The portal's and
+the server's Content-Security-Policy add the logo's `https://<host>[:port]`
+(`Branding.logo_origin`, rebuilt from the parsed host and port) to `img-src`, so
+no part of `logo_url` can add a directive of its own.
 
 `branding.mascot` (a boolean, default `true`) turns the portal's ghost mascot
 on or off (section 5, "The ghost mascot"). It is a portal look only: `join`

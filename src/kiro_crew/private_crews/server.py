@@ -48,7 +48,6 @@ import logging
 import ssl
 import time
 from typing import AsyncIterator, Callable, Optional
-from urllib.parse import urlsplit
 
 from aiohttp import web
 from aiohttp.abc import AbstractAccessLogger
@@ -163,10 +162,8 @@ def frame_ancestors(config: ServerConfig) -> str:
 
 def content_security_policy(config: ServerConfig) -> str:
     images = "'self' data:"
-    logo = config.branding.logo_url
-    if logo.startswith("https://"):
-        parts = urlsplit(logo)
-        images += f" https://{parts.netloc}"
+    if config.branding.logo_origin:
+        images += f" {config.branding.logo_origin}"
     return (
         f"default-src 'self'; img-src {images}; object-src 'none'; base-uri 'self'; "
         f"frame-ancestors {frame_ancestors(config)}"

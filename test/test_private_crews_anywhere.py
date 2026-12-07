@@ -81,6 +81,13 @@ def test_a_branding_without_the_new_fields_reads_as_before(tmp_path: Path) -> No
         ({"mascot": "no"}, "branding.mascot"),
         ({"brand_accent": "yes"}, "branding.brand_accent"),
         ({"logo_url": "//evil.example.com/x.png"}, "branding.logo_url"),
+        # The logo host becomes a CSP source: no directive may ride in on it.
+        ({"logo_url": "https://x.com;frame-ancestors *;img-src x.com/l.png"}, "branding.logo_url"),
+        ({"logo_url": "https://x.com frame-ancestors/l.png"}, "branding.logo_url"),
+        ({"logo_url": "https://x.com,y.com/l.png"}, "branding.logo_url"),
+        ({"logo_url": "https://user@x.com/l.png"}, "branding.logo_url"),
+        ({"logo_url": "https://x_y/l.png"}, "branding.logo_url"),
+        ({"logo_url": "https://x.com:port/l.png"}, "branding.logo_url"),
         ({"favicon": "x"}, "branding has unknown keys"),
     ],
 )
@@ -89,6 +96,15 @@ def test_a_branding_field_the_crew_would_refuse_is_refused(
 ) -> None:
     with pytest.raises(ConfigError, match=field):
         parse_config(raw_config(branding=change), tmp_path)
+
+
+def test_the_logo_adds_only_its_origin_to_the_policy(tmp_path: Path) -> None:
+    config = parse_config(
+        raw_config(branding={"logo_url": "https://CDN.example.com:8443/a/logo.png?v=1"}), tmp_path
+    )
+    assert config.branding.logo_origin == "https://cdn.example.com:8443"
+    local = parse_config(raw_config(branding={"logo_url": "/static/acme.png"}), tmp_path)
+    assert local.branding.logo_origin == ""
 
 
 def test_embedding_origins_follow_the_crews_origin_rule(tmp_path: Path) -> None:
