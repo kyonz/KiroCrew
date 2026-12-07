@@ -3,6 +3,7 @@ the first administrator, password sign-in, its limits, and one-time password lin
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +20,10 @@ from private_crews_helpers import (
 
 from kiro_crew import cli_private_crews
 from kiro_crew.cli_parser_private_crews import register_private_crews_parser
-from kiro_crew.private_crews import setup
+from kiro_crew.private_crews import setup, web_auth_local
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.passwords import (
+    address_key,
     FailureLimiter,
     PasswordPolicyError,
     hash_password,
@@ -314,6 +316,50 @@ async def test_password_sign_in_is_limited_per_account_and_per_address(tmp_path:
         assert (await password_login(Browser(client), "root", PASSWORD))[0] == 429
     refused = [e.detail.get("reason") for e in ctx.store.audit_entries(limit=500)]
     assert "rate_limited" in refused and "bad_password" in refused
+
+
+@pytest.mark.asyncio
+async def test_a_parallel_burst_gets_no_more_guesses_than_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every try is counted before the password check awaits, so none races past it."""
+    checked: list[str] = []
+
+    def verify(password: str, stored: str) -> bool:
+        checked.append(password)
+        return False
+
+    ctx = fresh_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        await admin_browser(ctx, client)
+        monkeypatch.setattr(web_auth_local, "verify_password", verify)
+        answers = await asyncio.gather(
+            *(password_login(Browser(client), "root", f"guess number {i}") for i in range(30))
+        )
+    statuses = sorted(status for status, _body, _headers in answers)
+    assert len(checked) == web_auth_local.ACCOUNT_FAILURES
+    assert statuses == [401] * 5 + [429] * 25
+
+
+def test_an_ipv6_client_is_limited_by_its_slash_64() -> None:
+    assert address_key("2001:db8:1:2:aaaa::1") == address_key("2001:db8:1:2:ffff::9")
+    assert address_key("2001:db8:1:2::1") == "2001:db8:1:2::/64"
+    assert address_key("2001:db8:1:3::1") != address_key("2001:db8:1:2::1")
+    assert address_key("::ffff:192.0.2.7") == "192.0.2.7"
+    assert address_key("192.0.2.7") == "192.0.2.7"
+    assert address_key("") == ""
+
+
+def test_a_released_attempt_is_given_back() -> None:
+    limiter = FailureLimiter(Clock(), limit=2, window_seconds=60)
+    limiter.fail("a")
+    limiter.fail("a")
+    assert limiter.retry_after("a") > 0
+    limiter.release("a")
+    assert limiter.retry_after("a") == 0
+    limiter.release("a")
+    limiter.release("a")
+    assert len(limiter) == 0
 
 
 @pytest.mark.asyncio

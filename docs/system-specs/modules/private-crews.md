@@ -1125,9 +1125,12 @@ same scrypt against a fixed hash, so timing does not tell them apart.
 `POST /auth/password` (`username` or email, `password`, `next`; form or JSON)
 signs in while `auth.local_login` is on (default on). It refuses another
 `Origin`, and limits failures in memory to five per account and twenty per
-client address in a sliding fifteen minutes (bounded to 10,000 keys, read from
-the injected clock); a limited try answers `429` with `Retry-After` and is not
-checked at all. The session is the same web session an identity provider's
+client address in a sliding fifteen minutes (an IPv6 address counted as its
+`/64`, `passwords.address_key`; bounded to 10,000 keys, read from the injected
+clock); a limited try answers `429` with `Retry-After` and is not checked at all.
+Each try is counted before the password check awaits and given back when it
+succeeds, so a burst of parallel tries gets no more guesses than the limit. The
+setup code's per-address limit keys addresses the same way. The session is the same web session an identity provider's
 sign-in makes. `POST /auth/password/link` names the account a link is for and
 `POST /auth/password/set` spends it. A local member changes their own password
 with `POST /api/v1/me/password`.

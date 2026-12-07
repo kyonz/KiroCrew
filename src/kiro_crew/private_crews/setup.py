@@ -47,6 +47,7 @@ from kiro_crew.private_crews.passwords import (
     MIN_PASSWORD_CHARS,
     FailureLimiter,
     PasswordPolicyError,
+    address_key,
     hash_password,
 )
 from kiro_crew.private_crews.secret_box import SecretBox, SecretBoxError
@@ -231,7 +232,7 @@ async def complete_setup(request: web.Request) -> web.StreamResponse:
     if not await state.needed(ctx):
         raise ApiError(409, "already_set_up", "This server already has an administrator.")
     if not code_exempt(request, ctx.config):
-        address = request.remote or ""
+        address = address_key(request.remote or "")
         wait = state.failures.retry_after(address)
         if wait:
             raise ApiError(429, "rate_limited", "Too many wrong setup codes. Wait and try again.")

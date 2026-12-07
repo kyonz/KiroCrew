@@ -13,7 +13,13 @@
 * :class:`FailureLimiter` counts failures per key (an account, a client address)
   in a sliding window and refuses further tries once a key reaches its limit,
   until its oldest failure leaves the window. It holds at most ``max_keys``
-  keys, dropping the least recently failed, and reads an injected clock.
+  keys, dropping the least recently failed, and reads an injected clock. A
+  caller counts an attempt (:meth:`FailureLimiter.fail`) before any ``await``
+  that checks it and gives it back (:meth:`FailureLimiter.release`) when it
+  succeeds, so a burst of parallel tries cannot all pass the check first.
+* :func:`address_key` is the key for a client address: an IPv6 address counts
+  as its ``/64``, which one host or subscriber holds, so rotating addresses
+  inside it does not reset the limit.
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import ipaddress
 import os
 from collections import OrderedDict, deque
 from typing import Callable
@@ -152,5 +159,30 @@ class FailureLimiter:
         while len(self._failures) > self._max_keys:
             self._failures.popitem(last=False)
 
+    def release(self, key: str) -> None:
+        """Give back the newest attempt counted for ``key``: it turned out a success."""
+        times = self._failures.get(key)
+        if times:
+            times.pop()
+            if not times:
+                del self._failures[key]
+
     def clear(self, key: str) -> None:
         self._failures.pop(key, None)
+
+
+#: The prefix an IPv6 client address is counted under.
+IPV6_LIMIT_PREFIX = 64
+
+
+def address_key(address: str) -> str:
+    """The limiter key of a client ``address``: an IPv6 one as its ``/64``."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, IPV6_LIMIT_PREFIX), strict=False))
+    return str(ip)

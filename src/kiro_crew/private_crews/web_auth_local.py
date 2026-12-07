@@ -6,8 +6,11 @@ this server (a sign-in form on another site must not sign a browser in):
 * ``POST /auth/password`` (form or JSON: ``username``, ``password``, ``next``)
   signs in. It exists while ``auth.local_login`` is on. Failures are limited per
   account and per client address (:class:`FailureLimiter`: five per account and
-  twenty per address in fifteen minutes); a limited try answers 429 with
-  ``Retry-After`` and is not checked at all, so the limit also stops guessing.
+  twenty per address, an IPv6 address counted as its ``/64``, in fifteen
+  minutes); a limited try answers 429 with ``Retry-After`` and is not checked at
+  all, so the limit also stops guessing. Each try is counted before its password
+  is checked off the event loop and given back when it succeeds, so a burst of
+  parallel tries gets no more guesses than the same tries one by one.
   An unknown username, an account without a password and a wrong password give
   the same answer in the same time.
 * ``POST /auth/password/link`` (JSON ``token``) names the account a one-time
@@ -36,6 +39,7 @@ from kiro_crew.private_crews.passwords import (
     MAX_PASSWORD_CHARS,
     FailureLimiter,
     PasswordPolicyError,
+    address_key,
     hash_password,
     verify_password,
 )
@@ -102,7 +106,7 @@ async def password_login(request: web.Request) -> web.StreamResponse:
     limits: LocalLogin = ctx.extras[EXTRA_KEY]
     fields = await _fields(request)
     key = normalize_username(fields.get("username", ""))
-    address = request.remote or ""
+    address = address_key(request.remote or "")
     wait = max(limits.addresses.retry_after(address), limits.accounts.retry_after(key))
     if wait:
         await _audit(ctx, "auth", "auth.refused", reason="rate_limited", provider=LOCAL_PROVIDER)
@@ -111,16 +115,18 @@ async def password_login(request: web.Request) -> web.StreamResponse:
         )
         response.headers["Retry-After"] = str(max(1, math.ceil(wait)))
         return response
+    # Counted before the first await, so every parallel try sees the ones before it.
+    limits.addresses.fail(address)
+    if key:
+        limits.accounts.fail(key)
     record = await ctx.store.call(ctx.store.local_login_record, key)
     stored = record[1] if record is not None else ""
     ok = await asyncio.to_thread(verify_password, fields.get("password", ""), stored)
     member = await ctx.store.call(ctx.store.member, record[0]) if ok and record else None
     if not isinstance(member, Member):
-        limits.addresses.fail(address)
-        if key:
-            limits.accounts.fail(key)
         await _audit(ctx, "auth", "auth.refused", reason="bad_password", provider=LOCAL_PROVIDER)
         return _refusal(request, 401, "bad_credentials", BAD_LOGIN)
+    limits.addresses.release(address)
     limits.accounts.clear(key)
     return await complete_sign_in(
         request,
