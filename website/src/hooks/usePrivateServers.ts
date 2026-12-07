@@ -130,11 +130,11 @@ export function privateServerRefusalText(code: string, fallback?: string): strin
     case 'UNREACHABLE': return i18nT('components.privateServers.refusal_unreachable')
     case 'SIGNED_OUT': return i18nT('components.privateServers.refusal_signed_out')
     case 'FLOW_EXPIRED': return i18nT('components.privateServers.refusal_flow_expired')
-    case 'invalid_grant': return i18nT('components.privateServers.refusal_invalid_code')
+    case 'INVALID_CODE': return i18nT('components.privateServers.refusal_invalid_code')
     case 'ACCESS_DENIED': return i18nT('components.privateServers.refusal_declined')
     case 'TOO_MANY_SERVERS': return i18nT('components.privateServers.refusal_too_many')
     case 'POPUP_BLOCKED': return i18nT('components.relayCrews.refusal_popup_blocked')
-    case 'not_found': return i18nT('components.privateServers.refusal_crew_gone')
+    case 'CREW_NOT_FOUND': return i18nT('components.privateServers.refusal_crew_gone')
     default: return fallback || i18nT('components.privateServers.refusal_generic')
   }
 }

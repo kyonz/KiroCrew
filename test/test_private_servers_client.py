@@ -311,7 +311,8 @@ async def test_a_wrong_code_is_the_servers_refusal(env: Env) -> None:
         "/api/private-servers/connect/finish",
         {"state": started["state"], "code": "pcc_not-a-code"},
     )
-    assert status == 400 and answer["code"] == "invalid_grant"
+    assert status == 400 and answer["code"] == "INVALID_CODE"
+    assert (await env.status_of(started["state"]))["code"] == "INVALID_CODE"
     assert store.servers() == []
 
 
@@ -384,7 +385,7 @@ async def test_open_refuses_a_crew_the_person_cannot_open(env: Env) -> None:
     status, answer = await env.call(
         "POST", f"/api/private-servers/{server['id']}/open", {"crewId": other.id}
     )
-    assert status == 404 and answer["code"] == "not_found"
+    assert status == 404 and answer["code"] == "CREW_NOT_FOUND"
 
 
 @pytest.mark.asyncio

@@ -113,7 +113,7 @@ describe('PrivateServersSection: connect', () => {
         server: { url: URL_A, productName: 'Example Crews', accentColor: null, logoUrl: null, providers: [] },
       })),
       http.post('*/api/private-servers/connect/finish', () =>
-        HttpResponse.json({ error: 'invalid code', code: 'invalid_grant' }, { status: 400 })),
+        HttpResponse.json({ error: 'invalid code', code: 'INVALID_CODE' }, { status: 400 })),
     )
     vi.spyOn(window, 'open').mockReturnValue(fakeTab() as unknown as Window)
     renderWithProviders(<PrivateServersSection />)

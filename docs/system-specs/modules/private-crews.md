@@ -835,7 +835,10 @@ forgets the server. A server holds no token the gateway forgot: connecting a
 server again revokes the token it replaces (best effort), and a token the
 gateway cannot keep is revoked at once, settling the connect `failed` with
 `TOO_MANY_SERVERS` (checked before anything is written; at most 16 servers) or
-`NOT_SAVED` (the vault or config could not be written).
+`NOT_SAVED` (the vault or config could not be written). Every code these routes
+answer is upper case: a refusal the server answered with its own lower-case code
+is mapped (`invalid_grant` → `INVALID_CODE`, `not_found` → `CREW_NOT_FOUND`, any
+other upper-cased, such as `TOKEN_LIMIT`).
 
 The client side is the gateway's (`kiro_crew.private_servers`, described in
 [remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with

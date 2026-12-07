@@ -82,6 +82,12 @@ _STATUS = {
     "NOT_FOUND": 404,
     "NOT_SAVED": 500,
 }
+#: The server's own lower-case refusals, in this surface's upper-case codes. Any
+#: other server code is upper-cased as it is.
+_SERVER_CODES = {
+    "invalid_grant": "INVALID_CODE",
+    "not_found": "CREW_NOT_FOUND",
+}
 _T = TypeVar("_T")
 #: This dashboard's connects in progress. They live on the app, so no module
 #: state outlives the app that served the connect.
@@ -100,14 +106,19 @@ def _error(error: str, code: str, status: Optional[int] = None) -> web.Response:
     )
 
 
+def _code_of(exc: Any) -> str:
+    """The code a :class:`~kiro_crew.private_servers.client.ServerRefused` answers with."""
+    code = str(exc.code)
+    return code if code in _STATUS else _SERVER_CODES.get(code, code.upper())
+
+
 def _refused(exc: Any) -> web.Response:
     """A :class:`~kiro_crew.private_servers.client.ServerRefused` as an answer."""
-    code = exc.code
-    if code in _STATUS:
-        return _error(str(exc), code)
+    if exc.code in _STATUS:
+        return _error(str(exc), exc.code)
     # The server's own refusal (invalid_grant, token_limit, not_found...).
     status = exc.status if isinstance(exc.status, int) and 400 <= exc.status < 500 else 502
-    return _error(str(exc), code, status)
+    return _error(str(exc), _code_of(exc), status)
 
 
 async def _off_loop(func: Callable[..., _T], /, *args: Any) -> _T:
@@ -292,7 +303,7 @@ async def _finish(
         token = await client.exchange_code(flow.url, code, flow.verifier, flow.redirect_uri)
     except client.ServerRefused as exc:
         logger.info("private servers: connect -> %s", exc.code)
-        table.settle(flow.state, {"status": "failed", "error": str(exc), "code": exc.code})
+        table.settle(flow.state, {"status": "failed", "error": str(exc), "code": _code_of(exc)})
         return None, _refused(exc)
     conn = store.Connection(
         token=token.secret,
