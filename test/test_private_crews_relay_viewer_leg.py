@@ -535,5 +535,8 @@ async def test_a_relayed_request_records_activity_at_most_every_30_seconds(
         await side.recv_type("request-end")
         await _answer(side, frame["id"])
         await await_until(pending)
+    # Noted per request, written together: nothing reaches the records until a flush.
+    assert store.crew(setup.crew.id).last_activity_at == 0  # type: ignore[union-attr]
+    await setup.server.hub.flush_touches()
     record = store.crew(setup.crew.id)
     assert record is not None and record.last_activity_at == clock.now - 1

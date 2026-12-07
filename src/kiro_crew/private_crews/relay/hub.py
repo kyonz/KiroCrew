@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 #: A Crew's last relayed request is recorded at most this often.
 TOUCH_INTERVAL_SECONDS = 30.0
+#: Recorded requests are written together, one transaction this often, so a
+#: server relaying for thousands of Crews makes one write where it made one per Crew.
+TOUCH_FLUSH_SECONDS = 5.0
 #: Crews whose last touch the hub remembers; the oldest is forgotten past it.
 TOUCH_TRACKED_CREWS = 100_000
 
@@ -46,6 +49,8 @@ class RelayHubImpl:
         self._monotonic = monotonic
         self._connections: dict[str, "HostConnection"] = {}
         self._touched: dict[str, float] = {}
+        #: Touches not written yet: each Crew's latest request time, by the clock.
+        self._pending_touches: dict[str, float] = {}
 
     # -- RelayHub ---------------------------------------------------------------------
     def is_connected(self, endpoint_id: str) -> bool:
@@ -93,8 +98,12 @@ class RelayHubImpl:
         )
 
     # -- the viewer leg ---------------------------------------------------------------
-    async def touch(self, crew_id: str) -> None:
-        """Record a relayed request for *crew_id*, at most once per touch interval."""
+    def touch(self, crew_id: str) -> None:
+        """Note a relayed request for *crew_id*, at most once per touch interval.
+
+        The note is written by :meth:`flush_touches`, which the relay runs every
+        :data:`TOUCH_FLUSH_SECONDS`; the idle stop it feeds counts in minutes.
+        """
         now = self._monotonic()
         last = self._touched.pop(crew_id, None)
         if last is not None and now - last < TOUCH_INTERVAL_SECONDS:
@@ -103,12 +112,27 @@ class RelayHubImpl:
         self._touched[crew_id] = now
         while len(self._touched) > TOUCH_TRACKED_CREWS:
             self._touched.pop(next(iter(self._touched)))
-        await self.ctx.store.call(self.ctx.store.touch_crew, crew_id)
+        self._pending_touches[crew_id] = self.ctx.clock()
+
+    async def flush_touches(self) -> None:
+        """Write every noted request in one transaction."""
+        pending, self._pending_touches = self._pending_touches, {}
+        if pending:
+            await self.ctx.store.call(self.ctx.store.touch_crews, pending)
+
+    async def flush_touches_forever(self, interval: float = TOUCH_FLUSH_SECONDS) -> None:
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await self.flush_touches()
+            except Exception:  # noqa: BLE001 - the next flush tries again
+                logger.exception("relay: recording Crew activity failed")
 
     # -- lifecycle --------------------------------------------------------------------
     async def close_all(self, code: int = 1001, reason: str = "the server is stopping") -> None:
         conns = list(self._connections.values())
         await asyncio.gather(*(c.close(code, reason) for c in conns), return_exceptions=True)
+        await self.flush_touches()
 
 
 def _mark_connected(store: Store, crew_id: str, now: float) -> None:

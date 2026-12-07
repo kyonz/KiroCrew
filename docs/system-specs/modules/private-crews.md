@@ -370,7 +370,10 @@ injected. A Crew is `running` only while it holds a host connection
 (`hub.is_connected`, which the relay hub decides); a sandbox up without one is
 `provisioning` or `starting`. A connected Crew with no relayed request (and no
 new connection) for `idle_stop_minutes` is stopped and its `desired` set to
-`stopped` (`0` turns this off); the next `open` starts it again. While connected,
+`stopped` (`0` turns this off); the next `open` starts it again. The relay hub
+notes a Crew's activity in memory (at most once per 30 s per Crew) and writes the
+noted Crews' `last_activity_at` in one statement every `TOUCH_FLUSH_SECONDS`
+(5 s) and when it closes. While connected,
 a backend whose sandboxes end on their own (E2B) is kept alive. An unknown profile
 or backend, or an identity that cannot be used (section 2), makes the Crew
 `failed` with a detail that names it. `restart` stops a sandbox that is up and
@@ -711,7 +714,10 @@ the launch contract, so a hosted Crew allows exactly these origins.
 
 `build_context(config)` opens the records and the signing key; `build_app(ctx)`
 assembles the parts; `serve(config)` runs it (TLS from `tls_cert`/`tls_key`, a
-periodic `store.prune`, an access log that never carries a query). The order is the
+listen backlog of `LISTEN_BACKLOG` so every Crew redialling after a restart is
+queued, the collector tuned by `tune_gc`, an access log that never carries a
+query). `build_app`'s upkeep starts the store's checkpointer and a `store.prune`
+loop that deletes expired rows in bounded batches, yielding between them. The order is the
 seam each part codes against:
 
 1. The front middleware answers `/healthz`, reads `X-Forwarded-For` and
@@ -898,7 +904,9 @@ The store's schema is the ordered list `store.MIGRATIONS`; a database records ho
 many steps it has taken in `meta.schema` and takes the rest at open, each step
 in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
 `vault`, `local_accounts` and `password_links`; step 3 adds `crews.run_as`
-(default `owner`) and `member_credentials`. A new table or column is a new
+(default `owner`) and `member_credentials`; step 4 adds the indexes the hot
+lookups need (runner work by Crew, viewer and web sessions and tickets by
+member, audit by target) and `leader_leases`. A new table or column is a new
 step at the end, never an edit to an earlier one. A database from a newer server
 (more steps than this one knows) is refused.
 
@@ -935,3 +943,4 @@ key out with `no-kiro-key`) starts with the person's own Kiro API key: stored
 or not, its hint, and *Save* or *Remove*; the key is typed into a secret field
 and never shown again. The component `kc-kiro-key` is the same card for a
 console.
+

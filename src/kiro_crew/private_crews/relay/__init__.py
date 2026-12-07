@@ -13,7 +13,9 @@ checks access tokens against (``/.well-known/jwks.json``) onto the server's app.
 
 from __future__ import annotations
 
-from typing import Optional
+import asyncio
+import contextlib
+from typing import AsyncIterator, Optional
 
 from aiohttp import web
 
@@ -70,6 +72,14 @@ def install(
     async def _close_host_connections(_app: web.Application) -> None:
         await hub.close_all()
 
+    async def _record_activity(_app: web.Application) -> AsyncIterator[None]:
+        task = asyncio.create_task(hub.flush_touches_forever(), name="relay-activity")
+        yield
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
     app.on_shutdown.append(_close_host_connections)
     app.on_cleanup.append(_close_host_connections)
+    app.cleanup_ctx.append(_record_activity)
     return hub

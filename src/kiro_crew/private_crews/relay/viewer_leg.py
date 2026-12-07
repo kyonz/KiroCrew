@@ -515,7 +515,7 @@ async def serve_crew_host(
         headers = forwarded_headers(request, ctx, websocket=websocket)
     except _HeadersTooLarge:
         return _json_error(431, "headers_too_large", "The request's headers are too large.")
-    await hub.touch(viewer.crew.id)
+    hub.touch(viewer.crew.id)
     head = {"path": split[0], "query": split[1], **_person(ctx, request, viewer)}
     if websocket:
         return await _relay_websocket(request, conn, head, headers)

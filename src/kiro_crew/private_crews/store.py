@@ -1,10 +1,19 @@
 """The server's records: members, Crews, shares, credentials, runners and audit.
 
 One SQLite database, ``<server home>/state.db``, in WAL mode, owner-only. Every
-method is synchronous and short; async callers go through :meth:`Store.call`,
-which runs it on a worker thread, so the event loop never waits on a disk write.
-One lock serializes every statement, so a check and the write it guards (a lease
-held by another instance, a single-use ticket) are one atomic step.
+method is synchronous and short: an indexed lookup or a write of a few rows,
+never a scan that grows with the number of Crews on a request's path. Async
+callers go through :meth:`Store.call`, which runs the method right on the event
+loop. In WAL mode with ``synchronous = NORMAL`` a commit appends to the WAL file
+and never waits for the disk; the one step that does, the checkpoint, runs on
+the :class:`Checkpointer` thread with its own connection once the server starts
+it (:meth:`Store.start_checkpointer`), so the event loop never waits on an
+``fsync``. Running inline is what lets one process serve thousands of Crews: a
+hop to a worker thread for each read costs more than the read, and under load
+the worker threads queue behind the interpreter lock while the event loop works.
+One lock still serializes every statement for a caller on another thread, so a
+check and the write it guards (a lease held by another instance, a single-use
+ticket) are one atomic step either way.
 
 A secret is never stored: crew keys, API tokens, runner tokens, registration
 tokens, tickets and session ids are kept as their SHA-256 (``ids.secret_digest``),
@@ -24,7 +33,6 @@ the keys members store), mixed into :class:`Store`.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import sqlite3
 import threading
@@ -37,6 +45,7 @@ from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import CREW_KINDS, RUN_AS_OWNER
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
+from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
 from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
 from kiro_crew.relay_client.access_token import EmbedGrant
@@ -46,6 +55,17 @@ DB_FILE = "state.db"
 AUDIT_PAGE_MAX = 500
 #: Audit rows older than this are pruned by :meth:`Store.prune`.
 AUDIT_RETENTION_SECONDS = 400 * 86400
+#: Rows one :meth:`Store.prune` statement deletes at most, so a pass of upkeep
+#: never holds the event loop for long; the caller repeats until it is done.
+PRUNE_BATCH_ROWS = 2000
+#: How often the :class:`Checkpointer` copies the WAL back into the database.
+CHECKPOINT_INTERVAL_SECONDS = 1.0
+#: SQLite's own default, restored when the checkpointer stops.
+WAL_AUTOCHECKPOINT_PAGES = 1000
+#: The WAL file is truncated back to this size after a checkpoint.
+WAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
+#: An API token's ``last_used_at`` is written at most this often.
+TOKEN_USE_RECORD_SECONDS = 60.0
 
 ROLE_MEMBER = "member"
 ROLE_ADMIN = "admin"
@@ -206,6 +226,19 @@ CREATE TABLE IF NOT EXISTS audit (
 CREATE INDEX IF NOT EXISTS audit_at ON audit (at);
 """
 
+SCALE_SCHEMA = """
+CREATE INDEX IF NOT EXISTS runner_work_crew ON runner_work (crew_id, id);
+CREATE INDEX IF NOT EXISTS viewer_sessions_member ON viewer_sessions (member_id);
+CREATE INDEX IF NOT EXISTS web_sessions_member ON web_sessions (member_id);
+CREATE INDEX IF NOT EXISTS tickets_member ON tickets (member_id);
+CREATE INDEX IF NOT EXISTS audit_target ON audit (target, id);
+CREATE TABLE IF NOT EXISTS leader_leases (
+    name TEXT PRIMARY KEY,
+    holder TEXT NOT NULL,
+    expires_at REAL NOT NULL
+);
+"""
+
 #: Every schema step, in order; a database at version N has taken the first N.
 MIGRATIONS: tuple[str, ...] = (
     _SCHEMA,
@@ -213,6 +246,9 @@ MIGRATIONS: tuple[str, ...] = (
     SETTINGS_SCHEMA + ACCOUNTS_SCHEMA,
     # Whose identity each Crew runs on, and the keys members store for their own.
     CREDENTIALS_SCHEMA,
+    # Indexes for the lookups that ran as scans (a Crew's runner work, a member's
+    # sessions, one Crew's audit trail) and the reconciler's leader lease.
+    SCALE_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -539,11 +575,13 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             str(self.path), check_same_thread=False, isolation_level=None, timeout=30
         )
         self._db.row_factory = sqlite3.Row
+        self._checkpointer: Optional[Checkpointer] = None
         with self._lock:
             self._db.execute("PRAGMA foreign_keys = ON")
             if str(self.path) != ":memory:":
                 self._db.execute("PRAGMA journal_mode = WAL")
             self._db.execute("PRAGMA synchronous = NORMAL")
+            self._db.execute(f"PRAGMA journal_size_limit = {WAL_SIZE_LIMIT_BYTES}")
             self._migrate()
             self._add_missing_columns()
         if str(self.path) != ":memory:":
@@ -583,12 +621,35 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         return cls(Path(home) / DB_FILE, clock=clock)
 
     def close(self) -> None:
+        self.stop_checkpointer()
         with self._lock:
             self._db.close()
 
     async def call(self, method: Callable[..., T], *args: Any, **kwargs: Any) -> T:
-        """Run one of this store's methods on a worker thread."""
-        return await asyncio.to_thread(method, *args, **kwargs)
+        """Run one of this store's methods (or a function of a few of them) now.
+
+        Inline on the event loop: see the module docstring for why that never
+        waits on the disk. ``method`` must stay short; one that scans every
+        Crew does not belong on a request's path.
+        """
+        return method(*args, **kwargs)
+
+    def start_checkpointer(self, interval: float = CHECKPOINT_INTERVAL_SECONDS) -> None:
+        """Move WAL checkpoints (the only step that syncs the disk) to their own thread."""
+        if str(self.path) == ":memory:" or self._checkpointer is not None:
+            return
+        self._checkpointer = Checkpointer(self.path, interval)
+        with self._lock:
+            self._db.execute("PRAGMA wal_autocheckpoint = 0")
+        self._checkpointer.start()
+
+    def stop_checkpointer(self) -> None:
+        checkpointer, self._checkpointer = self._checkpointer, None
+        if checkpointer is None:
+            return
+        checkpointer.stop()
+        with self._lock:
+            self._db.execute(f"PRAGMA wal_autocheckpoint = {WAL_AUTOCHECKPOINT_PAGES}")
 
     # -- plumbing -------------------------------------------------------------------
     def _tx(self) -> "_Transaction":
@@ -787,12 +848,15 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         """Crews ``member`` owns, then team Crews shared with them or their groups."""
         groups = list(member.groups)
         marks = ",".join("?" for _ in groups) or "''"
+        # Each arm is an index lookup (crews_owner, shares_grantee), so the cost
+        # follows what the member can see, never how many Crews the server holds.
         rows = self._all(
-            "SELECT DISTINCT c.* FROM crews c LEFT JOIN shares s ON s.crew_id = c.id"
-            " WHERE c.owner_id = ? OR (c.kind = 'team' AND ("
-            " (s.grantee_type = 'member' AND s.grantee = ?)"
-            f" OR (s.grantee_type = 'group' AND s.grantee IN ({marks}))))"
-            " ORDER BY c.owner_id = ? DESC, c.name",
+            "SELECT * FROM (SELECT * FROM crews WHERE owner_id = ?"
+            " UNION SELECT c.* FROM shares s JOIN crews c ON c.id = s.crew_id"
+            " WHERE c.kind = 'team' AND s.grantee_type = 'member' AND s.grantee = ?"
+            " UNION SELECT c.* FROM shares s JOIN crews c ON c.id = s.crew_id"
+            f" WHERE c.kind = 'team' AND s.grantee_type = 'group' AND s.grantee IN ({marks}))"
+            " ORDER BY owner_id = ? DESC, name",
             (member.id, member.id, *groups, member.id),
         )
         return [_crew(r) for r in rows]
@@ -846,7 +910,17 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
 
     def touch_crew(self, crew_id: str) -> None:
         """Record a relayed request now: the idle stop counts from the last one."""
-        self._run("UPDATE crews SET last_activity_at = ? WHERE id = ?", (self.clock(), crew_id))
+        self.touch_crews({crew_id: self.clock()})
+
+    def touch_crews(self, touched: dict[str, float]) -> None:
+        """Record the last relayed request of each Crew in ``touched``, in one transaction."""
+        if not touched:
+            return
+        with self._tx() as db:
+            db.executemany(
+                "UPDATE crews SET last_activity_at = ? WHERE id = ? AND last_activity_at < ?",
+                [(at, crew_id, at) for crew_id, at in touched.items()],
+            )
 
     def delete_crew(self, crew_id: str) -> bool:
         return self._run("DELETE FROM crews WHERE id = ?", (crew_id,)) > 0
@@ -1024,13 +1098,16 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         now = self.clock()
         digest = ids.secret_digest(secret)
         row = self._one(
-            "SELECT m.* FROM members m JOIN api_tokens t ON t.member_id = m.id"
+            "SELECT m.*, t.last_used_at AS token_used_at FROM members m"
+            " JOIN api_tokens t ON t.member_id = m.id"
             " WHERE t.digest = ? AND (t.expires_at = 0 OR t.expires_at > ?)",
             (digest, now),
         )
         if row is None:
             return None
-        self._run("UPDATE api_tokens SET last_used_at = ? WHERE digest = ?", (now, digest))
+        # A script calling every second must not cost a write each time.
+        if now - row["token_used_at"] >= TOKEN_USE_RECORD_SECONDS:
+            self._run("UPDATE api_tokens SET last_used_at = ? WHERE digest = ?", (now, digest))
         return _member(row)
 
     def delete_api_token(self, member_id: str, token_id: str) -> bool:
@@ -1225,12 +1302,12 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
 
     def runner_load(self) -> dict[str, int]:
         """Crews each runner holds now: placed there and not stopped."""
-        counts: dict[str, int] = {}
-        for crew in self.all_crews():
-            runner_id = crew.sandbox.get("runner_id")
-            if isinstance(runner_id, str) and crew.state != "stopped":
-                counts[runner_id] = counts.get(runner_id, 0) + 1
-        return counts
+        rows = self._all(
+            "SELECT json_extract(sandbox_json, '$.runner_id') AS runner_id, COUNT(*) AS n"
+            " FROM crews WHERE state != 'stopped'"
+            " AND json_type(sandbox_json, '$.runner_id') = 'text' GROUP BY 1"
+        )
+        return {str(r["runner_id"]): int(r["n"]) for r in rows}
 
     def enqueue_work(
         self, runner_id: str, crew_id: str, action: str, payload: dict[str, Any]
@@ -1288,6 +1365,31 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         )
         return [_work(r) for r in rows]
 
+    # -- leader leases ---------------------------------------------------------------
+    def hold_leader(self, name: str, holder: str, ttl: float) -> bool:
+        """Take or keep the lease ``name`` for ``holder``; ``False`` while another holds it.
+
+        Lets several server processes share one database while only one of them
+        runs a loop that must run once (the sandbox reconciler).
+        """
+        now = self.clock()
+        with self._tx() as db:
+            row = db.execute(
+                "SELECT holder, expires_at FROM leader_leases WHERE name = ?", (name,)
+            ).fetchone()
+            if row is not None and row["holder"] != holder and row["expires_at"] > now:
+                return False
+            db.execute(
+                "INSERT INTO leader_leases (name, holder, expires_at) VALUES (?, ?, ?)"
+                " ON CONFLICT (name) DO UPDATE SET holder = excluded.holder,"
+                " expires_at = excluded.expires_at",
+                (name, holder, now + ttl),
+            )
+        return True
+
+    def release_leader(self, name: str, holder: str) -> None:
+        self._run("DELETE FROM leader_leases WHERE name = ? AND holder = ?", (name, holder))
+
     # -- audit ----------------------------------------------------------------------
     def audit(self, actor: str, action: str, target: str = "", **detail: Any) -> None:
         """Record one access decision. ``detail`` never carries a secret."""
@@ -1318,22 +1420,39 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         ]
 
     # -- upkeep ---------------------------------------------------------------------
-    def prune(self) -> None:
-        """Drop expired sessions, tickets, registration tokens and old audit rows."""
+    def prune(self, batch: int = PRUNE_BATCH_ROWS) -> bool:
+        """Drop expired sessions, tickets, registration tokens and old audit rows.
+
+        Deletes at most ``batch`` rows from each table per call and returns
+        whether any table had more, so upkeep calls it again (yielding in
+        between) until it returns ``False``.
+        """
         now = self.clock()
-        with self._tx() as db:
-            db.execute("DELETE FROM web_sessions WHERE expires_at <= ?", (now,))
-            db.execute("DELETE FROM viewer_sessions WHERE expires_at <= ?", (now,))
-            db.execute("DELETE FROM tickets WHERE expires_at <= ?", (now,))
-            db.execute("DELETE FROM password_links WHERE expires_at <= ?", (now,))
-            db.execute("DELETE FROM registration_tokens WHERE expires_at <= ?", (now,))
-            db.execute("DELETE FROM api_tokens WHERE expires_at != 0 AND expires_at <= ?", (now,))
-            db.execute("DELETE FROM leases WHERE expires_at <= ?", (now,))
-            db.execute("DELETE FROM audit WHERE at <= ?", (now - AUDIT_RETENTION_SECONDS,))
-            db.execute(
-                "DELETE FROM runner_work WHERE state IN ('done', 'failed') AND created_at <= ?",
+        expired: tuple[tuple[str, str, tuple[Any, ...]], ...] = (
+            ("web_sessions", "expires_at <= ?", (now,)),
+            ("viewer_sessions", "expires_at <= ?", (now,)),
+            ("tickets", "expires_at <= ?", (now,)),
+            ("password_links", "expires_at <= ?", (now,)),
+            ("registration_tokens", "expires_at <= ?", (now,)),
+            ("api_tokens", "expires_at != 0 AND expires_at <= ?", (now,)),
+            ("leases", "expires_at <= ?", (now,)),
+            ("audit", "at <= ?", (now - AUDIT_RETENTION_SECONDS,)),
+            (
+                "runner_work",
+                "state IN ('done', 'failed') AND created_at <= ?",
                 (now - 7 * 86400,),
-            )
+            ),
+        )
+        more = False
+        with self._tx() as db:
+            for table, where, args in expired:
+                deleted = db.execute(
+                    f"DELETE FROM {table} WHERE rowid IN"
+                    f" (SELECT rowid FROM {table} WHERE {where} LIMIT ?)",
+                    (*args, batch),
+                ).rowcount
+                more = more or deleted >= batch
+        return more
 
 
 class _Transaction:

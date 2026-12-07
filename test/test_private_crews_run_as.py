@@ -197,14 +197,15 @@ def test_a_version_two_database_gains_run_as_and_keeps_its_crews(tmp_path: Path)
         tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
         assert "member_credentials" in tables
         version = store._one("SELECT value FROM meta WHERE key = 'schema'")
-        assert version["value"] == str(store_module.SCHEMA_VERSION) == "3"
+        assert version["value"] == str(store_module.SCHEMA_VERSION) == "4"
     finally:
         store.close()
 
 
-def test_the_new_step_is_its_own_and_last() -> None:
-    assert "member_credentials" in store_module.MIGRATIONS[-1]
-    assert all("member_credentials" not in step for step in store_module.MIGRATIONS[:-1])
+def test_the_credentials_step_is_its_own_third_step() -> None:
+    assert "member_credentials" in store_module.MIGRATIONS[2]
+    steps = store_module.MIGRATIONS[:2] + store_module.MIGRATIONS[3:]
+    assert all("member_credentials" not in step for step in steps)
 
 
 # -- the member's own key ---------------------------------------------------------------

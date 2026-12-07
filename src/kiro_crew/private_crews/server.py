@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
 import ipaddress
 import logging
 import ssl
@@ -76,6 +77,12 @@ MAX_REQUEST_BYTES = 1024 * 1024
 PRUNE_INTERVAL_SECONDS = 300
 SHUTDOWN_TIMEOUT_SECONDS = 10
 HSTS_MAX_AGE_SECONDS = 365 * 86400
+#: Connections the kernel queues before the server accepts them. aiohttp's 128
+#: overflows when every Crew redials at once after a restart, and a Crew whose
+#: dial is dropped waits out its backoff before it tries again.
+LISTEN_BACKLOG = 4096
+#: The collector's generation thresholds while serving (see ``tune_gc``).
+GC_THRESHOLDS = (10_000, 10, 100)
 
 
 # -- hosts and proxies ----------------------------------------------------------------
@@ -249,7 +256,9 @@ def _has_route(app: web.Application, path: str) -> bool:
 async def _prune_forever(ctx: ServerContext, interval: float) -> None:
     while True:
         try:
-            await ctx.store.call(ctx.store.prune)
+            # One batch per call, so a large backlog never holds the event loop.
+            while await ctx.store.call(ctx.store.prune):
+                await asyncio.sleep(0)
         except Exception:  # noqa: BLE001 - upkeep must outlive one failed pass
             logger.exception("private crews: pruning expired records failed")
         await asyncio.sleep(interval)
@@ -259,11 +268,13 @@ def _upkeep(
     ctx: ServerContext, interval: float
 ) -> Callable[[web.Application], AsyncIterator[None]]:
     async def upkeep(_app: web.Application) -> AsyncIterator[None]:
+        ctx.store.start_checkpointer()
         task = asyncio.create_task(_prune_forever(ctx, interval), name="private-crews-prune")
         yield
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        ctx.store.stop_checkpointer()
 
     return upkeep
 
@@ -321,10 +332,26 @@ def tls_context(config: ServerConfig) -> Optional[ssl.SSLContext]:
     return context
 
 
+def tune_gc() -> None:
+    """Keep the collector's pauses off the relay: fewer, cheaper full collections.
+
+    With thousands of connections held, a full collection walks every object they
+    own and holds the event loop for as long (most of a second at 3000 Crews),
+    stalling every relayed stream at once. Freezing what exists at start takes the
+    imported modules out of every later walk, and a larger first-generation
+    threshold lets a request's short-lived objects die young instead of being
+    promoted into the generation a full collection walks.
+    """
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(*GC_THRESHOLDS)
+
+
 def serve(config: ServerConfig) -> None:
     """Run the server until interrupted; a signal stops it gracefully."""
     ctx = build_context(config)
     app = build_app(ctx)
+    tune_gc()
     setup.announce(ctx)
     tls = tls_context(config)
     scheme = "https" if tls else "http"
@@ -342,6 +369,7 @@ def serve(config: ServerConfig) -> None:
             port=config.listen_port,
             ssl_context=tls,
             shutdown_timeout=SHUTDOWN_TIMEOUT_SECONDS,
+            backlog=LISTEN_BACKLOG,
             access_log_class=AccessLogger,
             print=None,
         )
