@@ -149,3 +149,7 @@ def wire(state: Any, orchestrator: Any) -> None:
     state._quiescence_probe = lambda *, quiet_window_secs: quiescence.assess(
         orchestrator, quiet_window_secs=quiet_window_secs
     )
+    # A hosted Crew's drain holds this same pause (``hosted_drain``).
+    from kiro_crew import hosted_drain
+
+    hosted_drain.wire(state, orchestrator)

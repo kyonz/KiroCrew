@@ -183,6 +183,11 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     background (``record_crew_steer_later``), and a failed one reaches the composer
     over the socket, so it never shows a recorded steer that was only delivered.
     """
+    from kiro_crew.hosted_drain import refuse_send
+
+    refused = refuse_send(request)  # a hosted Crew draining for a restart
+    if refused is not None:
+        return refused
     resp = await _api_chat_send(request)
     pending = request.get(_CREW_PERSON_STEER)
     # Only an accepted send is a steer; its receipt is always a plain 200.

@@ -1025,6 +1025,16 @@ take the hold in `cli.main` after argument parsing.
     counted and listed by kind only.
   - An orchestrator that has no `_in_flight_work_census` (a stub, an edition's
     own) answers with its counts and an empty list.
+- **A hosted Crew drains on the same fence** (`kiro_crew.hosted_drain`). Only a
+  Crew whose launch carries `KIROCREW_PRIVATE_CREWS_DRAIN_SECONDS` gets one
+  (`restart_admission.wire`). It takes the update pause with holder
+  `"hosted_drain"` unless another step holds one, then WAITS on
+  `_in_flight_work_counts` until zero or its bound, unlike the dashboard restart,
+  which refuses. On such a Crew `gateway_runtime.exit_path._on_signal` hands
+  SIGTERM to `hosted_drain.begin_shutdown` and sets the shutdown event only once
+  the drain ends; any other gateway's SIGTERM is unchanged. A dashboard restart
+  asked meanwhile is refused as a pause another step holds. Spec:
+  [private-crews](private-crews.md) section 4, "Draining before a stop".
 - **The dashboard restart takes the same fence.** `updates_apply._restart_gateway`
   calls `DashboardState._restart_admission` (`restart_admission.admit_restart`,
   wired by `restart_admission.wire` when either server entry point starts, the

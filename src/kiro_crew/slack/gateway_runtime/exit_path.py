@@ -685,6 +685,16 @@ def _install_shutdown_signal_handlers(self: GatewayOrchestrator) -> None:
                 _mark_ctrl_c()  # no thread can start: mark inline
             else:
                 self._ctrl_c_marking = marking
+        if sig == signal.SIGTERM:
+            from kiro_crew import hosted_drain
+
+            # A hosted Crew lets its running work finish first (bounded by its
+            # launch's drain); the drain sets the event when it ends.
+            if hosted_drain.begin_shutdown(
+                getattr(self, "dashboard_state", None), shutdown_event.set
+            ):
+                logger.info("SIGTERM: letting running work finish before the shutdown")
+                return
         shutdown_event.set()
 
     for sig in (signal.SIGINT, signal.SIGTERM):

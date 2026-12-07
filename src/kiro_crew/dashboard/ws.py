@@ -15,6 +15,7 @@ from typing import Any, Callable, cast
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from kiro_crew import __version__ as _local_version
+from kiro_crew import hosted_drain as _hosted_drain
 from kiro_crew import shutdown_event
 from kiro_crew.constants import crew_log_enabled
 from kiro_crew.dashboard import guide_tab as _guide_tab
@@ -866,6 +867,8 @@ async def _serve_ws(
         # that stops reading it still fills the buffer the hub's stall check reads.
         release_held(ws)
         await snapshot_send
+        # A Crew draining for a restart says so to a tab that connects meanwhile.
+        await _hosted_drain.send_snapshot(ws, state)
         # After the snapshot (the first frame by contract): ask a capable tab for its watch.
         if ws.get(_ws_hub.FOLD_DELTA_WS_FLAG, False):
             hello = {"type": _ws_hub.FOLD_HELLO_FRAME, "data": _ws_hub.fold_hello_payload(ws)}

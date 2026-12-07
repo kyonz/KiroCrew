@@ -110,10 +110,16 @@ async def _start_aea_tunnel(
 
     if relay_selected(cfg):
         from kiro_crew.dashboard.kiro_relay.ingress import RELAY_INGRESS_APP_KEY
-        from kiro_crew.relay_client.provider import publish_gateway_ingress
+        from kiro_crew.hosted_drain import relay_handler
+        from kiro_crew.relay_client.provider import (
+            publish_drain_handler,
+            publish_gateway_ingress,
+        )
 
         # Import and publish only when selected; non-relay boots load no client.
         publish_gateway_ingress(app.get(RELAY_INGRESS_APP_KEY))
+        # A hosted Crew drains when its server asks; any other Crew offers no drain.
+        publish_drain_handler(relay_handler(state))
 
     # An LTS build ignores the local switch (RFC D3); a tunnel the edition's
     # own provider enables below is not a local source.

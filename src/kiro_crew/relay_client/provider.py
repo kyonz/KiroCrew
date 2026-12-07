@@ -32,6 +32,7 @@ from kiro_crew.relay_client.client import (
     STATE_STOPPED,
     RelayClient,
 )
+from kiro_crew.relay_client.connection import DrainHandler
 from kiro_crew.relay_client.ingress import CrewIngress, LoopbackIngress
 from kiro_crew.relay_client.lease import (
     DEFAULT_LEASE_REGION,
@@ -385,6 +386,22 @@ def gateway_ingress() -> Optional["GatewayRelayIngress"]:
     return _gateway_ingress
 
 
+#: The gateway's drain, published by a Crew a Private Shared Crews server
+#: launched (``kiro_crew.hosted_drain``); ``None`` everywhere else, and then the
+#: client never offers the ``crew-drain`` extension. Process state, as above.
+_gateway_drain: Optional[DrainHandler] = None
+
+
+def publish_drain_handler(handler: Optional[DrainHandler]) -> None:
+    """Record the gateway's drain for the relay client to run when the relay asks."""
+    global _gateway_drain
+    _gateway_drain = handler
+
+
+def gateway_drain_handler() -> Optional[DrainHandler]:
+    return _gateway_drain
+
+
 IngressFactory = Callable[[], CrewIngress]
 
 
@@ -458,12 +475,17 @@ class RelayTunnelProvider:
             return
         self._error = ""
         self._ingress = ingress
+        extra: Dict[str, Any] = {}
+        drain = gateway_drain_handler()
+        if drain is not None:
+            extra["drain"] = drain
         client = self._client_factory(
             host_url=self._settings.host_url,
             crew_url_for=self._settings.crew_url_for,
             token_source=self._tokens,
             ingress=ingress,
             client_version=self._client_version or _crew_version(),
+            **extra,
         )
         client.register_callbacks(on_connect=self._on_connect, on_disconnect=self._on_disconnect)
         self._client = client

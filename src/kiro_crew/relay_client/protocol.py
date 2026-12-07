@@ -194,10 +194,29 @@ _INBOUND_TYPES = frozenset(
         "ws-close",
         "flow-credit",
         "ws-flow",
+        "crew-drain",
     }
 )
 
 _RECONNECT_REASONS = frozenset({"drain", "max-age"})
+
+# ── the Private Shared Crews drain extension (not part of the Kiro relay contract) ──
+#: Offered in ``hello`` only by a Crew a Private Shared Crews server launched,
+#: whose launch environment names a drain bound. Only a relay that lists it in
+#: ``ready`` may send ``crew-drain``, so a relay that does not know it (the Kiro
+#: relay) sees one more offered feature it ignores, and nothing else changes.
+FEATURE_CREW_DRAIN = "crew-drain"
+#: The longest drain one ``crew-drain`` frame may ask for: a day.
+CREW_DRAIN_MAX_SECONDS = 86400
+#: How a drain ended, in ``crew-drained.outcome``: every turn and agent job
+#: finished, or the bound ran out with work still running.
+DRAIN_OUTCOME_DRAINED = "drained"
+DRAIN_OUTCOME_TIMEOUT = "timeout"
+DRAIN_OUTCOMES = (DRAIN_OUTCOME_DRAINED, DRAIN_OUTCOME_TIMEOUT)
+#: What follows a drain: the sandbox comes back (``restart``) or stays down (``stop``).
+DRAIN_REASON_RESTART = "restart"
+DRAIN_REASON_STOP = "stop"
+DRAIN_REASONS = (DRAIN_REASON_RESTART, DRAIN_REASON_STOP)
 
 
 class FrameError(Exception):
@@ -514,6 +533,26 @@ def _check_error(frame: Dict[str, Any]) -> None:
         )
 
 
+def _check_crew_drain(frame: Dict[str, Any]) -> None:
+    seconds = frame.get("deadlineSeconds")
+    if not _is_int(seconds) or not 0 <= seconds <= CREW_DRAIN_MAX_SECONDS:
+        raise FrameError(ERR_INVALID_MESSAGE, "crew-drain.deadlineSeconds is out of range")
+    if "reason" in frame and not isinstance(frame["reason"], str):
+        raise FrameError(ERR_INVALID_MESSAGE, "crew-drain.reason must be a string")
+
+
+def crew_drained_outcome(frame: Dict[str, Any]) -> str:
+    """The ``outcome`` of a ``crew-drained`` frame a Crew sent; :class:`FrameError` if malformed.
+
+    The relay's half of the extension: the frame travels Crew to relay, so the
+    client builds it (:func:`build_crew_drained`) and the relay checks it here.
+    """
+    outcome = frame.get("outcome")
+    if frame.get("type") != "crew-drained" or outcome not in DRAIN_OUTCOMES:
+        raise FrameError(ERR_INVALID_MESSAGE, "crew-drained.outcome must be drained or timeout")
+    return str(outcome)
+
+
 def _check_stream_only(frame: Dict[str, Any]) -> None:
     _stream_id(frame)
 
@@ -540,6 +579,7 @@ _CHECKS = {
     "ws-close": _check_ws_close,
     "flow-credit": _check_flow_credit,
     "ws-flow": _check_ws_flow,
+    "crew-drain": _check_crew_drain,
 }
 
 
@@ -588,14 +628,42 @@ def encode(frame: Dict[str, Any]) -> str:
     return json.dumps(frame, separators=(",", ":"), ensure_ascii=False)
 
 
-def build_hello(*, client_version: str) -> Dict[str, Any]:
+def build_hello(*, client_version: str, extra_features: Tuple[str, ...] = ()) -> Dict[str, Any]:
+    """``hello`` offering :data:`OFFERED_FEATURES`, plus *extra_features* (an extension)."""
+    features = list(OFFERED_FEATURES)
+    features += [f for f in extra_features if f not in features]
     return {
         "type": "hello",
         "protocolVersion": PROTOCOL_VERSION,
         "mode": MODE_HTTP,
-        "features": list(OFFERED_FEATURES),
+        "features": features,
         "client": {"name": "kiro-crew", "version": client_version[:32]},
     }
+
+
+def build_crew_drain(deadline_seconds: int, reason: str = DRAIN_REASON_RESTART) -> Dict[str, Any]:
+    """The relay's ask that the Crew finish its work within *deadline_seconds*.
+
+    *reason* says what follows the drain, so the Crew's dashboard words it.
+    """
+    if not 0 <= deadline_seconds <= CREW_DRAIN_MAX_SECONDS:
+        raise ValueError(f"a drain lasts 0 to {CREW_DRAIN_MAX_SECONDS} seconds")
+    if reason not in DRAIN_REASONS:
+        raise ValueError(f"not a drain reason: {reason}")
+    return {"type": "crew-drain", "deadlineSeconds": deadline_seconds, "reason": reason}
+
+
+def crew_drain_reason(frame: Dict[str, Any]) -> str:
+    """A checked ``crew-drain`` frame's reason; one this side does not know reads as a stop."""
+    reason = frame.get("reason")
+    return reason if reason in DRAIN_REASONS else DRAIN_REASON_STOP
+
+
+def build_crew_drained(outcome: str) -> Dict[str, Any]:
+    """The Crew's answer to ``crew-drain``: how its drain ended."""
+    if outcome not in DRAIN_OUTCOMES:
+        raise ValueError(f"not a drain outcome: {outcome}")
+    return {"type": "crew-drained", "outcome": outcome}
 
 
 def build_flow_credit(stream_id: int, credit: int) -> Dict[str, Any]:

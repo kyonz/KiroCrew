@@ -212,6 +212,8 @@ _TIER0_ALWAYS = frozenset(
         # Dashboard-wide progress signals with no user data.
         "refresh",
         "update_progress",
+        # A hosted Crew's restart phase (``hosted_drain``); no user data.
+        "crew_restart",
         # A harness's model list just filled; the payload is empty.
         "models_changed",
     }
