@@ -646,8 +646,9 @@ sign-in page in a new tab (your organization's single sign-on, a password, or
 whatever the server offers), which then asks *Allow Kiro Crew on <this
 computer> to use your account?*. Allow, and:
 
-* on the computer that runs this Kiro Crew, the tab comes back to Settings and
-  the server shows as connected;
+* on the computer that runs this Kiro Crew, the tab comes back to this
+  gateway, says *Connected*, and the dialog finishes by itself (you can close
+  the tab);
 * anywhere else (a phone, a browser on another computer reaching this
   gateway), the server shows a 12-character code: type it into the dialog.
   The code works once, for five minutes, and only together with a secret this
@@ -657,8 +658,8 @@ The server creates an API token named after this computer, listed under your
 tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
 (which records only the server's address and name, `private_servers.servers`).
 
-**Open a Crew.** Its row under *Shared with me* or in the Crew switcher's
-Remote Crews opens it in a new tab. In a browser on this computer, a Crew at an
+**Open a Crew.** Its row under the server, in Settings → Remote Crew → Private
+servers, opens it in a new tab. In a browser on this computer, a Crew at an
 `https://` address opens through the relay viewer, as a Kiro relay Crew does
 ([In a browser](#in-a-browser)); anywhere else, and for a server on loopback,
 it opens with the server's one-time link, which signs that browser in to that

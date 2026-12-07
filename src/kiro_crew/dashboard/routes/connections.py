@@ -239,12 +239,20 @@ def register(app: web.Application) -> None:
     # Private Shared Crews servers the owner connected: connect, list, open, disconnect.
     app.router.add_get("/api/private-servers", private_servers.api_private_servers)
     app.router.add_post("/api/private-servers/probe", private_servers.api_private_servers_probe)
-    app.router.add_post(
-        "/api/private-servers/connect", private_servers.api_private_servers_connect
-    )
+    app.router.add_post("/api/private-servers/connect", private_servers.api_private_servers_connect)
     app.router.add_post(
         "/api/private-servers/connect/finish",
         private_servers.api_private_servers_connect_finish,
+    )
+    app.router.add_get(
+        "/api/private-servers/connect/status",
+        private_servers.api_private_servers_connect_status,
+    )
+    # GET only (no HEAD): token auth lets just GET through; ``state`` is the gate.
+    app.router.add_get(
+        "/api/private-servers/callback",
+        private_servers.api_private_servers_callback,
+        allow_head=False,
     )
     app.router.add_get("/api/private-servers/crews", private_servers.api_private_servers_crews)
     app.router.add_delete(

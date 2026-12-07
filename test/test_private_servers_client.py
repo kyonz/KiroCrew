@@ -30,7 +30,8 @@ from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_servers import store
 from kiro_crew.private_servers.flows import FLOW_TTL_SECONDS, Flows
 
-REDIRECT = "http://127.0.0.1:7999/settings/remote-crew"
+ORIGIN = "http://127.0.0.1:7999"
+CALLBACK = ORIGIN + "/api/private-servers/callback"
 
 
 class Env:
@@ -43,6 +44,19 @@ class Env:
     async def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         async with self.gateway.request(method, path, json=body) as response:
             return response.status, await response.json()
+
+    async def back(self, location: str) -> tuple[int, str]:
+        """Follow the server's redirect to this gateway's callback, as a browser
+        holding no dashboard credential would."""
+        parts = urlsplit(location)
+        assert f"{parts.scheme}://{parts.netloc}{parts.path}" == CALLBACK
+        async with self.gateway.get(f"{parts.path}?{parts.query}") as response:
+            return response.status, await response.text()
+
+    async def status_of(self, state: str) -> Any:
+        status, body = await self.call("GET", f"/api/private-servers/connect/status?state={state}")
+        assert status == 200
+        return body
 
     async def person(self, email: str = "ada@corp.example") -> Browser:
         browser = Browser(self.server, origin=self.url)
@@ -61,20 +75,17 @@ class Env:
 
     async def connect(self, browser: Browser | None = None) -> dict[str, Any]:
         status, started = await self.call(
-            "POST", "/api/private-servers/connect", {"url": self.url, "redirectUri": REDIRECT}
+            "POST", "/api/private-servers/connect", {"url": self.url, "origin": ORIGIN}
         )
         assert status == 200, started
         assert started["pasteCode"] is False
+        assert await self.status_of(started["state"]) == {"status": "pending"}
         status, _, headers = await self.approve(started["authorizeUrl"], browser)
         assert status == 303
-        back = urlsplit(headers["Location"])
-        assert back.geturl().startswith(REDIRECT)
-        query = {k: v[0] for k, v in parse_qs(back.query).items()}
-        assert query["state"] == started["state"]
-        status, done = await self.call(
-            "POST", "/api/private-servers/connect/finish", query | {"code": query["code"]}
-        )
-        assert status == 200, done
+        status, page = await self.back(headers["Location"])
+        assert status == 200 and "Connected." in page, page
+        done = await self.status_of(started["state"])
+        assert done["status"] == "connected", done
         return dict(done["server"])
 
 
@@ -95,6 +106,10 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         app.router.add_post(
             "/api/private-servers/connect/finish", ps.api_private_servers_connect_finish
         )
+        app.router.add_get(
+            "/api/private-servers/connect/status", ps.api_private_servers_connect_status
+        )
+        app.router.add_get("/api/private-servers/callback", ps.api_private_servers_callback)
         app.router.add_get("/api/private-servers/crews", ps.api_private_servers_crews)
         app.router.add_delete("/api/private-servers/{server_id}", ps.api_private_server_delete)
         app.router.add_post("/api/private-servers/{server_id}/open", ps.api_private_server_open)
@@ -175,21 +190,61 @@ async def test_connect_keeps_the_token_in_the_vault_and_the_server_in_config(env
 
 
 @pytest.mark.asyncio
-async def test_a_finish_spends_its_flow(env: Env) -> None:
+async def test_a_callback_spends_its_flow(env: Env) -> None:
     status, started = await env.call(
-        "POST", "/api/private-servers/connect", {"url": env.url, "redirectUri": REDIRECT}
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
     )
     _, _, headers = await env.approve(started["authorizeUrl"])
+    assert (await env.back(headers["Location"]))[0] == 200
+    status, page = await env.back(headers["Location"])
+    assert status == 400 and "expired" in page
     query = {k: v[0] for k, v in parse_qs(urlsplit(headers["Location"]).query).items()}
-    assert (await env.call("POST", "/api/private-servers/connect/finish", query))[0] == 200
     status, again = await env.call("POST", "/api/private-servers/connect/finish", query)
     assert status == 409 and again["code"] == "FLOW_EXPIRED"
 
 
 @pytest.mark.asyncio
+async def test_only_the_origin_is_taken_the_code_always_comes_to_the_callback(env: Env) -> None:
+    _, started = await env.call(
+        "POST",
+        "/api/private-servers/connect",
+        {"url": env.url, "origin": ORIGIN + "/settings/instances?x=1#frag"},
+    )
+    params = parse_qs(urlsplit(started["authorizeUrl"]).query)
+    assert params["redirect_uri"] == [CALLBACK]
+
+
+@pytest.mark.asyncio
+async def test_a_declined_connect_says_so(env: Env) -> None:
+    _, started = await env.call(
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
+    )
+    browser = await env.person()
+    params = {k: v[0] for k, v in parse_qs(urlsplit(started["authorizeUrl"]).query).items()}
+    form = {**params, "csrf": browser.csrf, "decision": "deny"}
+    status, _, headers = await browser.request("POST", "/connect/approve", data=form)
+    assert status == 303
+    status, page = await env.back(headers["Location"])
+    assert status == 200 and "declined" in page
+    outcome = await env.status_of(started["state"])
+    assert outcome["status"] == "failed" and outcome["code"] == "ACCESS_DENIED"
+    assert store.servers() == []
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_state_reads_expired_and_admits_nothing(env: Env) -> None:
+    assert await env.status_of("nope") == {"status": "expired"}
+    async with env.gateway.get("/api/private-servers/callback?state=nope&code=x") as r:
+        assert r.status == 400
+    env.locked = True
+    async with env.gateway.get("/api/private-servers/callback?state=nope&code=x") as r:
+        assert r.status == 404
+
+
+@pytest.mark.asyncio
 async def test_a_wrong_code_is_the_servers_refusal(env: Env) -> None:
     status, started = await env.call(
-        "POST", "/api/private-servers/connect", {"url": env.url, "redirectUri": REDIRECT}
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
     )
     status, answer = await env.call(
         "POST",
@@ -205,7 +260,7 @@ async def test_without_a_loopback_page_the_person_pastes_a_code(env: Env) -> Non
     status, started = await env.call(
         "POST",
         "/api/private-servers/connect",
-        {"url": env.url, "redirectUri": "https://phone.example.com/settings"},
+        {"url": env.url, "origin": "https://phone.example.com"},
     )
     assert status == 200 and started["pasteCode"] is True
     assert "redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob" in started["authorizeUrl"]
@@ -354,12 +409,17 @@ def test_config_rows_drop_bad_and_duplicate_entries() -> None:
 def test_flows_expire_and_spend_once() -> None:
     now = [100.0]
     flows = Flows(clock=lambda: now[0])
-    first = flows.start("https://a", "A", REDIRECT)
+    first = flows.start("https://a", "A", CALLBACK)
     assert flows.spend(first.state) is not None
     assert flows.spend(first.state) is None
-    second = flows.start("https://a", "A", REDIRECT)
+    flows.settle(first.state, {"status": "connected"})
+    assert flows.outcome(first.state) == {"status": "connected"}
+    second = flows.start("https://a", "A", CALLBACK)
+    assert flows.outcome(second.state) == {"status": "pending"}
+    assert flows.outcome(second.state + "x") == {"status": "expired"}
     now[0] += FLOW_TTL_SECONDS + 1
     assert flows.spend(second.state) is None
+    assert flows.outcome(first.state) == {"status": "expired"}
 
 
 @pytest.mark.asyncio

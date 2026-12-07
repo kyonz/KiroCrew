@@ -11,15 +11,24 @@ token, a code or the verifier.
   each holds a sign-in. No network.
 * ``POST /api/private-servers/probe`` ``{url}``: is it a Private Shared Crews
   server, and what does it call itself (its ``/api/v1/info``).
-* ``POST /api/private-servers/connect`` ``{url, redirectUri?}``: start a
-  connect (:mod:`kiro_crew.private_servers.flows`). The answer is the server's
+* ``POST /api/private-servers/connect`` ``{url, origin?}``: start a connect
+  (:mod:`kiro_crew.private_servers.flows`). The answer is the server's
   ``/connect`` address to open in the person's browser and the flow's
-  ``state``. ``redirectUri`` is the dashboard's own loopback page the server
-  sends the code back to; without one (or with one that is not loopback: a
-  remote gateway, a phone) the server shows a code to paste instead.
-* ``POST /api/private-servers/connect/finish`` ``{state, code}``: exchange the
-  code with the flow's verifier, keep the token in the vault and the server in
-  config. The flow is spent either way.
+  ``state``. ``origin`` is the dashboard's own address; when it is loopback the
+  server sends the code back to this gateway's callback there, else (a remote
+  gateway, a phone) the server shows a code to paste instead.
+* ``GET /api/private-servers/callback`` ``?code&state`` (or ``?error&state``):
+  where the server sends the browser back. Served without a dashboard token
+  (``token_auth_paths.PRIVATE_SERVER_CALLBACK_PATH``): the system browser the
+  desktop app opens holds none, and a pending flow's ``state`` is the only
+  admission. It finishes the connect and answers a fixed page.
+* ``POST /api/private-servers/connect/finish`` ``{state, code}``: the same
+  finish for a pasted code. Both exchange the code with the flow's verifier,
+  keep the token in the vault and the server in config, and spend the flow
+  either way.
+* ``GET /api/private-servers/connect/status`` ``?state``: how a connect ended
+  (``pending``, ``connected``, ``failed``, ``expired``), which the dialog that
+  started it polls while the person signs in elsewhere.
 * ``DELETE /api/private-servers/{server_id}``: revoke the token on the server
   (best effort) and forget the server here.
 * ``GET /api/private-servers/crews``: per server, its Crews, or why not
@@ -153,21 +162,27 @@ def _client_name() -> str:
 
 
 def _loopback_redirect(raw: Any) -> str:
-    """*raw* when it is a loopback dashboard address, else the paste-a-code value."""
+    """This gateway's callback at *raw* when *raw* is a loopback dashboard origin,
+    else the paste-a-code value. Only the origin is taken: the path is always the
+    callback's, so no other page of the dashboard ever receives a code."""
     from kiro_crew.dashboard.origin import is_loopback
+    from kiro_crew.dashboard.token_auth_paths import PRIVATE_SERVER_CALLBACK_PATH
 
     if not isinstance(raw, str) or len(raw) > 512:
         return OOB_REDIRECT_URI
     try:
         parts = urlsplit(raw)
-        parts.port
+        port = parts.port
     except ValueError:
         return OOB_REDIRECT_URI
     host = (parts.hostname or "").lower()
     loopback = host == "localhost" or is_loopback(host)
-    if parts.scheme not in ("http", "https") or not loopback or parts.fragment or parts.username:
+    if parts.scheme not in ("http", "https") or not loopback or parts.username:
         return OOB_REDIRECT_URI
-    return raw
+    netloc = f"[{host}]" if ":" in host else host
+    if port is not None:
+        netloc += f":{port}"
+    return f"{parts.scheme}://{netloc}{PRIVATE_SERVER_CALLBACK_PATH}"
 
 
 # -- the routes ------------------------------------------------------------------------
@@ -232,7 +247,7 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
         info = await client.fetch_info(url)
     except client.ServerRefused as exc:
         return _refused(exc)
-    redirect_uri = _loopback_redirect(body.get("redirectUri"))
+    redirect_uri = _loopback_redirect(body.get("origin"))
     flow = flows().start(url, info.product_name, redirect_uri)
     query = urlencode(
         {
@@ -257,25 +272,17 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
     )
 
 
-async def api_private_servers_connect_finish(request: web.Request) -> web.Response:
-    """POST /api/private-servers/connect/finish: the code, exchanged and kept."""
-    denied = await _gate(request, "private_servers.connect")
-    if denied is not None:
-        return denied
+async def _finish(flow: Any, code: str) -> tuple[Optional[dict[str, Any]], Optional[web.Response]]:
+    """Exchange *code* for *flow* and keep the sign-in: ``(server row, None)``, or
+    ``(None, refusal)``. Either way the outcome is settled for the status poll."""
     from kiro_crew.private_servers import client, store
 
-    body = await _body(request)
-    code = body.get("code")
-    if not isinstance(code, str) or not code.strip() or len(code) > 128:
-        return _error("Enter the code the server showed.", "INVALID_REQUEST")
-    flow = flows().spend(body.get("state"))
-    if flow is None:
-        return _error("This connect expired. Start again.", "FLOW_EXPIRED")
     try:
-        token = await client.exchange_code(flow.url, code.strip(), flow.verifier, flow.redirect_uri)
+        token = await client.exchange_code(flow.url, code, flow.verifier, flow.redirect_uri)
     except client.ServerRefused as exc:
         logger.info("private servers: connect -> %s", exc.code)
-        return _refused(exc)
+        flows().settle(flow.state, {"status": "failed", "error": str(exc), "code": exc.code})
+        return None, _refused(exc)
     conn = store.Connection(
         token=token.secret,
         token_id=token.token_id,
@@ -283,20 +290,97 @@ async def api_private_servers_connect_finish(request: web.Request) -> web.Respon
         member_email=token.member_email,
     )
     try:
-        row = await _off_loop(store.save, flow.url, flow.name, conn)
+        saved = await _off_loop(store.save, flow.url, flow.name, conn)
     except store.TooManyServers:
         await _revoke_quietly(flow.url, token.secret, token.token_id)
-        return _error("Disconnect a server before adding another.", "TOO_MANY_SERVERS")
-    logger.info("private servers: connected %s", row["id"])
-    return _ok(
-        {
-            "server": {
-                **row,
-                "signedIn": True,
-                "member": {"name": token.member_name, "email": token.member_email},
-            }
-        }
+        why = "Disconnect a server before adding another."
+        flows().settle(flow.state, {"status": "failed", "error": why, "code": "TOO_MANY_SERVERS"})
+        return None, _error(why, "TOO_MANY_SERVERS")
+    logger.info("private servers: connected %s", saved["id"])
+    row: dict[str, Any] = {
+        **saved,
+        "signedIn": True,
+        "member": {"name": token.member_name, "email": token.member_email},
+    }
+    flows().settle(flow.state, {"status": "connected", "server": row})
+    return row, None
+
+
+async def api_private_servers_connect_finish(request: web.Request) -> web.Response:
+    """POST /api/private-servers/connect/finish: a pasted code, exchanged and kept."""
+    denied = await _gate(request, "private_servers.connect")
+    if denied is not None:
+        return denied
+    body = await _body(request)
+    code = body.get("code")
+    if not isinstance(code, str) or not code.strip() or len(code) > 128:
+        return _error("Enter the code the server showed.", "INVALID_REQUEST")
+    flow = flows().spend(body.get("state"))
+    if flow is None:
+        return _error("This connect expired. Start again.", "FLOW_EXPIRED")
+    row, refusal = await _finish(flow, code.strip())
+    if refusal is not None:
+        return refusal
+    return _ok({"server": row})
+
+
+async def api_private_servers_connect_status(request: web.Request) -> web.Response:
+    """GET /api/private-servers/connect/status?state=: how that connect ended."""
+    denied = await _gate(request, "private_servers.connect")
+    if denied is not None:
+        return denied
+    return _ok(flows().outcome(request.query.get("state")))
+
+
+_CALLBACK_PAGE = (
+    "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+    "<title>Kiro Crew</title></head><body><p>{}</p></body></html>"
+)
+_CALLBACK_TEXT = {
+    "connected": "Connected. You can close this tab and go back to Kiro Crew.",
+    "denied": "Not connected: the request was declined. You can close this tab.",
+    "failed": "Not connected. Go back to Kiro Crew to see why and try again.",
+    "stale": "This sign-in link expired or was already used. Start again in Kiro Crew.",
+}
+
+
+def _callback_page(kind: str, status: int = 200) -> web.Response:
+    import html
+
+    return web.Response(
+        status=status,
+        text=_CALLBACK_PAGE.format(html.escape(_CALLBACK_TEXT[kind])),
+        content_type="text/html",
+        headers={**_NO_STORE, "Referrer-Policy": "no-referrer"},
     )
+
+
+async def api_private_servers_callback(request: web.Request) -> web.Response:
+    """GET /api/private-servers/callback: the server sends the browser back here.
+
+    No dashboard token reaches it (``token_auth_paths.PRIVATE_SERVER_CALLBACK_PATH``):
+    a pending flow's ``state``, compared in constant time and spent on first use,
+    is the only admission, and the code is worth nothing without that flow's
+    verifier, which never leaves this process. The page is fixed text, never input.
+    """
+    if local_enable_locked("tunnel"):
+        return _error("Private servers are turned off in this build.", OFF_CODE, 404)
+    flow = flows().spend(request.query.get("state"))
+    if flow is None:
+        return _callback_page("stale", 400)
+    if request.query.get("error"):
+        why = "The request was declined on the server."
+        flows().settle(flow.state, {"status": "failed", "error": why, "code": "ACCESS_DENIED"})
+        logger.info("private servers: connect declined")
+        return _callback_page("denied")
+    code = request.query.get("code", "").strip()
+    if not code or len(code) > 128:
+        why = "The server sent no code."
+        flows().settle(flow.state, {"status": "failed", "error": why, "code": "INVALID_REQUEST"})
+        return _callback_page("failed", 400)
+    row, _refusal = await _finish(flow, code)
+    return _callback_page("connected" if row is not None else "failed")
 
 
 async def _revoke_quietly(url: str, token: str, token_id: str) -> bool:

@@ -1,12 +1,14 @@
 """Connects in progress: the PKCE verifier and where the code must come back to.
 
 A connect starts when the dashboard asks (``POST /api/private-servers/connect``)
-and ends when the code comes back (``POST /api/private-servers/connect/finish``),
-from the dashboard's own page the server redirected to, or typed by the person.
-Between the two, this gateway alone holds the verifier: the code is worth
-nothing without it, which is what makes a pasted code safe. Kept in memory,
-bounded, ten minutes each; a finish spends its flow whether it works or not, so
-a code is tried once.
+and ends when the code comes back: the server sends the person's browser to
+this gateway's ``GET /api/private-servers/callback``, or the person types the
+code the server showed (``POST /api/private-servers/connect/finish``). Between
+the two, this gateway alone holds the verifier: the code is worth nothing
+without it, which is what makes a pasted code safe. Kept in memory, bounded,
+ten minutes each; a finish spends its flow whether it works or not, so a code
+is tried once. How a spent flow ended is kept for the same ten minutes
+(:meth:`Flows.outcome`), so the dashboard that started it can say so.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import secrets
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 FLOW_TTL_SECONDS = 600.0
 MAX_FLOWS = 64
@@ -42,6 +44,7 @@ class Flows:
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._flows: OrderedDict[str, Flow] = OrderedDict()
+        self._outcomes: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 
     def __len__(self) -> int:
         return len(self._flows)
@@ -61,14 +64,49 @@ class Flows:
             self._flows.popitem(last=False)
         return flow
 
-    def spend(self, state: str) -> Optional[Flow]:
+    def spend(self, state: Any) -> Optional[Flow]:
         """The flow *state* names, removed; ``None`` when unknown or expired."""
-        flow = self._flows.pop(state, None) if isinstance(state, str) else None
+        key = _match(self._flows, state)
+        flow = self._flows.pop(key) if key is not None else None
         if flow is None or flow.expires_at <= self._clock():
             return None
         return flow
+
+    def settle(self, state: str, outcome: dict[str, Any]) -> None:
+        """Keep how the spent flow *state* ended, for :meth:`outcome`."""
+        self._drop_expired()
+        self._outcomes[state] = (self._clock() + FLOW_TTL_SECONDS, outcome)
+        while len(self._outcomes) > MAX_FLOWS:
+            self._outcomes.popitem(last=False)
+
+    def outcome(self, state: Any) -> dict[str, Any]:
+        """``{"status": "pending"}`` while *state* waits for its code, how it ended
+        once spent (``connected`` or ``failed``), else ``{"status": "expired"}``."""
+        self._drop_expired()
+        if _match(self._flows, state) is not None:
+            return {"status": "pending"}
+        key = _match(self._outcomes, state)
+        if key is None:
+            return {"status": "expired"}
+        return self._outcomes[key][1]
 
     def _drop_expired(self) -> None:
         now = self._clock()
         for key in [k for k, f in self._flows.items() if f.expires_at <= now]:
             del self._flows[key]
+        for key in [k for k, (until, _) in self._outcomes.items() if until <= now]:
+            del self._outcomes[key]
+
+
+def _match(table: "OrderedDict[str, Any]", state: Any) -> Optional[str]:
+    """The key of *table* equal to *state*, compared in constant time: a state is
+    the only thing that admits the callback, which no dashboard credential guards."""
+    if not isinstance(state, str) or not state or len(state) > 128:
+        return None
+    wanted = state.encode("utf-8", "replace")
+    found = None
+    for key in table:
+        # Bytes: compare_digest raises on a non-ASCII str.
+        if secrets.compare_digest(key.encode("ascii"), wanted):
+            found = key
+    return found

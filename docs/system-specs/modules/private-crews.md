@@ -621,6 +621,29 @@ organization's logo and accent), so they work with `hosted_ui` off and on a
 phone. They are meant to move into the portal's own entry once it has one; the
 flow and its checks stay in `connect`.
 
+The Kiro Crew side is `kiro_crew.private_servers` (client, vault store, flows)
+and `dashboard/handlers/private_servers.py`, owner-only and never through the
+relay. The dashboard starts a connect (`POST /api/private-servers/connect`
+`{url, origin}`); the gateway keeps the verifier and `state` for 600 s. When
+`origin` is loopback the `redirect_uri` is that origin plus
+`/api/private-servers/callback` (only the origin is taken), a GET served
+without a dashboard token because the desktop app signs in through the system
+browser: a pending `state`, compared in constant time and spent on first use,
+is its only admission ([dashboard-token-auth](dashboard-token-auth.md)). It
+exchanges the code, stores the token in the gateway vault
+(`private-server.<id>`) and the `{url, name}` row in `private_servers.servers`,
+and answers a fixed page; the dialog polls
+`GET /api/private-servers/connect/status?state=` for the outcome. Elsewhere (a
+phone, a remote browser) `redirect_uri` is the paste-a-code value and the
+person types the code into `POST /api/private-servers/connect/finish`. Crews
+come from `/api/v1/crews` per server (`GET /api/private-servers/crews`, with
+`SIGNED_OUT`, `UNREACHABLE` or `SERVER_ERROR` per server instead of a list); an
+open (`POST /api/private-servers/{id}/open`) mints with `CreateCrewAccessToken`
+at `<server>/cps` onto the relay viewer's browser origin for a local browser and
+an `https://` Crew, and otherwise answers the server's one-time ticket link.
+Disconnect revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and
+forgets the server.
+
 The client side is the gateway's (`kiro_crew.private_servers`, described in
 [remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with
 `GET /api/v1/crews` and opens one with `POST /api/v1/crews/{id}/open` or, for a

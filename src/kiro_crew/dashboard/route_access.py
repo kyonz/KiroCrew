@@ -456,6 +456,13 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("POST", "/api/private-servers/connect/finish"): RouteAccess(
         "private_servers.connect", UNSTABLE
     ),
+    ("GET", "/api/private-servers/connect/status"): RouteAccess(
+        "private_servers.connect.read", UNSTABLE
+    ),
+    # Public: the server's redirect back; a pending connect's state is the gate.
+    ("GET", "/api/private-servers/callback"): RouteAccess(
+        "private_servers.connect.callback", UNSTABLE
+    ),
     ("DELETE", "/api/private-servers/{server_id}"): RouteAccess(
         "private_servers.disconnect", UNSTABLE
     ),
