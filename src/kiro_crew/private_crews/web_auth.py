@@ -74,6 +74,7 @@ from kiro_crew.private_crews.oidc import (
     OidcError,
     admit,
 )
+from kiro_crew.private_crews.passwords import address_key
 from kiro_crew.private_crews.store import Member, WebSession
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,8 @@ LOOPBACK_LOGIN_COOKIE = "pcs_login"
 CSRF_HEADER = "X-PCS-CSRF"
 LOGIN_TTL_SECONDS = 600
 MAX_PENDING_LOGINS = 2000
+#: Sign-ins one client address (an IPv6 /64) may have started and not finished.
+MAX_PENDING_PER_ADDRESS = 20
 MAX_NEXT_CHARS = 2048
 DEV_PROVIDER = DEV_PROVIDER_ID
 AUTH_SESSION = "session"
@@ -248,38 +251,68 @@ _T = TypeVar("_T", bound=_Expiring)
 class PendingLogins(Generic[_T]):
     """Sign-ins between ``/auth/login`` and their return: bounded and expiring.
 
-    The oldest entry goes when the table is full, so a flood of started sign-ins
-    costs memory up to the bound and then only displaces itself. Each entry is
-    found by the random key :meth:`add` returns, stored only as its digest.
+    Each entry is found by the random key :meth:`add` returns, stored only as its
+    digest, and belongs to the client address that started it. One address holds
+    at most ``per_owner`` entries and its own oldest goes first; when the whole
+    table is full, the oldest entry of the address holding the most goes. A flood
+    of started sign-ins therefore displaces the flood, never the one sign-in a
+    person started from their own address.
     """
 
-    def __init__(self, clock: Callable[[], float], *, limit: int = MAX_PENDING_LOGINS) -> None:
+    def __init__(
+        self,
+        clock: Callable[[], float],
+        *,
+        limit: int = MAX_PENDING_LOGINS,
+        per_owner: int = MAX_PENDING_PER_ADDRESS,
+    ) -> None:
         self._clock = clock
         self._limit = limit
-        self._items: OrderedDict[str, _T] = OrderedDict()
+        self._per_owner = per_owner
+        self._items: OrderedDict[str, tuple[str, _T]] = OrderedDict()
+        self._owners: dict[str, OrderedDict[str, None]] = {}
 
     def __len__(self) -> int:
         return len(self._items)
 
-    def add(self, login: _T) -> str:
+    def add(self, login: _T, owner: str = "") -> str:
+        """Hold ``login`` for ``owner`` (a client address key); the key that finds it."""
         self._drop_expired()
+        held = self._owners.get(owner)
+        while held and len(held) >= self._per_owner:
+            self._discard(next(iter(held)))
         while len(self._items) >= self._limit:
-            self._items.popitem(last=False)
+            biggest = max(self._owners.values(), key=len)
+            self._discard(next(iter(biggest)))
         key = secrets.token_urlsafe(32)
-        self._items[ids.secret_digest(key)] = login
+        digest = ids.secret_digest(key)
+        self._items[digest] = (owner, login)
+        self._owners.setdefault(owner, OrderedDict())[digest] = None
         return key
 
     def pop(self, key: str) -> Optional[_T]:
         """The sign-in ``key`` names, once; ``None`` when unknown or expired."""
-        login = self._items.pop(ids.secret_digest(key), None) if key else None
-        if login is None or login.expires_at <= self._clock():
+        entry = self._discard(ids.secret_digest(key)) if key else None
+        if entry is None or entry.expires_at <= self._clock():
             return None
+        return entry
+
+    def _discard(self, digest: str) -> Optional[_T]:
+        found = self._items.pop(digest, None)
+        if found is None:
+            return None
+        owner, login = found
+        held = self._owners.get(owner)
+        if held is not None:
+            held.pop(digest, None)
+            if not held:
+                del self._owners[owner]
         return login
 
     def _drop_expired(self) -> None:
         now = self._clock()
-        for key in [k for k, v in self._items.items() if v.expires_at <= now]:
-            del self._items[key]
+        for digest in [k for k, (_o, v) in self._items.items() if v.expires_at <= now]:
+            self._discard(digest)
 
 
 class WebAuth:
@@ -442,7 +475,8 @@ async def login(request: web.Request) -> web.StreamResponse:
             verifier=started.verifier,
             next_path=safe_next(request.query.get("next")),
             expires_at=ctx.clock() + LOGIN_TTL_SECONDS,
-        )
+        ),
+        owner=address_key(request.remote or ""),
     )
     response = _redirect(started.url, 302)
     _set_cookie(response, ctx.config, login_cookie_name(ctx.config), key, LOGIN_TTL_SECONDS)

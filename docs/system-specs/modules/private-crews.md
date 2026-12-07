@@ -850,7 +850,12 @@ An email counts for admission (`allowed_domains`) and for `admins` only when
 `email_verified` is true; otherwise it is a display label. `allowed_groups` and
 `admin_groups` read the provider's groups claim. The state, nonce and PKCE verifier
 stay on the server for ten minutes, keyed by a cookie, so a callback completes only
-in the browser that started it.
+in the browser that started it. The table of started sign-ins (OIDC and SAML
+alike, `web_auth.PendingLogins`) holds at most 2000, and at most 20 from one
+client address (an IPv6 /64): an address over its share loses its own oldest,
+and a full table loses the oldest of the address holding the most. A flood of
+`GET /auth/login` therefore displaces the flood, never a person's own sign-in
+that is waiting on their identity provider.
 
 Response shapes the portal codes against (`private_crews.api`, one route table
 that both registers the routes and generates `openapi.json`):

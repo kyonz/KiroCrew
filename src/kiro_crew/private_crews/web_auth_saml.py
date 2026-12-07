@@ -51,6 +51,7 @@ from kiro_crew.private_crews.oidc import (
     OidcError,
     admit,
 )
+from kiro_crew.private_crews.passwords import address_key
 from kiro_crew.private_crews.saml import (
     Expected,
     ReplayCache,
@@ -209,7 +210,8 @@ async def start_login(request: web.Request, client: SamlClient) -> web.StreamRes
             login_digest=ids.secret_digest(login_key),
             next_path=safe_next(request.query.get("next")),
             expires_at=now + LOGIN_TTL_SECONDS,
-        )
+        ),
+        owner=address_key(request.remote or ""),
     )
     url = authn_request_url(
         metadata.sso_url,

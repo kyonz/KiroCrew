@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -40,6 +41,7 @@ from kiro_crew.private_crews.oidc import (
     identity_from_claims,
     pkce_challenge,
 )
+from kiro_crew.private_crews.web_auth import MAX_PENDING_PER_ADDRESS, PendingLogins, web_auth_of
 
 REDIRECT = PUBLIC_URL + "/auth/callback"
 
@@ -459,6 +461,35 @@ async def test_a_callback_in_another_browser_is_refused(tmp_path: Path) -> None:
         other = Browser(client)
         status, body, _ = await other.get("/auth/callback", params={"code": code, "state": state})
     assert status == 400 and "expired" in body
+
+
+@dataclass(frozen=True)
+class _Started:
+    expires_at: float
+
+
+def test_a_flood_of_started_sign_ins_displaces_only_itself() -> None:
+    clock = Clock()
+    table: PendingLogins[_Started] = PendingLogins(clock, limit=10, per_owner=4)
+    mine = table.add(_Started(clock.now + 600), owner="198.51.100.7")
+    for n in range(50):
+        table.add(_Started(clock.now + 600), owner=f"203.0.113.{n % 3}")
+    assert len(table) == 10
+    assert table.pop(mine) is not None
+    # One address keeps its own newest few, never more.
+    flood = [table.add(_Started(clock.now + 600), owner="192.0.2.1") for _ in range(6)]
+    assert [table.pop(k) is not None for k in flood] == [False, False, True, True, True, True]
+
+
+@pytest.mark.asyncio
+async def test_one_address_holds_a_bounded_number_of_started_sign_ins(tmp_path: Path) -> None:
+    clock = Clock()
+    ctx = make_ctx(tmp_path, clock)
+    async with idp_running(clock) as (_idp, fetcher), running(ctx, fetcher) as client:
+        browser = Browser(client)
+        for _ in range(MAX_PENDING_PER_ADDRESS + 5):
+            await _start_login(browser)
+        assert len(web_auth_of(client.server.app).pending) == MAX_PENDING_PER_ADDRESS
 
 
 @pytest.mark.asyncio
