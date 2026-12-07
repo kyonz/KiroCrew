@@ -67,6 +67,17 @@ visit.
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
 | `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it now. |
 
+A member's email is **verified** (`members.email_verified`, refreshed at each
+sign-in) when an OpenID Connect provider said `email_verified`, when it came in a
+SAML assertion, when an admin set it on a local account, or on a developer
+sign-in. Only a verified email is matched (a share by email, `admin promote`),
+listed in the directory or a share's person (`api_crews.person`), found by a
+directory search, or sent to a Crew as `userEmail`: an unverified one is a label
+its holder chose, and matching it would let a person claim a colleague's address
+before the colleague first signs in. Members from before the column was added
+count as verified only for local and developer accounts, until their next
+sign-in.
+
 The first sign-in creates the member when the provider's `allowed_domains` (the
 email's domain, from a verified email only) and `allowed_groups` admit them; an
 empty list admits anyone the provider signs in. `admins` in the config and a
@@ -1143,7 +1154,8 @@ in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
 `vault`, `local_accounts` and `password_links`; step 3 adds `crews.run_as`
 (default `owner`) and `member_credentials`; step 4 adds the indexes the hot
 lookups need (runner work by Crew, viewer and web sessions and tickets by
-member, audit by target) and `leader_leases`. A new table or column is a new
+member, audit by target) and `leader_leases`; step 5 adds
+`members.email_verified`. A new table or column is a new
 step at the end, never an edit to an earlier one. A database from a newer server
 (more steps than this one knows) is refused.
 

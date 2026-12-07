@@ -17,8 +17,8 @@ Every request then checks the member is active, may open the Crew, and that the
 Crew holds a host connection. A request whose ``Origin`` is not the Crew's own is
 refused, and a cookie-borne write or WebSocket must carry that ``Origin``. The
 request is forwarded as protocol frames naming the person (``user``, and
-``userEmail``/``userName`` when they fit the contract's display grammar) with a
-fresh access token the Crew verifies against this server's key set. The relay's
+``userEmail`` when it is verified and ``userName``, each when it fits the
+contract's display grammar) with a fresh access token the Crew verifies against this server's key set. The relay's
 own cookie, ``Kiro-Relay-Authorization``, hop-by-hop headers, forwarding headers and
 every client-sent ``x-kiro-*`` header are dropped; ``/_kiro/relay/`` is the relay's
 and never reaches a Crew. A Crew's ``Set-Cookie`` naming the relay's cookie, or
@@ -455,8 +455,8 @@ def forwarded_headers(
 def _person(ctx: ServerContext, request: web.Request, viewer: Viewer) -> dict[str, Any]:
     member = viewer.member
     fields: dict[str, Any] = {"user": ids.relay_user_id(member.id)}
-    if is_display_email(member.email):
-        fields["userEmail"] = member.email
+    if is_display_email(member.verified_email):
+        fields["userEmail"] = member.verified_email
     if is_display_name(member.name):
         fields["userName"] = member.name
     token = request.app[VIEWER_STATE_KEY].access_token(ctx, member, viewer.crew, viewer.embed)

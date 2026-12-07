@@ -242,6 +242,14 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 );
 """
 
+#: Whether a member's email is one their sign-in vouches for. A local account's
+#: email is the one an admin set and a developer sign-in's is typed on this machine,
+#: so both count; anyone else's is confirmed at their next sign-in.
+MEMBER_EMAIL_SCHEMA = """
+ALTER TABLE members ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
+UPDATE members SET email_verified = 1 WHERE email != '' AND provider IN ('local', 'dev');
+"""
+
 #: Every schema step, in order; a database at version N has taken the first N.
 MIGRATIONS: tuple[str, ...] = (
     _SCHEMA,
@@ -252,6 +260,8 @@ MIGRATIONS: tuple[str, ...] = (
     # Indexes for the lookups that ran as scans (a Crew's runner work, a member's
     # sessions, one Crew's audit trail) and the reconciler's leader lease.
     SCALE_SCHEMA,
+    # Whether each member's email is verified.
+    MEMBER_EMAIL_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -280,6 +290,15 @@ class Member:
     groups: tuple[str, ...]
     created_at: float
     last_seen_at: float
+    #: Whether the sign-in vouches for ``email``: an identity provider that said so,
+    #: a SAML assertion, or an admin-set local account. An unverified one is a label
+    #: the person chose, so nothing matches, shares or attributes by it.
+    email_verified: bool = False
+
+    @property
+    def verified_email(self) -> str:
+        """``email`` when it is verified, else ``""``."""
+        return self.email if self.email_verified else ""
 
     @property
     def is_admin(self) -> bool:
@@ -297,6 +316,7 @@ class Member:
         return {
             "id": self.id,
             "email": self.email,
+            "email_verified": self.email_verified,
             "name": self.name,
             "role": self.role,
             "status": self.status,
@@ -503,6 +523,7 @@ def _member(row: sqlite3.Row) -> Member:
         groups=tuple(str(g) for g in _loads(row["groups_json"], [])),
         created_at=row["created_at"],
         last_seen_at=row["last_seen_at"],
+        email_verified=bool(row["email_verified"]),
     )
 
 
@@ -682,12 +703,15 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         name: str,
         groups: tuple[str, ...],
         make_admin: bool,
+        email_verified: bool = False,
     ) -> Member:
         """Create the member a sign-in names, or refresh its labels and groups.
 
         ``make_admin`` promotes; it never demotes, so an admin made in the portal
-        stays one when the provider's group changes.
+        stays one when the provider's group changes. ``email_verified`` is what
+        this sign-in says about ``email``, refreshed with it.
         """
+        verified = 1 if email and email_verified else 0
         member_id = ids.member_id_for(provider, issuer, subject)
         now = self.clock()
         groups_json = json.dumps(sorted(set(groups)))
@@ -695,15 +719,16 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             existing = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
             if existing is None:
                 db.execute(
-                    "INSERT INTO members (id, provider, issuer, subject, email, name, role,"
-                    " status, groups_json, created_at, last_seen_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+                    "INSERT INTO members (id, provider, issuer, subject, email, email_verified,"
+                    " name, role, status, groups_json, created_at, last_seen_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
                     (
                         member_id,
                         provider,
                         issuer,
                         subject,
                         email,
+                        verified,
                         name,
                         ROLE_ADMIN if make_admin else ROLE_MEMBER,
                         groups_json,
@@ -714,9 +739,9 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             else:
                 role = ROLE_ADMIN if make_admin else existing["role"]
                 db.execute(
-                    "UPDATE members SET email = ?, name = ?, groups_json = ?, role = ?,"
-                    " last_seen_at = ? WHERE id = ?",
-                    (email, name, groups_json, role, now, member_id),
+                    "UPDATE members SET email = ?, email_verified = ?, name = ?, groups_json = ?,"
+                    " role = ?, last_seen_at = ? WHERE id = ?",
+                    (email, verified, name, groups_json, role, now, member_id),
                 )
             row = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
         return _member(row)
@@ -725,11 +750,19 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         row = self._one("SELECT * FROM members WHERE id = ?", (member_id,))
         return _member(row) if row else None
 
-    def members(self, *, query: str = "", limit: int = 200) -> list[Member]:
+    def members(
+        self, *, query: str = "", limit: int = 200, verified_email_only: bool = False
+    ) -> list[Member]:
+        """Members whose name or email holds ``query``; with ``verified_email_only``
+        an email matches only when it is verified, as the directory people pick
+        from must not find a person by an address they only claimed."""
         if query:
             like = "%" + query.replace("%", "").replace("_", "") + "%"
+            email_rule = "email_verified = 1 AND email LIKE ?" if verified_email_only else (
+                "email LIKE ?"
+            )
             rows = self._all(
-                "SELECT * FROM members WHERE email LIKE ? OR name LIKE ?"
+                f"SELECT * FROM members WHERE ({email_rule}) OR name LIKE ?"
                 " ORDER BY name, email LIMIT ?",
                 (like, like, limit),
             )
@@ -738,9 +771,15 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         return [_member(r) for r in rows]
 
     def members_by_email(self, email: str) -> list[Member]:
-        """Every member whose email label is ``email``, compared lower-cased."""
+        """Every member whose verified email is ``email``, compared lower-cased.
+
+        An unverified email is a label its holder chose, so it never matches: a
+        person could otherwise claim a colleague's address before they first sign in
+        and receive what is shared with it.
+        """
         rows = self._all(
-            "SELECT * FROM members WHERE email = ? ORDER BY created_at", (email.strip().lower(),)
+            "SELECT * FROM members WHERE email = ? AND email_verified = 1 ORDER BY created_at",
+            (email.strip().lower(),),
         )
         return [_member(r) for r in rows]
 

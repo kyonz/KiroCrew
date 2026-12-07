@@ -267,6 +267,28 @@ async def test_a_crew_with_no_host_connection_says_so(setup: Setup) -> None:
 # -- what crosses -------------------------------------------------------------------------
 
 
+async def test_an_unverified_email_never_reaches_the_crew(setup: Setup) -> None:
+    """It is a label the member chose, so the Crew never attributes work by it."""
+    setup.server.ctx.store.upsert_member(
+        provider="okta",
+        issuer="https://example.okta.com",
+        subject="sub-mate",
+        email="admin@example.com",
+        email_verified=False,
+        name="Mate",
+        groups=("eng",),
+        make_admin=False,
+    )
+    side = await connected(setup.server, setup.crew)
+    cookie = await setup.cookie(setup.mate)
+    pending = asyncio.ensure_future(setup.get("/api/sessions", Cookie=cookie))
+    frame = await side.recv_type("request")
+    await _answer(side, frame["id"])
+    await await_until(pending)
+    assert frame["user"] == relay_user(setup.mate)
+    assert "userEmail" not in frame and frame["userName"] == "Mate"
+
+
 async def test_the_request_names_the_person_and_drops_what_is_the_relays(setup: Setup) -> None:
     store = setup.server.ctx.store
     store.upsert_member(
@@ -274,6 +296,7 @@ async def test_the_request_names_the_person_and_drops_what_is_the_relays(setup: 
         issuer="https://example.okta.com",
         subject="sub-mate",
         email="mate@example.com",
+        email_verified=True,
         name="Mate‮Evil",
         groups=("eng",),
         make_admin=False,
@@ -301,6 +324,7 @@ async def test_the_request_names_the_person_and_drops_what_is_the_relays(setup: 
     assert frame["user"] == relay_user(setup.mate)
     assert frame["userEmail"] == "mate@example.com"
     assert "userName" not in frame  # a bidi override is outside the display grammar
+
     headers = frame["headers"]
     assert headers["cookie"] == "theme=dark; kc_session=abc"
     assert headers["x-forwarded-host"] == setup.host

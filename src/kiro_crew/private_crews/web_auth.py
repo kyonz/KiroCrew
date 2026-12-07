@@ -381,6 +381,7 @@ async def _sign_in(
         issuer=issuer,
         subject=identity.subject,
         email=identity.email,
+        email_verified=identity.email_verified,
         name=identity.name,
         groups=identity.groups,
         make_admin=make_admin,

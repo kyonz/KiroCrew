@@ -493,6 +493,31 @@ async def test_two_members_with_one_email_must_be_shared_by_id(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
+async def test_an_unverified_email_is_never_matched_shown_or_found(tmp_path: Path) -> None:
+    """A provider that does not verify ``email`` lets anyone claim a colleague's address."""
+    async with env(tmp_path) as e:
+        ada = await e.person("ada@corp.example")
+        mallory = add_member(e.ctx, "victim@corp.example", name="Mallory", verified=False)
+        assert not mallory.email_verified and mallory.to_public()["email_verified"] is False
+        crew = await make_crew(ada)
+        status, body, _ = await ada.post(
+            f"/api/v1/crews/{crew['id']}/shares", {"email": "victim@corp.example"}
+        )
+        assert status == 404 and body["error"]["code"] == "member_not_found"
+        _s, found, _h = await ada.get("/api/v1/directory", params={"q": "victim"})
+        assert found["members"] == []
+        _s, found, _h = await ada.get("/api/v1/directory", params={"q": "mallory"})
+        assert found["members"] == [{"id": mallory.id, "name": "Mallory", "email": ""}]
+        status, body, _ = await ada.post(
+            f"/api/v1/crews/{crew['id']}/shares", {"member_id": mallory.id}
+        )
+        assert status == 201 and body["share"]["member"]["email"] == ""
+        # The real owner of the address signs in with it verified and is matched.
+        victim = add_member(e.ctx, "victim@corp.example", name="Victor")
+        assert e.ctx.store.members_by_email("victim@corp.example") == [victim]
+
+
+@pytest.mark.asyncio
 async def test_a_group_share_admits_whoever_holds_the_group(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")

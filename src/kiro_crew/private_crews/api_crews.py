@@ -167,10 +167,14 @@ def access_for(store: Store, member: Member, crew: Crew) -> tuple[Optional[str],
 
 
 def person(member: Optional[Member], member_id: str = "") -> dict[str, Any]:
-    """The public label of a member: never their provider, subject or groups."""
+    """The public label of a member: never their provider, subject or groups.
+
+    The email only when it is verified, so no one shows as a colleague by an
+    address they only claimed.
+    """
     if member is None:
         return {"id": member_id, "name": "", "email": ""}
-    return {"id": member.id, "name": member.name, "email": member.email}
+    return {"id": member.id, "name": member.name, "email": member.verified_email}
 
 
 def crew_look(name: str) -> dict[str, str]:

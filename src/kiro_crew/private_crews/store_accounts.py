@@ -138,10 +138,12 @@ class AccountRecords:
             raise StoreError("account_exists", "an account with that username or email exists")
         now = self.clock()
         db.execute(
-            "INSERT INTO members (id, provider, issuer, subject, email, name, role, status,"
-            " groups_json, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'active',"
-            " '[]', ?, 0)",
-            (member_id, LOCAL_PROVIDER, LOCAL_ISSUER, username, email, name, role, now),
+            "INSERT INTO members (id, provider, issuer, subject, email, email_verified, name,"
+            " role, status, groups_json, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?,"
+            " ?, 'active', '[]', ?, 0)",
+            # An admin set this email: it counts as verified.
+            (member_id, LOCAL_PROVIDER, LOCAL_ISSUER, username, email, int(bool(email)), name,
+             role, now),
         )
         db.execute(
             "INSERT INTO local_accounts (member_id, username, email, password_hash, created_at,"

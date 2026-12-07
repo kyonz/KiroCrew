@@ -268,8 +268,8 @@ def test_one_holder_has_the_leader_lease_until_it_lapses_or_is_released(
     assert store.hold_leader("loop", "a", 90)
 
 
-def test_the_scale_step_is_the_last_migration(store: Store) -> None:
-    assert store_module.MIGRATIONS[-1] == store_module.SCALE_SCHEMA
+def test_the_scale_step_is_the_fourth_migration(store: Store) -> None:
+    assert store_module.MIGRATIONS[3] == store_module.SCALE_SCHEMA
     version = store._one("SELECT value FROM meta WHERE key = 'schema'")
     assert version is not None and version["value"] == str(store_module.SCHEMA_VERSION)
 

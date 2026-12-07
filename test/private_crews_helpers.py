@@ -134,12 +134,14 @@ def add_member(
     admin: bool = False,
     groups: tuple[str, ...] = (),
     name: str = "",
+    verified: bool = True,
 ) -> Member:
     return ctx.store.upsert_member(
         provider="corp",
         issuer=IDP_ISSUER,
         subject="sub-" + email,
         email=email,
+        email_verified=verified,
         name=name or email.partition("@")[0].title(),
         groups=groups,
         make_admin=admin,

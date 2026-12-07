@@ -233,7 +233,10 @@ def cmd_promote(args: argparse.Namespace) -> int:
     try:
         matches = store.members_by_email(args.email)
         if not matches:
-            _err(f"no member signs in as {args.email}; they must sign in once first")
+            _err(
+                f"no member signs in with the verified email {args.email};"
+                " they must sign in once first"
+            )
             return 1
         if len(matches) > 1:
             _err(

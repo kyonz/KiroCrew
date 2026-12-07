@@ -197,7 +197,7 @@ def test_a_version_two_database_gains_run_as_and_keeps_its_crews(tmp_path: Path)
         tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
         assert "member_credentials" in tables
         version = store._one("SELECT value FROM meta WHERE key = 'schema'")
-        assert version["value"] == str(store_module.SCHEMA_VERSION) == "4"
+        assert version["value"] == str(store_module.SCHEMA_VERSION) == "5"
     finally:
         store.close()
 

@@ -129,7 +129,9 @@ async def directory(request: web.Request) -> web.Response:
     member = member_of(request)
     query = query_text(request, "q")
     limit = query_int(request, "limit", DIRECTORY_LIMIT, 1, 100)
-    found = await call(ctx, ctx.store.members, query=query, limit=limit + 1)
+    found = await call(
+        ctx, ctx.store.members, query=query, limit=limit + 1, verified_email_only=True
+    )
     people = [person(m) for m in found if m.is_active and m.id != member.id][:limit]
     groups = await call(ctx, ctx.store.groups, query=query, limit=limit)
     return json_ok({"members": people, "groups": groups})

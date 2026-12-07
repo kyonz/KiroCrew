@@ -158,11 +158,29 @@ def test_promote_needs_one_signed_in_member(
     assert "sign in once" in capsys.readouterr().err
     store = Store.open(home)
     try:
+        # An email nobody verified is a label: promoting by it could make whoever
+        # claimed the address an admin.
+        store.upsert_member(
+            provider="corp",
+            issuer="x",
+            subject="mallory",
+            email="ada@corp.example",
+            email_verified=False,
+            name="Ada",
+            groups=(),
+            make_admin=False,
+        )
+    finally:
+        store.close()
+    assert run("admin", "promote", "--home", str(home), "ada@corp.example") == 1
+    store = Store.open(home)
+    try:
         member = store.upsert_member(
             provider="dev",
             issuer="x",
             subject="ada",
             email="ada@corp.example",
+            email_verified=True,
             name="Ada",
             groups=(),
             make_admin=False,

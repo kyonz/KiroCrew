@@ -87,6 +87,7 @@ def add_member(store: Store, name: str, *, groups: tuple[str, ...] = ()) -> Memb
         issuer="https://example.okta.com",
         subject=f"sub-{name}",
         email=f"{name}@example.com",
+        email_verified=True,
         name=name.title(),
         groups=groups,
         make_admin=False,
