@@ -1,0 +1,407 @@
+"""``/api/v1/crews``: Crews, their lifecycle, the one-time open link, and shares.
+
+Who may do what (spec section 5):
+
+* the **owner** and any **admin** read, rename, delete, start, stop and share a
+  Crew;
+* a **teammate** (a member a team Crew is shared with, directly or through a
+  group: ``Store.can_open``) reads it, starts it and opens it;
+* only someone who can open a Crew gets an ``open`` link: an admin manages any
+  Crew but sees into one only when it is shared with them.
+
+A Crew the caller has no access to answers 404, never 403, so the API does not
+confirm that an id exists. Each Crew object carries the caller's ``access``
+(``owner``, ``admin`` or ``teammate``), ``can_open``, ``connected``, ``url`` and
+``owner``; ``share_count`` is included for the owner and admins.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+from urllib.parse import quote
+
+from aiohttp import web
+
+from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import (
+    ApiError,
+    call,
+    ctx_of,
+    json_ok,
+    member_of,
+    not_found,
+    read_body,
+)
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.store import (
+    CREW_KINDS,
+    DESIRED_RUNNING,
+    DESIRED_STOPPED,
+    GRANTEE_GROUP,
+    GRANTEE_MEMBER,
+    KIND_TEAM,
+    Crew,
+    Member,
+    Share,
+    Store,
+)
+
+TICKET_TTL_SECONDS = 60
+MAX_OPEN_PATH_CHARS = 2048
+MAX_GROUP_CHARS = 256
+
+ACCESS_OWNER = "owner"
+ACCESS_ADMIN = "admin"
+ACCESS_TEAMMATE = "teammate"
+_MANAGERS = (ACCESS_OWNER, ACCESS_ADMIN)
+
+NAME_SCHEMA: dict[str, Any] = {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 64,
+    "x-trim": True,
+    "description": "1 to 64 characters, no control characters.",
+}
+CREATE_CREW_BODY: dict[str, Any] = {
+    "type": "object",
+    "required": ["name", "kind"],
+    "additionalProperties": False,
+    "properties": {
+        "name": NAME_SCHEMA,
+        "kind": {"type": "string", "enum": list(CREW_KINDS)},
+        "profile_id": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "A sandbox profile id; the server's default when left out.",
+        },
+    },
+}
+UPDATE_CREW_BODY: dict[str, Any] = {
+    "type": "object",
+    "required": ["name"],
+    "additionalProperties": False,
+    "properties": {"name": NAME_SCHEMA},
+}
+OPEN_CREW_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "path": {
+            "type": "string",
+            "maxLength": MAX_OPEN_PATH_CHARS,
+            "description": "Where in the Crew to land, such as a session's path. Default /.",
+        }
+    },
+}
+ADD_SHARE_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "description": "Exactly one of member_id, email or group.",
+    "properties": {
+        "member_id": {"type": "string", "pattern": ids.MEMBER_ID_RE.pattern},
+        "email": {"type": "string", "minLength": 3, "maxLength": 254, "x-trim": True},
+        "group": {"type": "string", "minLength": 1, "maxLength": MAX_GROUP_CHARS, "x-trim": True},
+    },
+}
+
+
+# -- views -----------------------------------------------------------------------------
+
+
+def access_for(store: Store, member: Member, crew: Crew) -> tuple[Optional[str], bool]:
+    """The caller's ``access`` to ``crew`` (or ``None``) and whether they can open it."""
+    if crew.owner_id == member.id:
+        return ACCESS_OWNER, member.is_active
+    opens = store.can_open(member, crew)
+    if member.is_admin:
+        return ACCESS_ADMIN, opens
+    return (ACCESS_TEAMMATE, True) if opens else (None, False)
+
+
+def person(member: Optional[Member], member_id: str = "") -> dict[str, Any]:
+    """The public label of a member: never their provider, subject or groups."""
+    if member is None:
+        return {"id": member_id, "name": "", "email": ""}
+    return {"id": member.id, "name": member.name, "email": member.email}
+
+
+def _crew_view_sync(
+    ctx: ServerContext, member: Member, crew: Crew, access: str, can_open: bool
+) -> dict[str, Any]:
+    view = crew.to_public()
+    view.update(
+        access=access,
+        can_open=can_open,
+        url=ctx.config.crew_url(crew.endpoint_id),
+        owner=person(ctx.store.member(crew.owner_id), crew.owner_id),
+    )
+    if access in _MANAGERS:
+        view["share_count"] = len(ctx.store.shares(crew.id))
+    return view
+
+
+def _with_hub(ctx: ServerContext, view: dict[str, Any]) -> dict[str, Any]:
+    view["connected"] = bool(ctx.hub is not None and ctx.hub.is_connected(view["endpoint_id"]))
+    return view
+
+
+async def crew_view(ctx: ServerContext, member: Member, crew: Crew) -> dict[str, Any]:
+    access, can_open = await call(ctx, access_for, ctx.store, member, crew)
+    view = await call(ctx, _crew_view_sync, ctx, member, crew, access or "", can_open)
+    return _with_hub(ctx, view)
+
+
+def _list_views_sync(ctx: ServerContext, member: Member, everything: bool) -> list[dict[str, Any]]:
+    crews = ctx.store.all_crews() if everything else ctx.store.crews_visible_to(member)
+    views = []
+    for crew in crews:
+        access, can_open = access_for(ctx.store, member, crew)
+        if access is not None:
+            views.append(_crew_view_sync(ctx, member, crew, access, can_open))
+    return views
+
+
+async def load_crew(request: web.Request, *, need: str) -> tuple[Crew, str, bool]:
+    """The path's Crew, if the caller may ``need`` it (``read``, ``start``, ``manage``, ``open``)."""
+    ctx = ctx_of(request)
+    member = member_of(request)
+    crew_id = request.match_info.get("crew_id", "")
+    crew = await call(ctx, ctx.store.crew, crew_id) if ids.CREW_ID_RE.fullmatch(crew_id) else None
+    if crew is None:
+        raise not_found()
+    access, can_open = await call(ctx, access_for, ctx.store, member, crew)
+    if access is None:
+        raise not_found()
+    allowed = {
+        "read": True,
+        "start": True,
+        "manage": access in _MANAGERS,
+        "open": can_open,
+    }[need]
+    if not allowed:
+        raise ApiError(403, "forbidden", "Only the Crew's owner or an admin may do this.")
+    return crew, access, can_open
+
+
+# -- crews -----------------------------------------------------------------------------
+
+
+async def list_crews(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    scope = request.query.get("scope", "mine")
+    if scope not in ("mine", "all"):
+        raise ApiError(400, "invalid_request", "scope must be mine or all.")
+    if scope == "all" and not member.is_admin:
+        raise ApiError(403, "forbidden", "Only an admin may list every Crew.")
+    views = await call(ctx, _list_views_sync, ctx, member, scope == "all")
+    return json_ok({"crews": [_with_hub(ctx, v) for v in views]})
+
+
+async def create_crew(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    body = await read_body(request, CREATE_CREW_BODY)
+    profile_id = body.get("profile_id") or ctx.config.default_profile
+    if not profile_id or ctx.config.profile(profile_id) is None:
+        raise ApiError(400, "invalid_profile", "Choose one of the server's sandbox profiles.")
+    crew = await call(
+        ctx,
+        ctx.store.create_crew,
+        name=body["name"],
+        kind=body["kind"],
+        owner_id=member.id,
+        profile_id=profile_id,
+        max_per_owner=ctx.config.crews_per_member,
+    )
+    await call(ctx, ctx.audit, member, "crew.create", crew.id, kind=crew.kind, profile=profile_id)
+    return json_ok({"crew": await crew_view(ctx, member, crew)}, status=201)
+
+
+async def get_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="read")
+    ctx = ctx_of(request)
+    return json_ok({"crew": await crew_view(ctx, member_of(request), crew)})
+
+
+async def update_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    body = await read_body(request, UPDATE_CREW_BODY)
+    updated = await call(ctx, ctx.store.update_crew, crew.id, name=body["name"])
+    if updated is None:
+        raise not_found()
+    await call(ctx, ctx.audit, member, "crew.rename", crew.id)
+    return json_ok({"crew": await crew_view(ctx, member, updated)})
+
+
+async def delete_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    if ctx.orchestrator is not None:
+        await ctx.orchestrator.destroy(crew, actor=member.id)
+    else:
+        await call(ctx, ctx.store.revoke_crew_key, crew.id)
+        await call(ctx, ctx.store.delete_crew, crew.id)
+    await call(ctx, ctx.audit, member, "crew.delete", crew.id)
+    return web.Response(status=204)
+
+
+async def set_desired(ctx: ServerContext, crew: Crew, desired: str, actor: str) -> Crew:
+    """Ask for ``desired``: through the orchestrator when the server has one."""
+    if ctx.orchestrator is not None:
+        if desired == DESIRED_RUNNING:
+            return await ctx.orchestrator.start(crew, actor=actor)
+        return await ctx.orchestrator.stop(crew, actor=actor)
+    updated = await call(ctx, ctx.store.update_crew, crew.id, desired=desired)
+    if updated is None:
+        raise not_found()
+    return updated
+
+
+async def start_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="start")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
+    await call(ctx, ctx.audit, member, "crew.start", crew.id)
+    return json_ok({"crew": await crew_view(ctx, member, crew)})
+
+
+async def stop_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    crew = await set_desired(ctx, crew, DESIRED_STOPPED, member.id)
+    await call(ctx, ctx.audit, member, "crew.stop", crew.id)
+    return json_ok({"crew": await crew_view(ctx, member, crew)})
+
+
+def open_path(value: Optional[str]) -> str:
+    """The in-Crew path a ticket lands on: a plain absolute path, never the relay's own."""
+    path = value or "/"
+    if (
+        not path.startswith("/")
+        or path.startswith("//")
+        or "\\" in path
+        or any(ord(c) < 32 or ord(c) == 127 for c in path)
+        or path.lower() == "/_kiro"
+        or path.lower().startswith("/_kiro/")
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            "path must start with / and must not be // or under /_kiro/.",
+        )
+    return path
+
+
+async def open_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="open")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    body = await read_body(request, OPEN_CREW_BODY)
+    path = open_path(body.get("path"))
+    if crew.desired != DESIRED_RUNNING:
+        crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
+    ticket = await call(ctx, ctx.store.create_ticket, member.id, crew.id, path, TICKET_TTL_SECONDS)
+    url = f"{ctx.config.crew_url(crew.endpoint_id)}/_kiro/relay/redeem?ticket={quote(ticket)}"
+    await call(ctx, ctx.audit, member, "crew.open", crew.id)
+    return json_ok(
+        {
+            "url": url,
+            "expires_in": TICKET_TTL_SECONDS,
+            "crew": await crew_view(ctx, member, crew),
+        }
+    )
+
+
+# -- shares ----------------------------------------------------------------------------
+
+
+def _share_view_sync(store: Store, share: Share) -> dict[str, Any]:
+    view = share.to_public()
+    if share.grantee_type == GRANTEE_MEMBER:
+        grantee = store.member(share.grantee)
+        view["member"] = person(grantee, share.grantee)
+        view["label"] = grantee.label if grantee is not None else share.grantee
+    else:
+        view["label"] = share.grantee
+    return view
+
+
+def _share_views_sync(store: Store, crew_id: str) -> list[dict[str, Any]]:
+    return [_share_view_sync(store, s) for s in store.shares(crew_id)]
+
+
+async def list_shares(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    return json_ok({"shares": await call(ctx, _share_views_sync, ctx.store, crew.id)})
+
+
+async def _grantee(ctx: ServerContext, crew: Crew, body: dict[str, Any]) -> tuple[str, str]:
+    given = [k for k in ("member_id", "email", "group") if body.get(k)]
+    if len(given) != 1:
+        raise ApiError(400, "invalid_request", "Name exactly one of member_id, email or group.")
+    if given == ["group"]:
+        return GRANTEE_GROUP, body["group"]
+    if given == ["member_id"]:
+        grantee = await call(ctx, ctx.store.member, body["member_id"])
+    else:
+        matches = await call(ctx, ctx.store.members_by_email, body["email"])
+        if len(matches) > 1:
+            raise ApiError(
+                409,
+                "ambiguous_email",
+                "More than one person signs in with that email; share by member_id.",
+            )
+        grantee = matches[0] if matches else None
+    if grantee is None:
+        raise ApiError(
+            404, "member_not_found", "No member with that id or email; they must sign in once."
+        )
+    if grantee.id == crew.owner_id:
+        raise ApiError(400, "owner_share", "The owner already has the Crew.")
+    return GRANTEE_MEMBER, grantee.id
+
+
+async def add_share(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    body = await read_body(request, ADD_SHARE_BODY)
+    if crew.kind != KIND_TEAM:
+        raise ApiError(409, "personal_crew", "A personal Crew is never shared.")
+    grantee_type, grantee = await _grantee(ctx, crew, body)
+    share = await call(ctx, ctx.store.add_share, crew.id, grantee_type, grantee, member.id)
+    await call(
+        ctx, ctx.audit, member, "share.add", crew.id, grantee_type=grantee_type, grantee=grantee
+    )
+    return json_ok({"share": await call(ctx, _share_view_sync, ctx.store, share)}, status=201)
+
+
+async def remove_share(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    share_id = request.match_info.get("share_id", "")
+    share = (
+        await call(ctx, ctx.store.remove_share, crew.id, share_id)
+        if ids.SHARE_ID_RE.fullmatch(share_id)
+        else None
+    )
+    if share is None:
+        raise not_found("share")
+    await call(
+        ctx,
+        ctx.audit,
+        member,
+        "share.remove",
+        crew.id,
+        grantee_type=share.grantee_type,
+        grantee=share.grantee,
+    )
+    return web.Response(status=204)

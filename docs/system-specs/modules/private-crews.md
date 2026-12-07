@@ -248,6 +248,66 @@ value `GET /api/v1/me` returns); a program authenticates with
 
 Sign-in: `GET /auth/login?provider=<id>&next=<path>` (OIDC authorization code with
 PKCE, `state` and `nonce`), `GET /auth/callback`, `POST /auth/logout`.
+`POST /auth/dev-login` (form fields `email`, `name`) exists only with
+`auth.dev_login`, which the config allows only for a loopback `public_url`. A
+server whose `public_url` is plain `http://` on loopback names its session cookie
+`pcs_session`, without `Secure`, because browsers refuse a `__Host-` cookie that is
+not `Secure`; every other server uses `__Host-pcs_session`.
+
+Sign-in rules (`private_crews.oidc`, `private_crews.web_auth`): discovery must
+publish the configured issuer; the ID token is verified against the provider's
+JWKS (RS256, ES256, PS256 only), with `iss`, `aud` (and `azp` when there are
+several audiences), `exp`/`iat`/`nbf` within a small skew and the login's `nonce`.
+An email counts for admission (`allowed_domains`) and for `admins` only when
+`email_verified` is true; otherwise it is a display label. `allowed_groups` and
+`admin_groups` read the provider's groups claim. The state, nonce and PKCE verifier
+stay on the server for ten minutes, keyed by a cookie, so a callback completes only
+in the browser that started it.
+
+Response shapes the portal codes against (`private_crews.api`, one route table
+that both registers the routes and generates `openapi.json`):
+
+* `GET /api/v1/info` → `{product_name, accent_color, logo_url, providers:[{id,name}], dev_login, hosted_ui}`.
+* `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
+* A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
+  profile_id, desired, state, state_detail, connected, url, access, share_count,
+  created_at, updated_at, last_activity_at}`, `access` being `owner`, `teammate` or
+  `admin`; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
+* `POST /api/v1/crews/{id}/open` takes `{path?}` (starts with `/`, no `//`, no
+  `/_kiro/`, no control character) and answers `{url, crew}`, `url` being the Crew's
+  `/_kiro/relay/redeem?ticket=...`.
+* Shares: `{shares:[{id, grantee_type, grantee, label, created_at}]}`; a share is
+  added with one of `member_id`, `email` or `group`.
+* `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`.
+* Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
+* `POST /api/v1/admin/runners/registration-tokens` `{labels?}` → `{token, command,
+  expires_at}`, `command` being `kirocrew private-crews runner --server <public_url>
+  --token <token>`. `GET /api/v1/admin/audit?before=&limit=` → `{entries,
+  next_before}`. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
+  default_profile}`.
+
+### Assembly (`private_crews.server`)
+
+`build_context(config)` opens the records and the signing key; `build_app(ctx)`
+assembles the parts; `serve(config)` runs it (TLS from `tls_cert`/`tls_key`, a
+periodic `store.prune`, an access log that never carries a query). The order is the
+seam each part codes against:
+
+1. The front middleware answers `/healthz`, reads `X-Forwarded-For` and
+   `X-Forwarded-Proto` only from a peer in `trusted_proxies`, refuses a `Host`
+   that is neither the public host nor `<endpoint id>.<crew_domain>` with 421, and
+   marks the request with its host kind.
+2. `relay.install(app, ctx)` appends its middlewares to `app.middlewares`, so they
+   run before sign-in and answer every Crew-host request.
+3. A Crew-host request the relay left unanswered is a 404; then the uniform API
+   errors and sign-in middlewares, the sign-in routes and the API.
+4. `sandboxes.install` and `portal.install` run last; a middleware they append runs
+   with the member already on the request.
+
+Every `install` is `install(app, ctx) -> None`. Public-host responses get their
+security headers from one place (`content_security_policy`, with
+`default-src 'self'` and `frame-ancestors` from `frame_ancestors`), plus HSTS on an
+`https://` server. Request bodies are capped at 1 MiB.
 
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 `POST /runner/v1/poll`, `POST /runner/v1/report`.

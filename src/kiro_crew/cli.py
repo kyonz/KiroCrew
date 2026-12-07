@@ -606,6 +606,7 @@ def main() -> None:
     cli_parser_gateway.register_kas_parser(sub)
     cli_parser_admin.register_cloud_parser(sub)
     cli_parser_admin.register_crew_bundle_parser(sub)
+    cli_parser_private_crews.register_private_crews_parser(sub)
     cli_parser_gateway.register_logs_parser(sub)
     cli_parser_gateway.register_token_parser(sub)
     cli_parser_gateway.register_open_parser(sub)
@@ -1341,6 +1342,10 @@ def main() -> None:
             sys.exit(handle_cloud(args))
         finally:  # a verb can also end in sys.exit(1)
             print_cloud_held_back_line()
+    elif args.command == "private-crews":
+        from kiro_crew.cli_private_crews import run as private_crews_cmd
+
+        sys.exit(private_crews_cmd(args))
     elif args.command == "crew-bundle":
         from kiro_crew.crew_packaging.build import main as crew_bundle_main
 
@@ -1435,7 +1440,12 @@ def main() -> None:
 # need neither. Every name from those two modules is imported inside the one
 # ``main()`` dispatch branch that uses it. ``test_cli_lazy_imports.py`` ratchets
 # this: a new module-scope import that reaches them fails the suite.
-from kiro_crew import cli_parser_admin, cli_parser_agent, cli_parser_gateway  # noqa: E402
+from kiro_crew import (  # noqa: E402
+    cli_parser_admin,
+    cli_parser_agent,
+    cli_parser_gateway,
+    cli_parser_private_crews,
+)
 from kiro_crew.cli_bench import bench_cmd, register_bench_parser  # noqa: E402
 from kiro_crew.cli_chat import _run_chat  # noqa: E402
 from kiro_crew.cli_chat_stdin import StdinMessageError, resolve_chat_message  # noqa: E402
