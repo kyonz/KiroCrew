@@ -826,7 +826,11 @@ browser: a pending `state`, compared in constant time and spent on first use,
 is its only admission ([dashboard-token-auth](dashboard-token-auth.md)). It
 exchanges the code, stores the token in the gateway vault
 (`private-server.<id>`) and the `{url, name}` row in `private_servers.servers`,
-and answers a fixed page; the dialog polls
+and answers a styled page in the browser's light or dark scheme
+(`private_servers_callback_page`: connected, denied, failed or stale, each with
+what happened and what to do; a connected page closes its tab after a few
+seconds through one hash-allowed script, under a `default-src 'none'` CSP and
+`no-referrer`); the dialog polls
 `GET /api/private-servers/connect/status?state=` for the outcome. Elsewhere (a
 phone, a remote browser) `redirect_uri` is the paste-a-code value and the
 person types the code into `POST /api/private-servers/connect/finish`. Crews

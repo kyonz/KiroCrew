@@ -83,7 +83,7 @@ class Env:
         status, _, headers = await self.approve(started["authorizeUrl"], browser)
         assert status == 303
         status, page = await self.back(headers["Location"])
-        assert status == 200 and "Connected." in page, page
+        assert status == 200 and "data-kind='connected'" in page, page
         done = await self.status_of(started["state"])
         assert done["status"] == "connected", done
         return dict(done["server"])
@@ -197,7 +197,7 @@ async def test_a_callback_spends_its_flow(env: Env) -> None:
     _, _, headers = await env.approve(started["authorizeUrl"])
     assert (await env.back(headers["Location"]))[0] == 200
     status, page = await env.back(headers["Location"])
-    assert status == 400 and "expired" in page
+    assert status == 400 and "data-kind='stale'" in page
     query = {k: v[0] for k, v in parse_qs(urlsplit(headers["Location"]).query).items()}
     status, again = await env.call("POST", "/api/private-servers/connect/finish", query)
     assert status == 409 and again["code"] == "FLOW_EXPIRED"
@@ -225,7 +225,7 @@ async def test_a_declined_connect_says_so(env: Env) -> None:
     status, _, headers = await browser.request("POST", "/connect/approve", data=form)
     assert status == 303
     status, page = await env.back(headers["Location"])
-    assert status == 200 and "declined" in page
+    assert status == 200 and "data-kind='denied'" in page
     outcome = await env.status_of(started["state"])
     assert outcome["status"] == "failed" and outcome["code"] == "ACCESS_DENIED"
     assert store.servers() == []
