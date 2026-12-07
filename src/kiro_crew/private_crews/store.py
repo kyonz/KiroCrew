@@ -601,6 +601,13 @@ class Store:
             rows = self._all("SELECT * FROM members ORDER BY name, email LIMIT ?", (limit,))
         return [_member(r) for r in rows]
 
+    def members_by_email(self, email: str) -> list[Member]:
+        """Every member whose email label is ``email``, compared lower-cased."""
+        rows = self._all(
+            "SELECT * FROM members WHERE email = ? ORDER BY created_at", (email.strip().lower(),)
+        )
+        return [_member(r) for r in rows]
+
     def member_count(self) -> int:
         row = self._one("SELECT COUNT(*) AS n FROM members")
         return int(row["n"]) if row else 0
