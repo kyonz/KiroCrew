@@ -21907,5 +21907,10 @@
     "task_optional": "タスク（任意）",
     "type_task": "タスクを入力すると、呼び出される内容が表示されます。",
     "with_message": "このメッセージで"
+  },
+  "whiteLabel": {
+    "powered_by": "{{upstream}} で動作",
+    "support_link": "サポートを受ける",
+    "theme_locked": "このダッシュボードのテーマは管理者が設定しています。"
   }
 }

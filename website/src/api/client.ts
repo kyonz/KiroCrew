@@ -1840,6 +1840,7 @@ export const api = {
   ...security.policies,
   ...featureDiscovery.suggestions,
   ...themes.branding,
+  ...themes.whiteLabel,
   ...instances.registryAndTransfer,
   ...cloud.launcher,
   ...memory.memoryAndVectors,

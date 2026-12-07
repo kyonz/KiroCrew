@@ -21907,5 +21907,10 @@
     "task_optional": "任务（可选）",
     "type_task": "输入任务即可查看会召回什么。",
     "with_message": "随这条消息"
+  },
+  "whiteLabel": {
+    "powered_by": "由 {{upstream}} 提供支持",
+    "support_link": "获取支持",
+    "theme_locked": "管理员已为此仪表板设定主题。"
   }
 }

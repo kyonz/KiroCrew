@@ -2,11 +2,12 @@ import { useEffect, useRef } from 'react'
 import { useBranding } from '../hooks/useBranding'
 import { getThemeBranding } from '../themeBranding'
 import { instanceFavicon } from '../lib/instanceFavicon'
+import { useWhiteLabel } from '../whiteLabel/useWhiteLabel'
 
 /**
  * The shell's product identity: the label, the rail logo and the favicon, resolved
  * from compiled edition branding, then an installed theme, then the configured
- * product branding; plus the active theme's activation side effect.
+ * product branding (`dashboard.bot_name`/avatar, then the white label); plus the active theme's activation side effect.
  */
 export function useShellBranding({ colorTheme, themeVersion, brandName, brandLogo, brandFavicon }: {
   colorTheme: string
@@ -17,6 +18,7 @@ export function useShellBranding({ colorTheme, themeVersion, brandName, brandLog
   brandFavicon: string | null
 }) {
   const { botName: _botName, avatar: _avatar, instanceLabel } = useBranding()
+  const whiteLabelFavicon = useWhiteLabel().faviconUrl
 
   // Compiled edition branding wins when registered. Otherwise an active
   // installed theme may supply the shell label, left-rail logo, and favicon;
@@ -28,14 +30,16 @@ export function useShellBranding({ colorTheme, themeVersion, brandName, brandLog
   useEffect(() => {
     const link = document.querySelector<HTMLLinkElement>('link[rel~="icon"]')
     if (!link) return
-    const themed = branding?.favicon ?? brandFavicon
+    // The white label's uploaded icon sits under a theme's own and above the
+    // generated instance icon: an operator who branded the tab meant every tab.
+    const themed = branding?.favicon ?? brandFavicon ?? (whiteLabelFavicon || null)
     if (themed || !instanceLabel) {
       link.href = themed ?? '/logo.png'
       return
     }
     const css = getComputedStyle(document.documentElement)
     link.href = instanceFavicon(instanceLabel, css.getPropertyValue('--accent').trim(), css.getPropertyValue('--accent-fg').trim())
-  }, [branding, brandFavicon, instanceLabel, themeVersion])
+  }, [branding, brandFavicon, whiteLabelFavicon, instanceLabel, themeVersion])
   // Fire a theme's activation side-effect (e.g. a boot chime) on each off→on
   // switch to that theme. Generic via the branding registry; the effect itself
   // is owned by the theme's registration, so the core stays silent by default.

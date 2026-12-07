@@ -21907,5 +21907,10 @@
     "task_optional": "작업(선택)",
     "type_task": "작업을 입력하면 불러오는 내용이 표시됩니다.",
     "with_message": "이 메시지와 함께"
+  },
+  "whiteLabel": {
+    "powered_by": "{{upstream}} 기반",
+    "support_link": "지원 받기",
+    "theme_locked": "관리자가 이 대시보드의 테마를 정했습니다."
   }
 }

@@ -22917,5 +22917,10 @@
     "task_optional": "Tâche (facultatif)",
     "type_task": "Saisis une tâche pour voir ce qu’elle rappelle.",
     "with_message": "Avec ce message"
+  },
+  "whiteLabel": {
+    "powered_by": "Propulsé par {{upstream}}",
+    "support_link": "Obtenir de l’aide",
+    "theme_locked": "Ton administrateur a défini le thème de ce tableau de bord."
   }
 }

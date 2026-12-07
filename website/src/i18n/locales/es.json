@@ -22917,5 +22917,10 @@
     "task_optional": "Tarea (opcional)",
     "type_task": "Escribe una tarea para ver qué recupera.",
     "with_message": "Con este mensaje"
+  },
+  "whiteLabel": {
+    "powered_by": "Con la tecnología de {{upstream}}",
+    "support_link": "Obtener ayuda",
+    "theme_locked": "Tu administrador ha fijado el tema de este panel."
   }
 }

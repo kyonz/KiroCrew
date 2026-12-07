@@ -22917,5 +22917,10 @@
     "task_optional": "Tarefa (opcional)",
     "type_task": "Digite uma tarefa para ver o que ela recupera.",
     "with_message": "Com esta mensagem"
+  },
+  "whiteLabel": {
+    "powered_by": "Desenvolvido com {{upstream}}",
+    "support_link": "Obter suporte",
+    "theme_locked": "O administrador definiu o tema deste painel."
   }
 }

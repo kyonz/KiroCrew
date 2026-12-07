@@ -22412,5 +22412,10 @@
     "task_optional": "Aufgabe (optional)",
     "type_task": "Gib eine Aufgabe ein, um zu sehen, was sie abruft.",
     "with_message": "Mit dieser Nachricht"
+  },
+  "whiteLabel": {
+    "powered_by": "Unterstützt von {{upstream}}",
+    "support_link": "Support erhalten",
+    "theme_locked": "Deine Administration hat das Theme für dieses Dashboard festgelegt."
   }
 }

@@ -12690,5 +12690,10 @@
     "task_optional": "Task (optional)",
     "type_task": "Type a task to see what it recalls.",
     "with_message": "With this message"
+  },
+  "whiteLabel": {
+    "powered_by": "Powered by {{upstream}}",
+    "support_link": "Get support",
+    "theme_locked": "Your administrator has set the theme for this dashboard."
   }
 }

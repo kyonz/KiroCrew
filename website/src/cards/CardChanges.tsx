@@ -11,7 +11,7 @@ import { effortLabel } from '../lib/effort'
 import { fmtList } from '../i18n/format'
 import type { CardAddition, CardChange } from '../api/cards'
 import { CardRow } from './kindBodies'
-import { CARD_AUTHOR_DEFAULT, useCardAuthor } from './cardAuthor'
+import { cardAuthorDefault, useCardAuthor } from './cardAuthor'
 import { fmtCardCron } from './scheduleText'
 import { toolMeta } from '../components/crew/toolMeta'
 
@@ -456,7 +456,7 @@ function ChangeRow({ c }: { c: CardChange }) {
   const author = useCardAuthor()
   // The Does row is the proposing bot's own words, so it is labelled as theirs.
   const label = c.field === 'hook_does'
-    ? (author !== CARD_AUTHOR_DEFAULT ? i18nT('components.changeCards.field_hook_does_named', { name: author }) : i18nT('components.changeCards.field_hook_does'))
+    ? (author !== cardAuthorDefault() ? i18nT('components.changeCards.field_hook_does_named', { name: author }) : i18nT('components.changeCards.field_hook_does'))
     : changeLabel(c)
   return (
     <CardRow label={label}>
