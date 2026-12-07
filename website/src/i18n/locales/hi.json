@@ -4316,6 +4316,7 @@
       "agent_host_cannot_sandbox": "होस्ट सैंडबॉक्स नहीं दे सकता",
       "agent_sandbox_turned_off": "सैंडबॉक्स बंद किया गया है",
       "secure_setup_on_your_gateway_host": "तुम्हारे गेटवे होस्ट पर सुरक्षित सेटअप",
+      "secure_setup_on_your_server": "तुम्हारे संगठन के सर्वर पर चलता है",
       "sessions_are_paused_until_the_gateway_check_succ": "गेटवे जाँच सफल होने तक सेशन रुके रहते हैं। तुम्हारे आर्टिफ़ैक्ट, सेटिंग्स और\n              इतिहास उपलब्ध रहते हैं।",
       "set_up_kiro": "Kiro सेट अप करो",
       "setup": "सेटअप",
@@ -8339,9 +8340,9 @@
     "privateServers": {
       "section_title": "निजी सर्वर",
       "connect_button": "सर्वर कनेक्ट करो",
-      "empty": "अपने संगठन के Private Shared Crews सर्वर से कनेक्ट करो ताकि उसके Crew यहाँ खोल सको।",
+      "empty": "अपनी Crews और तुम्हारे साथ शेयर की गई Crews यहाँ खोलने के लिए अपने संगठन के Crew सर्वर से कनेक्ट करो।",
       "connect_title": "किसी निजी सर्वर से कनेक्ट करो",
-      "connect_desc": "अपने संगठन के Private Shared Crews सर्वर का पता डालो।",
+      "connect_desc": "अपने संगठन के Crew सर्वर का पता डालो। यह तुम्हारे एडमिन से मिल सकता है।",
       "address_label": "सर्वर का पता",
       "continue": "आगे बढ़ो",
       "sign_in_desc": "नए टैब में {{name}} में साइन इन करो, फिर {{productName}} को अपना खाता इस्तेमाल करने की अनुमति दो।",
@@ -8362,17 +8363,13 @@
       "signed_out": "{{name}} अब यह साइन इन स्वीकार नहीं करता। उसके Crew देखने के लिए फिर से कनेक्ट करो।",
       "unreachable": "अभी {{name}} तक नहीं पहुँचा जा सकता। जवाब मिलते ही उसके Crew फिर दिखेंगे।",
       "server_error": "{{name}} अपने Crew की सूची नहीं दे सका। थोड़ी देर बाद फिर कोशिश करो।",
-      "no_crews": "इस सर्वर पर अभी कोई Crew नहीं है।",
+      "no_crews": "{{name}} पर अभी तुम्हारी कोई Crew नहीं है।",
       "loading_crews": "Crew लोड हो रहे हैं…",
       "crews_on": "{{name}} पर Crew",
       "shared_by": "{{name}} ने शेयर किया",
       "list_failed": "तुम्हारे निजी सर्वर लोड नहीं हो सके।",
-      "state_starting": "शुरू हो रहा है",
-      "state_stopping": "रुक रहा है",
-      "state_failed": "विफल",
-      "state_stopped": "रुका हुआ · खोलने पर शुरू होगा",
       "refusal_invalid_url": "सर्वर का पता डालो, जैसे https://shared.example.com।",
-      "refusal_not_a_server": "यह पता Private Shared Crews सर्वर की तरह जवाब नहीं देता।",
+      "refusal_not_a_server": "यह पता Crew सर्वर नहीं है। अपने एडमिन से जाँच लो।",
       "refusal_unreachable": "उस सर्वर तक नहीं पहुँचा जा सका। पता और अपना नेटवर्क जाँचो।",
       "refusal_signed_out": "सर्वर अब यह साइन इन स्वीकार नहीं करता। फिर से कनेक्ट करो।",
       "refusal_flow_expired": "यह साइन इन समाप्त हो गया। फिर से शुरू करो।",
@@ -8380,7 +8377,9 @@
       "refusal_declined": "सर्वर पर पहुँच की अनुमति नहीं दी गई।",
       "refusal_too_many": "दूसरा सर्वर जोड़ने से पहले किसी सर्वर को डिस्कनेक्ट करो।",
       "refusal_crew_gone": "वह Crew अब तुम्हारे लिए उपलब्ध नहीं है।",
-      "refusal_generic": "सर्वर से बात करते समय कुछ गड़बड़ हुई। फिर से कोशिश करो।"
+      "refusal_generic": "सर्वर से बात करते समय कुछ गड़बड़ हुई। फिर से कोशिश करो।",
+      "create_on": "{{name}} पर एक बनाओ",
+      "starts_when_opened": "खोलने पर शुरू होती है"
     }
   },
   "hooks": {
@@ -12929,12 +12928,11 @@
         "card_summary_safety_notes_other": "{{count}} सुरक्षा नोट",
         "card_summary_runs_without_asking": "कुछ टूल बिना पूछे चल सकते हैं",
         "missing_agent_summary": "कोई एजेंट नहीं दिख रहा?",
-        "hosted_unavailable": "{{server}} पर उपलब्ध नहीं",
-        "hosted_this_server": "इस सर्वर",
-        "hosted_line_local_browser_only": "{{server}} पर उपलब्ध नहीं: {{name}} केवल Crew की अपनी मशीन के ब्राउज़र से साइन इन करता है, जिस तक इस Crew का कोई भी उपयोगकर्ता नहीं पहुँच सकता।",
-        "hosted_line_no_terminal": "{{server}} पर उपलब्ध नहीं: {{name}} टर्मिनल से साइन इन करता है, और इस Crew में आपके खोलने लायक कोई टर्मिनल नहीं है। निजी Crew में एक होता है।",
-        "hosted_line_server_managed": "{{server}} पर उपलब्ध नहीं: सर्वर इस Crew का Kiro खाता संभालता है और ऐसी कोई कुंजी नहीं देता जिसे {{name}} इस्तेमाल कर सके।",
-        "hosted_line_generic": "{{server}} पर उपलब्ध नहीं: इसका साइन इन आपके ब्राउज़र से पूरा नहीं हो सकता।"
+        "hosted_unavailable": "इस होस्ट की गई Crew में उपलब्ध नहीं",
+        "hosted_line_local_browser_only": "इस होस्ट की गई Crew में उपलब्ध नहीं: {{name}} केवल Crew की अपनी मशीन के ब्राउज़र से साइन इन करता है, जिस तक इस Crew का कोई भी उपयोगकर्ता नहीं पहुँच सकता।",
+        "hosted_line_no_terminal": "इस होस्ट की गई Crew में उपलब्ध नहीं: {{name}} टर्मिनल से साइन इन करता है, और इस Crew में आपके खोलने लायक कोई टर्मिनल नहीं है। निजी Crew में एक होता है।",
+        "hosted_line_server_managed": "इस होस्ट की गई Crew में उपलब्ध नहीं: सर्वर इस Crew का Kiro खाता संभालता है और ऐसी कोई कुंजी नहीं देता जिसे {{name}} इस्तेमाल कर सके।",
+        "hosted_line_generic": "इस होस्ट की गई Crew में उपलब्ध नहीं: इसका साइन इन आपके ब्राउज़र से पूरा नहीं हो सकता।"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "चैट पर लाइव स्क्रॉल और ऐंकर डायग्नोस्टिक्स दिखाता है",
@@ -20960,7 +20958,7 @@
         "label": "आयात / निर्यात"
       },
       "instances": {
-        "description": "SSH या AWS Session Manager के ज़रिए रिमोट क्रू प्रबंधित करो; ऊपर के हेडर से उनके बीच स्विच करो",
+        "description": "SSH या AWS Session Manager से रिमोट crews मैनेज करो और अपने संगठन के निजी सर्वर से कनेक्ट करो; ऊपर के हेडर से उनके बीच स्विच करो",
         "label": "रिमोट क्रू"
       },
       "memory": {

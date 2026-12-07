@@ -21,7 +21,7 @@ token, a code or the verifier.
   where the server sends the browser back. Served without a dashboard token
   (``token_auth_paths.PRIVATE_SERVER_CALLBACK_PATH``): the system browser the
   desktop app opens holds none, and a pending flow's ``state`` is the only
-  admission. It finishes the connect and answers a fixed page.
+  admission. It finishes the connect and answers a styled page that says what happened.
 * ``POST /api/private-servers/connect/finish`` ``{state, code}``: the same
   finish for a pasted code. Both exchange the code with the flow's verifier,
   keep the token in the vault and the server in config, and spend the flow
@@ -361,28 +361,10 @@ async def api_private_servers_connect_status(request: web.Request) -> web.Respon
     return _ok(flows(request).outcome(request.query.get("state")))
 
 
-_CALLBACK_PAGE = (
-    "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>Kiro Crew</title></head><body><p>{}</p></body></html>"
-)
-_CALLBACK_TEXT = {
-    "connected": "Connected. You can close this tab and go back to Kiro Crew.",
-    "denied": "Not connected: the request was declined. You can close this tab.",
-    "failed": "Not connected. Go back to Kiro Crew to see why and try again.",
-    "stale": "This sign-in link expired or was already used. Start again in Kiro Crew.",
-}
+async def _callback_page(kind: str, server: str = "", status: int = 200) -> web.Response:
+    from kiro_crew.dashboard.handlers.private_servers_callback_page import callback_page
 
-
-def _callback_page(kind: str, status: int = 200) -> web.Response:
-    import html
-
-    return web.Response(
-        status=status,
-        text=_CALLBACK_PAGE.format(html.escape(_CALLBACK_TEXT[kind])),
-        content_type="text/html",
-        headers={**_NO_STORE, "Referrer-Policy": "no-referrer"},
-    )
+    return await callback_page(kind, server, status=status, headers=_NO_STORE)
 
 
 async def api_private_servers_callback(request: web.Request) -> web.Response:
@@ -391,29 +373,31 @@ async def api_private_servers_callback(request: web.Request) -> web.Response:
     No dashboard token reaches it (``token_auth_paths.PRIVATE_SERVER_CALLBACK_PATH``):
     a pending flow's ``state``, compared in constant time and spent on first use,
     is the only admission, and the code is worth nothing without that flow's
-    verifier, which never leaves this process. The page is fixed text, never input.
+    verifier, which never leaves this process. The page
+    (:mod:`.private_servers_callback_page`) is fixed text and the server's name
+    from the flow, never request input.
     """
     if local_enable_locked("tunnel"):
         return _error("Private servers are turned off in this build.", OFF_CODE, 404)
     flow = flows(request).spend(request.query.get("state"))
     if flow is None:
-        return _callback_page("stale", 400)
+        return await _callback_page("stale", status=400)
     if request.query.get("error"):
         why = "The request was declined on the server."
         flows(request).settle(
             flow.state, {"status": "failed", "error": why, "code": "ACCESS_DENIED"}
         )
         logger.info("private servers: connect declined")
-        return _callback_page("denied")
+        return await _callback_page("denied", flow.name)
     code = request.query.get("code", "").strip()
     if not code or len(code) > 128:
         why = "The server sent no code."
         flows(request).settle(
             flow.state, {"status": "failed", "error": why, "code": "INVALID_REQUEST"}
         )
-        return _callback_page("failed", 400)
+        return await _callback_page("failed", flow.name, status=400)
     row, _refusal = await _finish(flows(request), flow, code)
-    return _callback_page("connected" if row is not None else "failed")
+    return await _callback_page("connected" if row is not None else "failed", flow.name)
 
 
 async def _revoke_quietly(url: str, token: str, token_id: str) -> bool:

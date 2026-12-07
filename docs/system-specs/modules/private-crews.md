@@ -247,6 +247,11 @@ nobody signs in to Kiro inside it (409 `sign_in_managed_by_server`); its owner c
 still store a harness key. The Kiro sign-in card words each refusal from its
 catalog ("Only this Crew's owner can sign it in"; "This Crew uses your
 organization's Kiro sign-in") and does not offer the agent, which cannot change it.
+The dashboard says so up front, from `hosted` below: for a teammate
+(`may_sign_in` false) or a Crew on a service account, the Kiro sign-in dialog
+shows that note in place of the provider choices, and the chat composer's
+"Sign in once" strip does not show. The first-run setup's footnote names
+"your organization's server" rather than this machine.
 
 **What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
 (`supported`, the offered `methods`, a `reason`: `local_browser_only`,
@@ -254,8 +259,8 @@ organization's Kiro sign-in") and does not offer the agent, which cannot change 
 below) on every row of a hosted Crew, and a top-level
 `hosted` (`server_name`: the Crew's branded product name, else the server's host
 name; `kind`; `service_account`; `may_sign_in` for this caller). The dashboard's
-harness picker shows an unsupported harness as "Not available on <server name>"
-with the reason and no Use button, and the config PATCH refuses to pick it for
+harness picker shows an unsupported harness as "Not available on this hosted
+Crew" with the reason and no Use button, and the config PATCH refuses to pick it for
 `agent.acp_backend`, `agent.member_acp_backend` or `knowledge.extraction_backend`
 (409 `harness_unavailable_hosted`, whose message names the server's host name:
 "This agent harness can't be signed in on a Crew hosted by <host>."). A Crew no
@@ -959,7 +964,11 @@ browser: a pending `state`, compared in constant time and spent on first use,
 is its only admission ([dashboard-token-auth](dashboard-token-auth.md)). It
 exchanges the code, stores the token in the gateway vault
 (`private-server.<id>`) and the `{url, name}` row in `private_servers.servers`,
-and answers a fixed page; the dialog polls
+and answers a styled page in the browser's light or dark scheme
+(`private_servers_callback_page`: connected, denied, failed or stale, each with
+what happened and what to do; a connected page closes its tab after a few
+seconds through one hash-allowed script, under a `default-src 'none'` CSP and
+`no-referrer`); the dialog polls
 `GET /api/private-servers/connect/status?state=` for the outcome. Elsewhere (a
 phone, a remote browser) `redirect_uri` is the paste-a-code value and the
 person types the code into `POST /api/private-servers/connect/finish`. Crews

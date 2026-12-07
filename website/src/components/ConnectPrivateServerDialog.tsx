@@ -64,6 +64,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   const queryClient = useQueryClient()
   const urlId = useId()
   const codeId = useId()
+  const addressFormId = useId()
+  const codeFormId = useId()
   const [url, setUrl] = useState(initialUrl)
   const [server, setServer] = useState<PrivateServerInfo | null>(null)
   const [flow, setFlow] = useState<Flow | null>(null)
@@ -162,21 +164,41 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
       // The address and the code are typed values; a stray click must not drop them.
       guardAccidentalDismiss={step !== 'done'}
       footer={(
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex w-full items-center justify-between gap-2">
           {step === 'server' || step === 'waiting' ? (
             <Btn onClick={back} disabled={busy}>
               <ArrowLeft className="lucide-inline" /> {t('app.nav_back')}
             </Btn>
           ) : <span />}
-          {step === 'done'
-            ? <Btn primary onClick={onClose} data-testid="private-server-connect-done">{t('components.privateServers.done')}</Btn>
-            : <Btn onClick={onClose}>{t('components.privateServers.cancel')}</Btn>}
+          <div className="flex items-center gap-2">
+            {step !== 'done' && <Btn onClick={onClose}>{t('components.privateServers.cancel')}</Btn>}
+            {/* The step's one primary action sits on the right, as in every dashboard dialog. */}
+            {step === 'address' && (
+              <Btn primary type="submit" form={addressFormId} busy={probe.isPending} disabled={!url.trim() || probe.isPending} data-testid="private-server-continue">
+                {t('components.privateServers.continue')}
+              </Btn>
+            )}
+            {step === 'server' && (
+              // Focus follows the step: the address field it replaced is gone.
+              <Btn primary onClick={signIn} busy={signingIn} disabled={signingIn} data-testid="private-server-sign-in" autoFocus>
+                <LogIn className="lucide-inline" /> {t('components.privateServers.sign_in')} <ExternalLink className="lucide-inline" aria-hidden />
+              </Btn>
+            )}
+            {step === 'waiting' && flow?.pasteCode && (
+              <Btn primary type="submit" form={codeFormId} busy={finish.isPending} disabled={!code.trim() || finish.isPending} data-testid="private-server-finish">
+                {t('components.privateServers.connect')}
+              </Btn>
+            )}
+            {step === 'done' && (
+              <Btn primary onClick={onClose} data-testid="private-server-connect-done" autoFocus>{t('components.privateServers.done')}</Btn>
+            )}
+          </div>
         </div>
       )}
     >
       <div className="space-y-3" data-testid="private-server-connect" data-step={step}>
         {step === 'address' && (
-          <form onSubmit={submitAddress} className="space-y-3">
+          <form id={addressFormId} onSubmit={submitAddress} className="space-y-3">
             <p className="text-[13px] text-muted">{t('components.privateServers.connect_desc')}</p>
             <div className="space-y-1">
               <label htmlFor={urlId} className="block text-[13px] font-medium text-text">{t('components.privateServers.address_label')}</label>
@@ -195,9 +217,6 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
                 autoFocus
               />
             </div>
-            <Btn primary type="submit" busy={probe.isPending} disabled={!url.trim() || probe.isPending} data-testid="private-server-continue">
-              {t('components.privateServers.continue')}
-            </Btn>
           </form>
         )}
 
@@ -217,9 +236,6 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
             {expectsPastedCode() && (
               <p className="text-[12px] text-muted" data-testid="private-server-paste-hint">{t('components.privateServers.paste_hint')}</p>
             )}
-            <Btn primary onClick={signIn} busy={signingIn} disabled={signingIn} data-testid="private-server-sign-in">
-              <LogIn className="lucide-inline" /> {t('components.privateServers.sign_in')} <ExternalLink className="lucide-inline" aria-hidden />
-            </Btn>
           </>
         )}
 
@@ -228,7 +244,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
         )}
 
         {step === 'waiting' && flow?.pasteCode && (
-          <form onSubmit={submitCode} className="space-y-3">
+          <form id={codeFormId} onSubmit={submitCode} className="space-y-3">
             <p className="text-[13px] text-muted">{t('components.privateServers.paste_desc')}</p>
             <div className="space-y-1">
               <label htmlFor={codeId} className="block text-[13px] font-medium text-text">{t('components.privateServers.code_label')}</label>
@@ -244,14 +260,11 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
                 autoFocus
               />
             </div>
-            <Btn primary type="submit" busy={finish.isPending} disabled={!code.trim() || finish.isPending} data-testid="private-server-finish">
-              {t('components.privateServers.connect')}
-            </Btn>
           </form>
         )}
 
         {step === 'done' && (
-          <StatusNotice tone="info" testId="private-server-connected" message={t('components.privateServers.connected', { name: connectedName })} />
+          <StatusNotice tone="ok" testId="private-server-connected" message={t('components.privateServers.connected', { name: connectedName })} />
         )}
 
         {/* No hand-off: the typed address or code is an unsaved draft the hand-off would leave. */}

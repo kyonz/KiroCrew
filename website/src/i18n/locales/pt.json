@@ -4401,6 +4401,7 @@
       "agent_host_cannot_sandbox": "Host sem sandbox",
       "agent_sandbox_turned_off": "Sandbox desativado",
       "secure_setup_on_your_gateway_host": "Configuração segura no host do seu gateway",
+      "secure_setup_on_your_server": "Roda no servidor da sua organização",
       "sessions_are_paused_until_the_gateway_check_succ": "As sessões ficam pausadas até a verificação do gateway ser bem-sucedida. Seus artefatos, configurações e\n              histórico continuam disponíveis.",
       "set_up_kiro": "Configurar o Kiro",
       "setup": "Configuração",
@@ -8490,9 +8491,9 @@
     "privateServers": {
       "section_title": "Servidores privados",
       "connect_button": "Conectar um servidor",
-      "empty": "Conecte-se ao servidor Private Shared Crews da sua organização para abrir as Crews dele aqui.",
+      "empty": "Conecte-se ao servidor de Crews da sua organização para abrir aqui as suas Crews e as compartilhadas com você.",
       "connect_title": "Conectar a um servidor privado",
-      "connect_desc": "Digite o endereço do servidor Private Shared Crews da sua organização.",
+      "connect_desc": "Digite o endereço do servidor de Crews da sua organização. O administrador pode informá-lo.",
       "address_label": "Endereço do servidor",
       "continue": "Continuar",
       "sign_in_desc": "Entre em {{name}} em uma nova aba e depois permita que {{productName}} use sua conta.",
@@ -8513,17 +8514,13 @@
       "signed_out": "{{name}} não aceita mais este login. Conecte-se novamente para ver as Crews dele.",
       "unreachable": "Não é possível acessar {{name}} agora. As Crews dele voltam a aparecer quando ele responder.",
       "server_error": "{{name}} não conseguiu listar as Crews. Tente novamente em instantes.",
-      "no_crews": "Ainda não há Crews neste servidor.",
+      "no_crews": "Você ainda não tem Crews em {{name}}.",
       "loading_crews": "Carregando Crews…",
       "crews_on": "Crews em {{name}}",
       "shared_by": "Compartilhada por {{name}}",
       "list_failed": "Não foi possível carregar seus servidores privados.",
-      "state_starting": "Iniciando",
-      "state_stopping": "Parando",
-      "state_failed": "Falhou",
-      "state_stopped": "Parada · inicia ao abrir",
       "refusal_invalid_url": "Digite o endereço do servidor, como https://shared.example.com.",
-      "refusal_not_a_server": "Esse endereço não responde como um servidor Private Shared Crews.",
+      "refusal_not_a_server": "Esse endereço não é um servidor de Crews. Confirme com o administrador.",
       "refusal_unreachable": "Não é possível acessar esse servidor. Verifique o endereço e sua rede.",
       "refusal_signed_out": "O servidor não aceita mais este login. Conecte-se novamente.",
       "refusal_flow_expired": "Este login expirou. Comece de novo.",
@@ -8531,7 +8528,9 @@
       "refusal_declined": "O acesso não foi permitido no servidor.",
       "refusal_too_many": "Desconecte um servidor antes de adicionar outro.",
       "refusal_crew_gone": "Essa Crew não está mais disponível para você.",
-      "refusal_generic": "Algo deu errado ao falar com o servidor. Tente novamente."
+      "refusal_generic": "Algo deu errado ao falar com o servidor. Tente novamente.",
+      "create_on": "Criar uma em {{name}}",
+      "starts_when_opened": "Inicia quando você a abre"
     }
   },
   "hooks": {
@@ -13255,12 +13254,11 @@
         "card_summary_safety_notes_other": "{{count}} avisos de segurança",
         "card_summary_runs_without_asking": "Algumas ferramentas podem rodar sem perguntar",
         "missing_agent_summary": "Não encontra um agente?",
-        "hosted_unavailable": "Indisponível em {{server}}",
-        "hosted_this_server": "este servidor",
-        "hosted_line_local_browser_only": "Indisponível em {{server}}: {{name}} só entra por um navegador na própria máquina da Crew, que ninguém que usa esta Crew consegue acessar.",
-        "hosted_line_no_terminal": "Indisponível em {{server}}: {{name}} entra por um terminal, e esta Crew não tem um Terminal que você possa abrir. Uma Crew pessoal oferece um.",
-        "hosted_line_server_managed": "Indisponível em {{server}}: o servidor gerencia a conta Kiro desta Crew e não entrega nenhuma chave que {{name}} possa usar.",
-        "hosted_line_generic": "Indisponível em {{server}}: o login não pode ser concluído pelo seu navegador."
+        "hosted_unavailable": "Indisponível nesta Crew hospedada",
+        "hosted_line_local_browser_only": "Indisponível nesta Crew hospedada: {{name}} só entra por um navegador na própria máquina da Crew, que ninguém que usa esta Crew consegue acessar.",
+        "hosted_line_no_terminal": "Indisponível nesta Crew hospedada: {{name}} entra por um terminal, e esta Crew não tem um Terminal que você possa abrir. Uma Crew pessoal oferece um.",
+        "hosted_line_server_managed": "Indisponível nesta Crew hospedada: o servidor gerencia a conta Kiro desta Crew e não entrega nenhuma chave que {{name}} possa usar.",
+        "hosted_line_generic": "Indisponível nesta Crew hospedada: o login não pode ser concluído pelo seu navegador."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Sobrepõe ao chat um diagnóstico ao vivo de rolagem e âncoras",
@@ -21451,7 +21449,7 @@
         "label": "Importar / Exportar"
       },
       "instances": {
-        "description": "Gerencie crews remotas por SSH ou AWS Session Manager; alterne entre elas no cabeçalho superior",
+        "description": "Gerencie crews remotas por SSH ou AWS Session Manager e conecte-se aos servidores privados da sua organização; alterne entre elas pelo cabeçalho superior",
         "label": "Crew remota"
       },
       "memory": {

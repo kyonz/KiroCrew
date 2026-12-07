@@ -11440,7 +11440,7 @@
         "label": "Kiro account"
       },
       "instances": {
-        "description": "Manage remote crews over SSH or AWS Session Manager; switch between them from the top header",
+        "description": "Manage remote crews over SSH or AWS Session Manager and connect to your organization's private servers; switch between them from the top header",
         "label": "Remote Crew"
       },
       "memory": {

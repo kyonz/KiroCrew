@@ -1,7 +1,7 @@
 /**
  * A Crew a Private Shared Crews server hosts is reached only through the relay, so
  * a harness whose sign-in cannot finish from a browser on another machine is shown
- * as "Not available on <server>", with the reason and no Use button
+ * as "Not available on this hosted Crew", with the reason and no Use button
  * (`remote_sign_in` on its `GET /api/acp-backends` row, `kiro_crew.hosted_sign_in`).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -75,12 +75,12 @@ describe('the probe verdict on a hosted Crew', () => {
     expect(acpProbeBlocksUse(probeRow('antigravity'))).toBe(false)
   })
 
-  it('words each reason in one sentence led by the server name', () => {
+  it('words each reason in one sentence, naming no host', () => {
     expect(hostedUnavailableLine(rows[2])).toBe(
-      "Not available on Acme Crews: Google Antigravity signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
+      "Not available on this hosted Crew: Google Antigravity signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
     )
     expect(hostedUnavailableLine(hosted(probeRow('kas'), false, 'server_managed'))).toContain(
-      "the server manages this Crew's Kiro account",
+      "its server manages this Crew's Kiro account",
     )
     expect(hostedUnavailableLine(rows[0])).toBe('')
   })
@@ -91,9 +91,9 @@ describe('Settings > Agent Harness on a hosted Crew', () => {
     wrap()
     fireEvent.click(await screen.findByRole('radio', { name: 'Kiro CLI' }))
     const row = screen.getByRole('radio', { name: 'Kiro CLI' }).closest('label') as HTMLElement
-    expect(within(row).getByTestId('agent-hosted-unavailable').textContent).toBe('Not available on Acme Crews')
+    expect(within(row).getByTestId('agent-hosted-unavailable').textContent).toBe('Not available on this hosted Crew')
     expect((await screen.findByTestId('agent-harness-hosted-unavailable')).textContent).toBe(
-      'Not available on Acme Crews: Kiro CLI signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.',
+      'Not available on this hosted Crew: Kiro CLI signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.',
     )
     expect(screen.getByRole('button', { name: 'Use Kiro CLI' })).toBeDisabled()
     expect(screen.queryByText('New sessions switch from Kiro Agent to Kiro CLI.')).toBeNull()
