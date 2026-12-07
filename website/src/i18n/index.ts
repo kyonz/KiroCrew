@@ -175,6 +175,27 @@ const DEFAULT_PRODUCT_NAME = 'Kiro Crew'
 let productName = DEFAULT_PRODUCT_NAME
 
 /**
+ * The upstream project's own name, whatever an edition or a white label
+ * renders. For attribution only ("Powered by …"), never for the displayed
+ * product name.
+ */
+export const UPSTREAM_PRODUCT_NAME = DEFAULT_PRODUCT_NAME
+
+/**
+ * Who set the product name. Precedence, highest first: an edition's
+ * `setProductName()` (compiled in), then the gateway's runtime white label
+ * (`setRuntimeProductName()`), then the stock default. The edition's root is
+ * imported before the runtime name is read, so the edition's call lands first
+ * and the runtime setter has to step aside rather than overwrite it.
+ */
+let productNameSource: 'stock' | 'edition' | 'runtime' = 'stock'
+
+/** The product name `{{productName}}` renders, for a surface outside the catalog. */
+export function getProductName(): string {
+  return productName
+}
+
+/**
  * Override the product name an edition renders. Call it from the edition
  * composition root (`extensions.tsx`), which `main.tsx` imports BEFORE
  * `initI18n()` runs — after init the variable has already been handed to
@@ -190,7 +211,27 @@ export function setProductName(name: string): void {
   }
   // Stored trimmed: accidental edge whitespace would render into every string.
   const trimmed = name.trim()
-  if (trimmed) productName = trimmed
+  if (trimmed) {
+    productName = trimmed
+    productNameSource = 'edition'
+  }
+}
+
+/**
+ * Apply the product name a white-labelled gateway serves in the page
+ * (`<meta name="kirocrew-product-name">`, read by `whiteLabel/runtimeProductName`).
+ *
+ * Unlike `setProductName()` this is runtime data, so it never throws: after
+ * `initI18n()`, or when an edition already set a name, it changes nothing and
+ * answers `false`. An empty or blank name is no override.
+ */
+export function setRuntimeProductName(name: string): boolean {
+  if (i18next.isInitialized || productNameSource === 'edition') return false
+  const trimmed = name.trim()
+  if (!trimmed) return false
+  productName = trimmed
+  productNameSource = 'runtime'
+  return true
 }
 
 /* Interpolation values are displayed literally: i18next never parses them.

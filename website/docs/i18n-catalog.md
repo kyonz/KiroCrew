@@ -189,6 +189,13 @@ Authoring rules that follow:
 - German compounds hyphenate through the placeholder
   (`{{productName}}-Katalog`), matching how the literal compound was written.
 
+A white-labelled gateway's runtime name (`setRuntimeProductName()`) sits under
+an edition's and over the stock name; see
+[extension-seams](extension-seams.md#product-name-exported-setter-not-a-registry).
+Attribution copy that must keep naming the upstream (`whiteLabel.powered_by`)
+interpolates `{{upstream}}`, filled from `UPSTREAM_PRODUCT_NAME`, rather than
+writing the literal.
+
 `setProductName()` (exported beside `initI18n`) is the edition override. It
 must run before `initI18n()`; the edition composition root is imported first
 in `main.tsx`, so that ordering holds by construction. A late call throws in
