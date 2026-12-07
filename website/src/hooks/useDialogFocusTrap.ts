@@ -117,8 +117,12 @@ export function useDialogFocusTrap(
     const active = document.activeElement as HTMLElement | null
     const target = containerRef.current?.contains(active) ? opener : active
     const restoreTo = restoreFocus ? target : null
+    // Focus already inside wins: a field the dialog marked `autoFocus` (applied
+    // in the commit, before this effect), or a control the person reached
+    // during a deferred frame. Only a dialog with neither gets its first stop,
+    // which in a `Modal` is the header's Close.
     const focusIn = () => {
-      if (deferFocus && containerRef.current?.contains(document.activeElement)) return
+      if (containerRef.current?.contains(document.activeElement)) return
       const first = Array.from(containerRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
         .find((el) => el.tabIndex >= 0)
       ;(first ?? containerRef.current)?.focus({ preventScroll: true })
