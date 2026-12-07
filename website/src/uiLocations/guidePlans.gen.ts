@@ -3,7 +3,7 @@
 import type { UiGuidePlan } from './types'
 
 /** The `build_digest` of the packaged index this bundle was built with (see `guideBuildDigest`). */
-export const GUIDE_BUILD_DIGEST = "sha256:f465169d9cdcb86dc0718efc2fe6511c5817c1a6d37ed94f6f78045244542716"
+export const GUIDE_BUILD_DIGEST = "sha256:d21003633c6a2c933cd2632f554aaa0b415ac5080ddcb849842e3736407ac232"
 
 /** Curated location ids: the only ids a live observation may name. */
 export const GUIDE_OBSERVABLE_IDS: readonly string[] = [
@@ -73,6 +73,8 @@ export const GUIDE_OBSERVABLE_IDS: readonly string[] = [
   "composer.send",
   "composer.stop",
   "composer.voice",
+  "embedding.add-host",
+  "embedding.try-it",
   "knowledge.add-source",
   "knowledge.sources-tab",
   "mcp.add-custom",
@@ -1740,6 +1742,40 @@ export const GUIDE_PLANS: Readonly<Record<string, UiGuidePlan>> = {
             "id": "mobile:composer.expand",
             "location": "composer.expand",
             "label_key": "components.chatInput.expand_composer"
+          }
+        ]
+      }
+    ]
+  },
+  "embedding.add-host": {
+    "version": 2,
+    "label_key": "pages.settings.embedding.add_host",
+    "placements": [
+      {
+        "id": "any",
+        "route": "/settings/embedding",
+        "steps": [
+          {
+            "id": "any:embedding.add-host",
+            "location": "embedding.add-host",
+            "label_key": "pages.settings.embedding.add_host"
+          }
+        ]
+      }
+    ]
+  },
+  "embedding.try-it": {
+    "version": 2,
+    "label_key": "pages.settings.embedding.try_mint",
+    "placements": [
+      {
+        "id": "any",
+        "route": "/settings/embedding",
+        "steps": [
+          {
+            "id": "any:embedding.try-it",
+            "location": "embedding.try-it",
+            "label_key": "pages.settings.embedding.try_mint"
           }
         ]
       }

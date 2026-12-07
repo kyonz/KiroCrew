@@ -323,6 +323,12 @@ export default [
       // `i18nT` / `useTranslation` import, no JSX, no DOM access. Stated as a
       // false-negative class: copy added to THIS path will not be reported.
       'src/lib/decorClipPath.ts',
+      // The embedding "Try it" snippet: a `<script>` tag and a
+      // `<kiro-crew-embed>` element as HTML text for a host page, plus the
+      // attribute escaper. Same mechanical boundary as `themeCss.ts` above: no
+      // `i18nT` / `useTranslation` import, no JSX, no DOM access. Stated as a
+      // false-negative class: copy added to THIS path will not be reported.
+      'src/embed/embedSnippet.ts',
       // The Kiro-ghost avatar generator's art tables. Every literal in the module
       // is SVG handed to the SVG parser: the shipped mark's `d` path data, the
       // per-part fragments built from it, and the hex tile colors. Translating any

@@ -94,6 +94,7 @@ import { createDecisionsEndpoints } from './client/decisions'
 import { createMessagingEndpoints } from './client/messaging'
 import { createBrowserLiveEndpoints } from './client/browserLive'
 import { createSharedCrewEndpoints } from './client/sharedCrew'
+import { createEmbeddingEndpoints } from './client/embedding'
 import type { DecisionsConsentData } from './client/decisions'
 
 export type { TunnelStatus } from './client/system'
@@ -1799,6 +1800,7 @@ const decisions = createDecisionsEndpoints(transport)
 const messaging = createMessagingEndpoints(transport)
 const browserLive = createBrowserLiveEndpoints(transport)
 const sharedCrew = createSharedCrewEndpoints(transport)
+const embedding = createEmbeddingEndpoints(transport)
 
 // Spread in the order the methods have always had, so the key order is
 // unchanged. A key two segments both defined would silently take the later
@@ -1984,4 +1986,5 @@ export const api = {
   ...featureDiscovery.tips,
   ...browserLive.browserLive,
   ...sharedCrew.requests,
+  ...embedding.embedding,
 }

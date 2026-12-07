@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Brain, Code, Cpu, Fingerprint, Globe, Import, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Paintbrush, Palette, PanelsTopLeft, Plug, Server, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
+import { AppWindow, Bell, Brain, Code, Cpu, Fingerprint, Globe, Import, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Paintbrush, Palette, PanelsTopLeft, Plug, Server, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
 import { KiroGhostMark } from '../components/KiroGhostMark'
 import { useAppSelector } from '../store'
 import SidePanelLayout from '../components/SidePanelLayout'
@@ -78,6 +78,9 @@ const BrandingPanel = lazy(() =>
   import('./settings/BrandingPanel').then(m => ({ default: m.BrandingPanel })),
 )
 /** Lazy: the About tab (version, update flow, release notes) is only needed when that tab opens. */
+const EmbeddingPanel = lazy(() =>
+  import('./settings/EmbeddingPanel').then(m => ({ default: m.EmbeddingPanel })),
+)
 const AboutPanel = lazy(() =>
   import('./settings/AboutPanel').then(m => ({ default: m.AboutPanel })),
 )
@@ -141,6 +144,8 @@ function buildTabs() {
     { key: 'webhooks', tile: 'var(--tile-orange)', label: i18nT('settings.tabs.webhooks.label'), icon: <Webhook size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.webhooks.description') },
     { key: 'instances', tile: 'var(--tile-gray)', label: i18nT('settings.tabs.instances.label'), icon: <Server size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.instances.description') },
     { key: 'people', tile: 'var(--tile-teal)', label: i18nT('sharedCrew.settings_tab_label'), icon: <Users size={16} />, group: GROUP_SYSTEM, description: i18nT('sharedCrew.settings_tab_description') },
+    // Owner only: which dashboard components another console may frame.
+    { key: 'embedding', tile: 'var(--tile-indigo)', label: i18nT('settings.tabs.embedding.label'), icon: <AppWindow size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.embedding.description') },
     { key: 'privacy', tile: 'var(--tile-blue)', label: i18nT('privacyDisclosure.settingsLabel'), icon: <Fingerprint className="lucide-inline" />, group: GROUP_SYSTEM, description: i18nT('privacyDisclosure.settingsDescription') },
     // Owner only: the white label rebrands the dashboard for everyone on it.
     { key: 'branding', tile: 'var(--tile-pink)', label: i18nT('settings.tabs.branding.label'), icon: <Paintbrush size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.branding.description') },
@@ -301,14 +306,16 @@ export default function SettingsPage() {
   // schema hides nothing, so a deep link never lands on a missing tab.
   const kiroSignInOffered = useKiroSignInOffered() !== false
   const { kiroUsageState, kiroAccountEntry } = useKiroAccountReading()
-  // Branding is the owner's: a teammate gets no tab (the panel also says so).
+  // Branding and Embedding configure the Crew itself, so a teammate gets
+  // neither tab (each panel also says so).
   const { notOwner } = useViewerIsNotOwner()
   const allTabs = buildTabs().filter(t =>
     (t.key !== 'webhooks' || webhooksPreview)
     && (t.key !== 'kiro-account' || kiroSignInOffered || kiroAccountEntry)
     && (t.key !== 'session-environments' || sessionEnvironmentsPreview)
     && (t.key !== 'people' || sharedCrewPreview)
-    && (t.key !== 'branding' || !notOwner),
+    && (t.key !== 'branding' || !notOwner)
+    && (t.key !== 'embedding' || !notOwner),
   )
   // Review nudge: dot on the Security entry while a settings file edited outside
   // the dashboard waits for Apply or Discard there.
@@ -439,6 +446,11 @@ export default function SettingsPage() {
         {tab === 'branding' && (
           <Suspense fallback={<ContentSkeleton rows={6} />}>
             <BrandingPanel />
+          </Suspense>
+        )}
+        {tab === 'embedding' && !notOwner && (
+          <Suspense fallback={<ContentSkeleton rows={6} />}>
+            <EmbeddingPanel />
           </Suspense>
         )}
         {tab === 'privacy' && <PrivacyPanel />}

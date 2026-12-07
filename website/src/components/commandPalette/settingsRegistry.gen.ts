@@ -3651,6 +3651,45 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
+    "id": "embedding.allow-embedding",
+    "label": "Allow embedding",
+    "labelKey": "pages.settings.embedding.enabled_label",
+    "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
+    "tab": "embedding",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.embedding.enabled"
+  },
+  {
+    "id": "embedding.allowed-origins",
+    "label": "Allowed origins",
+    "labelKey": "pages.settings.embedding.origins_label",
+    "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
+    "tab": "embedding",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.embedding.allowed_origins"
+  },
+  {
+    "id": "embedding.let-hosts-restyle-the-frame",
+    "label": "Let hosts restyle the frame",
+    "labelKey": "pages.settings.embedding.theme_overrides_label",
+    "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+    "tab": "embedding",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.embedding.allow_theme_overrides"
+  },
+  {
+    "id": "embedding.token-lifetime-seconds",
+    "label": "Token lifetime (seconds)",
+    "labelKey": "pages.settings.embedding.ttl_label",
+    "tab": "embedding",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.embedding.token_ttl_seconds"
+  },
+  {
     "id": "instances.auto-connect-crews",
     "label": "Auto-connect crews",
     "labelKey": "pages.settings.remoteCrewPanel.auto_connect",

@@ -46,7 +46,7 @@ agent loads only the one it needs.
 | [security.md](security.md) | Sensitive paths, denied commands, credential redaction, the sandbox, and the keystone. |
 | [route-access.md](route-access.md) | The action name and stability tier a gateway route can declare: the route table (few entries so far) and the shrink-only baseline of unlabelled routes. |
 | [dashboard-token-auth.md](dashboard-token-auth.md) | Signed, IP-pinned dashboard tokens, session TTLs, and the refresh chain. Owns the mechanism; `security.md` owns the threat model. |
-| [embedding.md](embedding.md) | Crew Anywhere embedding: the `dashboard.embedding` section, host keys, embed token claims and minting, the embed scope refusal, framing, partitioned cookies and revocation. |
+| [embedding.md](embedding.md) | Crew Anywhere embedding: the `dashboard.embedding` section, host keys, embed token claims and minting, the embed scope refusal, framing, partitioned cookies, revocation, the dashboard frame, the `kirocrew-embed/1` postMessage protocol, Settings > Embedding and the host SDK. |
 | [governance.md](governance.md) | The two-level governance model, the scope catalog, and the PreToolUse gate. |
 | [platform-context.md](platform-context.md) | The Composed Platform Providers seam, edition resolution, and signed-plugin admission. |
 | [computer-use.md](computer-use.md) | Native desktop GUI automation, its keystone opt-in, and the in-band refusals. |

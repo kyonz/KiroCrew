@@ -20021,6 +20021,64 @@
         "upload_failed": "Impossibile caricare l’immagine.",
         "remove_failed": "Impossibile rimuovere l’immagine.",
         "no_reason": "Il gateway non ha indicato un motivo."
+      },
+      "embedding": {
+        "owner_only": "Solo il proprietario di questo Crew può gestire l'incorporamento.",
+        "load_failed": "Impossibile caricare le impostazioni di incorporamento.",
+        "save_failed": "Impossibile salvare le impostazioni di incorporamento.",
+        "retry": "Riprova",
+        "section_access": "Accesso",
+        "section_access_description": "Quali console possono incorniciare questa dashboard e cosa possono mostrare.",
+        "enabled_label": "Consenti incorporamento",
+        "enabled_description": "Disattivato: non si può emettere alcun token di incorporamento e nessun altro sito può incorniciare la dashboard.",
+        "origins_label": "Origini consentite",
+        "origins_description": "Una per riga, ad esempio https://console.example.com. Usa https; http solo per localhost. Niente percorsi né caratteri jolly.",
+        "origins_save": "Salva origini",
+        "origins_discard": "Annulla modifiche",
+        "origin_invalid": "{{origin}} non è un'origine valida: usa https://host o https://host:port.",
+        "origin_duplicate": "{{origin}} compare due volte.",
+        "origin_too_many": "Usa al massimo {{max}} origini.",
+        "components_label": "Componenti",
+        "components_description": "Cosa può mostrare un token. Non selezionarne nessuno per consentirli tutti.",
+        "ttl_label": "Durata del token (secondi)",
+        "ttl_description": "Per quanto tempo funziona un token emesso, da {{min}} a {{max}}.",
+        "ttl_invalid": "Inserisci un numero intero di secondi tra {{min}} e {{max}}.",
+        "theme_overrides_label": "Consenti agli host di cambiare lo stile del riquadro",
+        "theme_overrides_description": "Un host può inviare token di colore dall'elenco consentito del tema. Valgono solo nel suo riquadro e non vengono mai salvati.",
+        "section_hosts": "Chiavi host",
+        "section_hosts_description": "Il backend di una console host presenta la propria chiave per emettere token di breve durata per i suoi utenti.",
+        "hosts_load_failed": "Impossibile caricare le chiavi host.",
+        "no_hosts": "Ancora nessuna chiave host",
+        "no_hosts_subtitle": "Aggiungine una per ogni console il cui server deve emettere token.",
+        "key_prefix": "Chiave {{prefix}}…",
+        "last_used": "Ultimo utilizzo: {{when}}",
+        "never_used": "Mai utilizzata",
+        "revoke": "Revoca",
+        "revoke_named": "Revoca {{name}}",
+        "revoke_confirm_title": "Revocare «{{name}}»?",
+        "revoke_confirm_body": "Il suo server non potrà più emettere token. I riquadri già aperti funzionano fino alla scadenza del loro token.",
+        "revoke_failed": "Impossibile revocare la chiave host.",
+        "host_name_label": "Nome",
+        "host_origins_label": "Origini per cui questa chiave può emettere",
+        "host_origins_description": "Una per riga; ognuna deve essere anche tra le origini consentite sopra.",
+        "host_origin_not_allowed": "{{origin}} non è tra le origini consentite sopra.",
+        "add_host": "Aggiungi chiave host",
+        "host_create_failed": "Impossibile creare la chiave host.",
+        "key_shown_once": "Copia ora la chiave di {{name}}. Viene mostrata solo questa volta; conservala nei segreti del server di quella console.",
+        "copy_key": "Copia chiave",
+        "key_done": "L'ho salvata",
+        "copied": "Copiato",
+        "copy_failed": "Impossibile copiare; seleziona il testo e copialo.",
+        "section_try": "Prova",
+        "section_try_description": "Emetti un token di breve durata con la tua sessione e ottieni uno snippet da incollare in una pagina di prova.",
+        "try_disabled": "Attiva Consenti incorporamento per emettere un token.",
+        "try_no_origins": "Aggiungi prima un'origine consentita.",
+        "try_origin_label": "Origine dell'host",
+        "try_component_label": "Componente",
+        "try_mint": "Emetti token e snippet",
+        "try_failed": "Impossibile emettere un token.",
+        "try_expires": "Questo token scade il {{when}}.",
+        "try_copy": "Copia snippet"
       }
     },
     "settingsPage": {
@@ -21383,6 +21441,10 @@
       "branding": {
         "label": "Marchio",
         "description": "Rinomina e personalizza il marchio di questa dashboard per la tua organizzazione"
+      },
+      "embedding": {
+        "label": "Incorporamento",
+        "description": "Mostra parti di {{productName}} all'interno di altre console"
       }
     },
     "secrets": {
@@ -22975,5 +23037,18 @@
     "powered_by": "Basato su {{upstream}}",
     "support_link": "Ottieni assistenza",
     "theme_locked": "Il tuo amministratore ha impostato il tema di questa dashboard."
+  },
+  "embed": {
+    "components": {
+      "chat": "Chat",
+      "sessions": "Sessioni",
+      "settings": "Impostazioni",
+      "projects": "Progetti",
+      "channels": "Canali"
+    },
+    "refused": {
+      "title": "Non disponibile qui",
+      "message": "L'accesso di questa console non include {{component}}. Chiedi all'amministratore di {{productName}} di consentirlo."
+    }
   }
 }

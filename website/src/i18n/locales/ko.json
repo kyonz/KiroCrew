@@ -19109,6 +19109,64 @@
         "upload_failed": "이미지를 업로드하지 못했습니다.",
         "remove_failed": "이미지를 제거하지 못했습니다.",
         "no_reason": "게이트웨이가 이유를 알려 주지 않았습니다."
+      },
+      "embedding": {
+        "owner_only": "이 Crew의 소유자만 임베딩을 관리할 수 있습니다.",
+        "load_failed": "임베딩 설정을 불러오지 못했습니다.",
+        "save_failed": "임베딩 설정을 저장하지 못했습니다.",
+        "retry": "다시 시도",
+        "section_access": "접근",
+        "section_access_description": "이 대시보드를 프레임으로 넣을 수 있는 콘솔과 표시할 수 있는 내용입니다.",
+        "enabled_label": "임베딩 허용",
+        "enabled_description": "끄면 임베드 토큰을 발급할 수 없고 다른 사이트에서 대시보드를 프레임으로 넣을 수 없습니다.",
+        "origins_label": "허용된 오리진",
+        "origins_description": "한 줄에 하나씩 입력하세요(예: https://console.example.com). https를 사용하고 http는 localhost에만 쓰세요. 경로나 와일드카드는 쓸 수 없습니다.",
+        "origins_save": "오리진 저장",
+        "origins_discard": "변경 사항 취소",
+        "origin_invalid": "{{origin}}은(는) 올바른 오리진이 아닙니다. https://host 또는 https://host:port를 사용하세요.",
+        "origin_duplicate": "{{origin}}이(가) 두 번 나열되었습니다.",
+        "origin_too_many": "오리진은 최대 {{max}}개까지 사용할 수 있습니다.",
+        "components_label": "구성 요소",
+        "components_description": "토큰이 표시할 수 있는 항목입니다. 모두 허용하려면 아무것도 선택하지 마세요.",
+        "ttl_label": "토큰 유효 기간(초)",
+        "ttl_description": "발급된 토큰이 작동하는 시간입니다({{min}}~{{max}}).",
+        "ttl_invalid": "{{min}}~{{max}} 사이의 정수 초를 입력하세요.",
+        "theme_overrides_label": "호스트가 프레임 스타일을 바꾸도록 허용",
+        "theme_overrides_description": "호스트는 테마 허용 목록의 색상 토큰을 보낼 수 있습니다. 해당 프레임 안에서만 적용되며 저장되지 않습니다.",
+        "section_hosts": "호스트 키",
+        "section_hosts_description": "호스트 콘솔의 백엔드는 키를 제시해 사용자용 단기 토큰을 발급합니다.",
+        "hosts_load_failed": "호스트 키를 불러오지 못했습니다.",
+        "no_hosts": "아직 호스트 키가 없습니다",
+        "no_hosts_subtitle": "서버가 토큰을 발급해야 하는 콘솔마다 하나씩 추가하세요.",
+        "key_prefix": "키 {{prefix}}…",
+        "last_used": "마지막 사용: {{when}}",
+        "never_used": "사용한 적 없음",
+        "revoke": "취소",
+        "revoke_named": "{{name}} 취소",
+        "revoke_confirm_title": "‘{{name}}’을(를) 취소하시겠습니까?",
+        "revoke_confirm_body": "해당 서버는 더 이상 토큰을 발급할 수 없습니다. 이미 열린 프레임은 토큰이 만료될 때까지 계속 작동합니다.",
+        "revoke_failed": "호스트 키를 취소하지 못했습니다.",
+        "host_name_label": "이름",
+        "host_origins_label": "이 키로 발급할 수 있는 오리진",
+        "host_origins_description": "한 줄에 하나씩 입력하세요. 각각 위의 허용된 오리진에도 있어야 합니다.",
+        "host_origin_not_allowed": "{{origin}}은(는) 위의 허용된 오리진에 없습니다.",
+        "add_host": "호스트 키 추가",
+        "host_create_failed": "호스트 키를 만들지 못했습니다.",
+        "key_shown_once": "지금 {{name}}의 키를 복사하세요. 이번 한 번만 표시됩니다. 해당 콘솔 서버의 시크릿에 저장하세요.",
+        "copy_key": "키 복사",
+        "key_done": "저장했습니다",
+        "copied": "복사됨",
+        "copy_failed": "복사하지 못했습니다. 텍스트를 선택해 복사하세요.",
+        "section_try": "사용해 보기",
+        "section_try_description": "내 세션으로 단기 토큰을 하나 발급하고 테스트 페이지에 붙여 넣을 스니펫을 받으세요.",
+        "try_disabled": "토큰을 발급하려면 임베딩 허용을 켜세요.",
+        "try_no_origins": "먼저 허용된 오리진을 추가하세요.",
+        "try_origin_label": "호스트 오리진",
+        "try_component_label": "구성 요소",
+        "try_mint": "토큰과 스니펫 발급",
+        "try_failed": "토큰을 발급하지 못했습니다.",
+        "try_expires": "이 토큰은 {{when}}에 만료됩니다.",
+        "try_copy": "스니펫 복사"
       }
     },
     "settingsPage": {
@@ -20401,6 +20459,10 @@
       "branding": {
         "label": "브랜딩",
         "description": "조직에 맞게 이 대시보드의 이름과 브랜드를 바꿉니다"
+      },
+      "embedding": {
+        "label": "임베딩",
+        "description": "다른 콘솔 안에 {{productName}}의 일부를 표시합니다"
       }
     },
     "secrets": {
@@ -21965,5 +22027,18 @@
     "powered_by": "{{upstream}} 기반",
     "support_link": "지원 받기",
     "theme_locked": "관리자가 이 대시보드의 테마를 정했습니다."
+  },
+  "embed": {
+    "components": {
+      "chat": "채팅",
+      "sessions": "세션",
+      "settings": "설정",
+      "projects": "프로젝트",
+      "channels": "채널"
+    },
+    "refused": {
+      "title": "여기서는 사용할 수 없음",
+      "message": "이 콘솔의 접근 권한에는 {{component}}이(가) 포함되어 있지 않습니다. {{productName}} 관리자에게 허용을 요청하세요."
+    }
   }
 }

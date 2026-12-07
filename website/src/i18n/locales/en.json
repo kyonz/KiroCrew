@@ -9354,6 +9354,64 @@
         "tokens_count_one": "{{count}} access token",
         "tokens_count_other": "{{count}} access tokens",
         "could_not_read_webhook_status": "Could not read webhook status — check that the gateway is running"
+      },
+      "embedding": {
+        "owner_only": "Only the owner of this Crew can manage embedding.",
+        "load_failed": "Could not load the embedding settings.",
+        "save_failed": "Could not save the embedding settings.",
+        "retry": "Try again",
+        "section_access": "Access",
+        "section_access_description": "Which consoles may frame this dashboard, and what they may show.",
+        "enabled_label": "Allow embedding",
+        "enabled_description": "Off: no embed token can be minted and no other site may frame the dashboard.",
+        "origins_label": "Allowed origins",
+        "origins_description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
+        "origins_save": "Save origins",
+        "origins_discard": "Discard changes",
+        "origin_invalid": "{{origin}} is not a valid origin: use https://host or https://host:port.",
+        "origin_duplicate": "{{origin}} is listed twice.",
+        "origin_too_many": "Use at most {{max}} origins.",
+        "components_label": "Components",
+        "components_description": "What a token may show. Tick none to allow all of them.",
+        "ttl_label": "Token lifetime (seconds)",
+        "ttl_description": "How long a minted token works, from {{min}} to {{max}}.",
+        "ttl_invalid": "Enter a whole number of seconds from {{min}} to {{max}}.",
+        "theme_overrides_label": "Let hosts restyle the frame",
+        "theme_overrides_description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+        "section_hosts": "Host keys",
+        "section_hosts_description": "A host console's backend presents its key to mint short-lived tokens for its users.",
+        "hosts_load_failed": "Could not load the host keys.",
+        "no_hosts": "No host keys yet",
+        "no_hosts_subtitle": "Add one for each console whose server should mint tokens.",
+        "key_prefix": "Key {{prefix}}…",
+        "last_used": "Last used {{when}}",
+        "never_used": "Never used",
+        "revoke": "Revoke",
+        "revoke_named": "Revoke {{name}}",
+        "revoke_confirm_title": "Revoke “{{name}}”?",
+        "revoke_confirm_body": "Its server can no longer mint tokens. Frames already open keep working until their token expires.",
+        "revoke_failed": "Could not revoke the host key.",
+        "host_name_label": "Name",
+        "host_origins_label": "Origins this key may mint for",
+        "host_origins_description": "One per line; each must also be an allowed origin above.",
+        "host_origin_not_allowed": "{{origin}} is not in the allowed origins above.",
+        "add_host": "Add host key",
+        "host_create_failed": "Could not create the host key.",
+        "key_shown_once": "Copy the key for {{name}} now. It is shown only this once; store it in that console's server secrets.",
+        "copy_key": "Copy key",
+        "key_done": "I've stored it",
+        "copied": "Copied",
+        "copy_failed": "Could not copy; select the text and copy it.",
+        "section_try": "Try it",
+        "section_try_description": "Mint one short-lived token with your own session and get a snippet to paste into a test page.",
+        "try_disabled": "Turn on Allow embedding to mint a token.",
+        "try_no_origins": "Add an allowed origin first.",
+        "try_origin_label": "Host origin",
+        "try_component_label": "Component",
+        "try_mint": "Mint token and snippet",
+        "try_failed": "Could not mint a token.",
+        "try_expires": "This token expires {{when}}.",
+        "try_copy": "Copy snippet"
       }
     },
     "settingsPage": {
@@ -9773,6 +9831,10 @@
       "secrets": {
         "label": "Secrets",
         "description": "Store API keys and credentials securely"
+      },
+      "embedding": {
+        "label": "Embedding",
+        "description": "Show parts of {{productName}} inside other consoles"
       }
     },
     "secrets": {
@@ -10153,6 +10215,19 @@
       "delete_failed": "Couldn't delete the environment of {{name}}",
       "add_again": "Your Kiro sign-in changed, so Crew can't reach this environment. Add it again from the launch form, or remove the crew.",
       "added_no_delete": "Made outside this Crew. Delete it where you made it."
+    }
+  },
+  "embed": {
+    "components": {
+      "chat": "Chat",
+      "sessions": "Sessions",
+      "settings": "Settings",
+      "projects": "Projects",
+      "channels": "Channels"
+    },
+    "refused": {
+      "title": "Not available here",
+      "message": "This console's access does not include {{component}}. Ask the administrator of {{productName}} to allow it."
     }
   }
 }

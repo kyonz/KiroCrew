@@ -19109,6 +19109,64 @@
         "upload_failed": "无法上传图片。",
         "remove_failed": "无法移除图片。",
         "no_reason": "网关未给出原因。"
+      },
+      "embedding": {
+        "owner_only": "只有此 Crew 的所有者可以管理嵌入。",
+        "load_failed": "无法加载嵌入设置。",
+        "save_failed": "无法保存嵌入设置。",
+        "retry": "重试",
+        "section_access": "访问",
+        "section_access_description": "哪些控制台可以嵌入此仪表板，以及可以显示哪些内容。",
+        "enabled_label": "允许嵌入",
+        "enabled_description": "关闭时：无法签发嵌入令牌，其他网站也不能嵌入仪表板。",
+        "origins_label": "允许的来源",
+        "origins_description": "每行一个，例如 https://console.example.com。请使用 https；仅 localhost 可用 http。不允许路径或通配符。",
+        "origins_save": "保存来源",
+        "origins_discard": "放弃更改",
+        "origin_invalid": "{{origin}} 不是有效的来源：请使用 https://host 或 https://host:port。",
+        "origin_duplicate": "{{origin}} 重复列出了。",
+        "origin_too_many": "最多使用 {{max}} 个来源。",
+        "components_label": "组件",
+        "components_description": "令牌可以显示的内容。全部不勾选表示允许全部。",
+        "ttl_label": "令牌有效期（秒）",
+        "ttl_description": "签发的令牌有效多久，范围 {{min}} 到 {{max}}。",
+        "ttl_invalid": "请输入 {{min}} 到 {{max}} 之间的整数秒数。",
+        "theme_overrides_label": "允许主机调整框架样式",
+        "theme_overrides_description": "主机可以发送主题允许列表中的颜色令牌。它们只在该框架内生效，且永不保存。",
+        "section_hosts": "主机密钥",
+        "section_hosts_description": "主机控制台的后端出示其密钥，为用户签发短期令牌。",
+        "hosts_load_failed": "无法加载主机密钥。",
+        "no_hosts": "还没有主机密钥",
+        "no_hosts_subtitle": "为每个需要由服务器签发令牌的控制台添加一个。",
+        "key_prefix": "密钥 {{prefix}}…",
+        "last_used": "上次使用：{{when}}",
+        "never_used": "从未使用",
+        "revoke": "撤销",
+        "revoke_named": "撤销 {{name}}",
+        "revoke_confirm_title": "撤销“{{name}}”？",
+        "revoke_confirm_body": "它的服务器将无法再签发令牌。已打开的框架会继续工作，直到其令牌过期。",
+        "revoke_failed": "无法撤销主机密钥。",
+        "host_name_label": "名称",
+        "host_origins_label": "此密钥可签发的来源",
+        "host_origins_description": "每行一个；每个都必须同时是上方允许的来源。",
+        "host_origin_not_allowed": "{{origin}} 不在上方允许的来源中。",
+        "add_host": "添加主机密钥",
+        "host_create_failed": "无法创建主机密钥。",
+        "key_shown_once": "请立即复制 {{name}} 的密钥。它只显示这一次；请将其存入该控制台服务器的机密中。",
+        "copy_key": "复制密钥",
+        "key_done": "我已保存",
+        "copied": "已复制",
+        "copy_failed": "无法复制；请选中文本后复制。",
+        "section_try": "试用",
+        "section_try_description": "使用你自己的会话签发一个短期令牌，并获取可粘贴到测试页面的代码片段。",
+        "try_disabled": "开启“允许嵌入”后才能签发令牌。",
+        "try_no_origins": "请先添加允许的来源。",
+        "try_origin_label": "主机来源",
+        "try_component_label": "组件",
+        "try_mint": "签发令牌并生成代码片段",
+        "try_failed": "无法签发令牌。",
+        "try_expires": "此令牌将于 {{when}} 过期。",
+        "try_copy": "复制代码片段"
       }
     },
     "settingsPage": {
@@ -20401,6 +20459,10 @@
       "branding": {
         "label": "品牌",
         "description": "为你的组织重命名此仪表板并更换品牌"
+      },
+      "embedding": {
+        "label": "嵌入",
+        "description": "在其他控制台中显示 {{productName}} 的部分界面"
       }
     },
     "secrets": {
@@ -21965,5 +22027,18 @@
     "powered_by": "由 {{upstream}} 提供支持",
     "support_link": "获取支持",
     "theme_locked": "管理员已为此仪表板设定主题。"
+  },
+  "embed": {
+    "components": {
+      "chat": "聊天",
+      "sessions": "会话",
+      "settings": "设置",
+      "projects": "项目",
+      "channels": "频道"
+    },
+    "refused": {
+      "title": "此处不可用",
+      "message": "此控制台的访问权限不包括{{component}}。请联系 {{productName}} 的管理员开启。"
+    }
   }
 }

@@ -1,0 +1,39 @@
+{
+  "name": "@kirocrew/embed",
+  "version": "0.1.0",
+  "description": "Bring Kiro Crew dashboard components into your own console: an iframe embed SDK and the <kiro-crew-embed> element.",
+  "license": "Apache-2.0",
+  "private": false,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kirodotdev/KiroCrew",
+    "directory": "packages/kirocrew-embed"
+  },
+  "homepage": "https://github.com/kirodotdev/KiroCrew/tree/main/packages/kirocrew-embed",
+  "keywords": ["kiro-crew", "embed", "iframe", "postmessage", "web-component"],
+  "sideEffects": ["./dist/kirocrew-embed.mjs", "./dist/kirocrew-embed.js"],
+  "module": "./dist/kirocrew-embed.mjs",
+  "unpkg": "./dist/kirocrew-embed.js",
+  "jsdelivr": "./dist/kirocrew-embed.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/kirocrew-embed.mjs"
+    },
+    "./browser": "./dist/kirocrew-embed.js"
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "node build.mjs && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit --emitDeclarationOnly false",
+    "test": "cd ../../website && npx vitest run ../packages/kirocrew-embed/test"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "typescript": "^5.6.3",
+    "vite": "8.3.4",
+    "vitest": "^4.1.12"
+  }
+}

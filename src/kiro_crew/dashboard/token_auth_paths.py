@@ -58,10 +58,10 @@ logger = logging.getLogger("kiro_crew.dashboard.token_auth")
 # secret-free build file like /assets/.
 _BYPASS_PREFIXES = (
     "/assets/",
-    "/embed-sdk/",
     "/static/",
     "/fonts/",
     "/vendor/",
+    "/embed-sdk/",
     "/artifact-app/",
     "/sandbox-doc/",
     "/app-frame/",

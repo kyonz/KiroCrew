@@ -20021,6 +20021,64 @@
         "upload_failed": "No se pudo subir la imagen.",
         "remove_failed": "No se pudo quitar la imagen.",
         "no_reason": "La pasarela no dio ningún motivo."
+      },
+      "embedding": {
+        "owner_only": "Solo el propietario de este Crew puede gestionar la integración.",
+        "load_failed": "No se pudieron cargar los ajustes de integración.",
+        "save_failed": "No se pudieron guardar los ajustes de integración.",
+        "retry": "Reintentar",
+        "section_access": "Acceso",
+        "section_access_description": "Qué consolas pueden enmarcar este panel y qué pueden mostrar.",
+        "enabled_label": "Permitir integración",
+        "enabled_description": "Desactivado: no se puede emitir ningún token de integración y ningún otro sitio puede enmarcar el panel.",
+        "origins_label": "Orígenes permitidos",
+        "origins_description": "Uno por línea, como https://console.example.com. Usa https; http solo para localhost. Sin rutas ni comodines.",
+        "origins_save": "Guardar orígenes",
+        "origins_discard": "Descartar cambios",
+        "origin_invalid": "{{origin}} no es un origen válido: usa https://host o https://host:port.",
+        "origin_duplicate": "{{origin}} aparece dos veces.",
+        "origin_too_many": "Usa como máximo {{max}} orígenes.",
+        "components_label": "Componentes",
+        "components_description": "Lo que puede mostrar un token. No marques ninguno para permitirlos todos.",
+        "ttl_label": "Duración del token (segundos)",
+        "ttl_description": "Cuánto tiempo funciona un token emitido, de {{min}} a {{max}}.",
+        "ttl_invalid": "Introduce un número entero de segundos entre {{min}} y {{max}}.",
+        "theme_overrides_label": "Permitir que los hosts cambien el estilo del marco",
+        "theme_overrides_description": "Un host puede enviar tokens de color de la lista permitida del tema. Solo se aplican dentro de su marco y nunca se guardan.",
+        "section_hosts": "Claves de host",
+        "section_hosts_description": "El backend de una consola anfitriona presenta su clave para emitir tokens de corta duración para sus usuarios.",
+        "hosts_load_failed": "No se pudieron cargar las claves de host.",
+        "no_hosts": "Aún no hay claves de host",
+        "no_hosts_subtitle": "Añade una por cada consola cuyo servidor deba emitir tokens.",
+        "key_prefix": "Clave {{prefix}}…",
+        "last_used": "Último uso: {{when}}",
+        "never_used": "Nunca usada",
+        "revoke": "Revocar",
+        "revoke_named": "Revocar {{name}}",
+        "revoke_confirm_title": "¿Revocar “{{name}}”?",
+        "revoke_confirm_body": "Su servidor ya no podrá emitir tokens. Los marcos ya abiertos seguirán funcionando hasta que caduque su token.",
+        "revoke_failed": "No se pudo revocar la clave de host.",
+        "host_name_label": "Nombre",
+        "host_origins_label": "Orígenes para los que esta clave puede emitir",
+        "host_origins_description": "Uno por línea; cada uno debe ser también un origen permitido arriba.",
+        "host_origin_not_allowed": "{{origin}} no está en los orígenes permitidos de arriba.",
+        "add_host": "Añadir clave de host",
+        "host_create_failed": "No se pudo crear la clave de host.",
+        "key_shown_once": "Copia ahora la clave de {{name}}. Solo se muestra esta vez; guárdala en los secretos del servidor de esa consola.",
+        "copy_key": "Copiar clave",
+        "key_done": "Ya la guardé",
+        "copied": "Copiado",
+        "copy_failed": "No se pudo copiar; selecciona el texto y cópialo.",
+        "section_try": "Pruébalo",
+        "section_try_description": "Emite un token de corta duración con tu propia sesión y obtén un fragmento para pegar en una página de prueba.",
+        "try_disabled": "Activa Permitir integración para emitir un token.",
+        "try_no_origins": "Primero añade un origen permitido.",
+        "try_origin_label": "Origen del host",
+        "try_component_label": "Componente",
+        "try_mint": "Emitir token y fragmento",
+        "try_failed": "No se pudo emitir un token.",
+        "try_expires": "Este token caduca el {{when}}.",
+        "try_copy": "Copiar fragmento"
       }
     },
     "settingsPage": {
@@ -21383,6 +21441,10 @@
       "branding": {
         "label": "Marca",
         "description": "Cambia el nombre y la imagen de este panel para tu organización"
+      },
+      "embedding": {
+        "label": "Integración",
+        "description": "Muestra partes de {{productName}} dentro de otras consolas"
       }
     },
     "secrets": {
@@ -22975,5 +23037,18 @@
     "powered_by": "Con la tecnología de {{upstream}}",
     "support_link": "Obtener ayuda",
     "theme_locked": "Tu administrador ha fijado el tema de este panel."
+  },
+  "embed": {
+    "components": {
+      "chat": "Chat",
+      "sessions": "Sesiones",
+      "settings": "Ajustes",
+      "projects": "Proyectos",
+      "channels": "Canales"
+    },
+    "refused": {
+      "title": "No disponible aquí",
+      "message": "El acceso de esta consola no incluye {{component}}. Pide al administrador de {{productName}} que lo permita."
+    }
   }
 }
