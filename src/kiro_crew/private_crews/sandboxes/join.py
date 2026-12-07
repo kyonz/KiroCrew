@@ -4,7 +4,8 @@ Every sandbox backend starts this with the launch environment of spec section 4
 (:func:`~kiro_crew.private_crews.sandboxes.base.launch_env`). It:
 
 1. reads and checks that environment: the server URL is ``https://`` unless it is
-   loopback, the crew key has the key's shape, the data home is absolute;
+   loopback, the crew key has the key's shape, the data home is absolute, and the
+   run-as names the owner or a service account;
 2. stores the crew key in the Crew's secrets vault (``secret://`` + :data:`VAULT_NAME`).
    The vault is a sandbox-hidden leaf of the data home, so the agent the Crew runs
    cannot read the key that leases its relay endpoint, where a plain file in the
@@ -47,12 +48,14 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
+from kiro_crew.private_crews.config import RUN_AS_OWNER, RUN_AS_SERVICE_PREFIX
 from kiro_crew.private_crews.sandboxes import join_identity, join_seed
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
     ENV_KIND,
     ENV_LEASE_HOSTS,
+    ENV_RUN_AS,
     ENV_SHARED_CREW_PREVIEW,
     ENV_URL,
 )
@@ -118,6 +121,12 @@ def read_launch(environ: Mapping[str, str]) -> Launch:
         raise JoinError(f"{ENV_KIND} must be one of {', '.join(CREW_KINDS)}")
     if not home or not os.path.isabs(home):
         raise JoinError(f"{ENV_HOME} must be an absolute path")
+    if (
+        not environ.get(ENV_RUN_AS, "")
+        .strip()
+        .startswith((RUN_AS_OWNER + ":", RUN_AS_SERVICE_PREFIX))
+    ):
+        raise JoinError(f"{ENV_RUN_AS} must name the owner or a service account")
     return Launch(url=url, kind=kind, home=Path(home), key=key)
 
 
@@ -170,8 +179,7 @@ def write_config(
         )
         if branding is not None:
             previous_logo[0] = join_seed.apply_branding(current, branding)
-        if origins is not None:
-            join_seed.apply_embedding(current, origins)
+        join_seed.apply_embedding(current, origins)
         join_identity.apply_api_key_flag(current, environ)
         return current
 

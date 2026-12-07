@@ -22,10 +22,11 @@ clock, so a test sets time instead of sleeping.
 
 The schema grows by :data:`MIGRATIONS`, an ordered list of steps: a database
 records the number of steps it has taken (``meta.schema``), and opening it takes
-the rest, each step in its own transaction. A new table or column is a new step
-appended to the list, never an edit to an earlier one, so two changes that each
-add a step merge as two steps. The records each step adds have their own module
-when they are a responsibility of their own (:mod:`.store_settings` for saved
+the rest, each step in its own transaction. The first step is the whole schema
+as first released. A new table or column is a new step appended to the list,
+never an edit to a released one, so two changes that each add a step merge as
+two steps. The tables a step adds have their own module when they are a
+responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
 password accounts; :mod:`.store_credentials` for the identity a Crew runs on and
 the keys members store), mixed into :class:`Store`.
@@ -84,15 +85,6 @@ WORK_STATES = ("queued", "claimed", "done", "failed")
 
 T = TypeVar("T")
 
-#: Columns added to a table after its first release, each with its default, so a
-#: database an earlier server created gains them in place at the next start.
-_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
-    ("tickets", "embed_origin", "TEXT NOT NULL DEFAULT ''"),
-    ("tickets", "embed_components", "TEXT NOT NULL DEFAULT ''"),
-    ("viewer_sessions", "embed_origin", "TEXT NOT NULL DEFAULT ''"),
-    ("viewer_sessions", "embed_components", "TEXT NOT NULL DEFAULT ''"),
-)
-
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS members (
@@ -116,6 +108,7 @@ CREATE TABLE IF NOT EXISTS crews (
     kind TEXT NOT NULL,
     owner_id TEXT NOT NULL REFERENCES members (id),
     profile_id TEXT NOT NULL,
+    run_as TEXT NOT NULL,
     desired TEXT NOT NULL DEFAULT 'stopped',
     state TEXT NOT NULL DEFAULT 'stopped',
     state_detail TEXT NOT NULL DEFAULT '',
@@ -224,9 +217,6 @@ CREATE TABLE IF NOT EXISTS audit (
     detail_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS audit_at ON audit (at);
-"""
-
-SCALE_SCHEMA = """
 CREATE INDEX IF NOT EXISTS runner_work_crew ON runner_work (crew_id, id);
 CREATE INDEX IF NOT EXISTS viewer_sessions_member ON viewer_sessions (member_id);
 CREATE INDEX IF NOT EXISTS web_sessions_member ON web_sessions (member_id);
@@ -240,16 +230,9 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 """
 
 #: Every schema step, in order; a database at version N has taken the first N.
-MIGRATIONS: tuple[str, ...] = (
-    _SCHEMA,
-    # Settings saved in the portal, sealed secrets, local password accounts.
-    SETTINGS_SCHEMA + ACCOUNTS_SCHEMA,
-    # Whose identity each Crew runs on, and the keys members store for their own.
-    CREDENTIALS_SCHEMA,
-    # Indexes for the lookups that ran as scans (a Crew's runner work, a member's
-    # sessions, one Crew's audit trail) and the reconciler's leader lease.
-    SCALE_SCHEMA,
-)
+#: The first step is the whole schema: the core records, then the tables each
+#: mixed-in records module owns.
+MIGRATIONS: tuple[str, ...] = (_SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
@@ -583,7 +566,6 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             self._db.execute("PRAGMA synchronous = NORMAL")
             self._db.execute(f"PRAGMA journal_size_limit = {WAL_SIZE_LIMIT_BYTES}")
             self._migrate()
-            self._add_missing_columns()
         if str(self.path) != ":memory:":
             restrict_file_to_owner_soft(self.path)
 
@@ -609,12 +591,6 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
                 if db.in_transaction:
                     db.execute("ROLLBACK")
                 raise
-
-    def _add_missing_columns(self) -> None:
-        for table, column, decl in _ADDED_COLUMNS:
-            present = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
-            if column not in present:
-                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     @classmethod
     def open(cls, home: Path, *, clock: Callable[[], float] = time.time) -> "Store":

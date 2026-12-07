@@ -168,12 +168,9 @@ def test_antigravity_is_never_available_on_a_hosted_crew() -> None:
     assert (refusal.status, refusal.code) == (409, hosted_sign_in.CODE_HARNESS_UNAVAILABLE)
 
 
-def test_an_older_server_names_the_owner_through_run_as() -> None:
+def test_without_the_owner_variable_nobody_is_the_owner() -> None:
     env = _env()
     del env[hosted_sign_in.ENV_OWNER]
-    host = hosted_sign_in.hosting(env)
-    assert host is not None and host.owner_user_id == OWNER
-    env[hosted_sign_in.ENV_RUN_AS] = "service:eng-bot"
     host = hosted_sign_in.hosting(env)
     assert host is not None and host.owner_user_id == ""
 

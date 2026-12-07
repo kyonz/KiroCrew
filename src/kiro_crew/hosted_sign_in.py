@@ -68,7 +68,6 @@ ENV_KIRO_API_KEY = "KIRO_API_KEY"
 
 KIND_PERSONAL = "personal"
 KIND_TEAM = "team"
-_RUN_AS_OWNER_PREFIX = "owner:"
 _RUN_AS_SERVICE_PREFIX = "service:"
 _MAX_VALUE_CHARS = 256
 
@@ -97,7 +96,7 @@ class Hosting:
 
     server_url: str
     kind: str
-    #: ``owner:<member id>``, ``service:<id>``, or ``""`` from an older server.
+    #: ``owner:<member id>`` or ``service:<id>``.
     run_as: str = ""
     #: The owner's relay user ID, or ``""`` when the launch did not name one.
     owner_user_id: str = ""
@@ -129,16 +128,12 @@ def hosting(environ: Optional[Mapping[str, str]] = None) -> Optional[Hosting]:
         return None
     kind = _value(env, ENV_KIND)
     run_as = _value(env, ENV_RUN_AS)
-    owner = _value(env, ENV_OWNER)
-    if not owner and run_as.startswith(_RUN_AS_OWNER_PREFIX):
-        # An older server names the owner only when the Crew runs on them.
-        owner = run_as[len(_RUN_AS_OWNER_PREFIX) :]
     return Hosting(
         server_url=url,
         # Anything but a personal Crew is read as a team one: its rules are the stricter.
         kind=KIND_PERSONAL if kind == KIND_PERSONAL else KIND_TEAM,
         run_as=run_as,
-        owner_user_id=owner,
+        owner_user_id=_value(env, ENV_OWNER),
         server_key=bool(_value(env, ENV_KIRO_API_KEY)),
     )
 
@@ -248,7 +243,7 @@ def sign_in_refusal(request: Any, *, kiro_identity: bool = False) -> Optional[Re
     """Why *request* may not sign this Crew's harness in, or ``None`` when it may.
 
     ``None`` on a Crew that is not hosted and for a request that did not come
-    through the relay: the route's own owner gate decides those, as before.
+    through the relay: the route's own owner gate decides those.
     *kiro_identity* marks a Kiro sign-in or sign-out, which a Crew on a service
     account refuses to everyone.
     """

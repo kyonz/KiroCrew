@@ -16,10 +16,9 @@ is a set of secret references resolved only at launch::
       ]
     }
 
-Every key is optional; with none, every Crew runs on its owner, as before the
-section existed. The reader refuses a value that is not a secret reference, a
-variable the launch contract owns, and a default its kind may not use, so a
-default always works for whoever creates a Crew: a default service account
+Every key is optional; with none, every Crew runs on its owner. The reader
+refuses a value that is not a secret reference, a variable the launch contract
+owns, and a default its kind may not use, so a default always works for whoever creates a Crew: a default service account
 therefore cannot be limited to groups.
 """
 

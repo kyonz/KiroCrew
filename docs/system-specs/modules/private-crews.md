@@ -86,7 +86,7 @@ other.
 | `kind` | `personal` or `team`, fixed at creation. A personal Crew admits its owner only and is never shared; its host token's `sub` is the owner's relay user ID. A team Crew admits its owner and everyone it is shared with, as teammates. |
 | `owner_id` | The member who created it. Ownership never moves. |
 | `profile_id` | The sandbox profile it runs on (section 4). |
-| `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). Every Crew made before the field existed is `owner`. |
+| `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). |
 | `desired` | `running` or `stopped`: what the owner asked for. |
 | `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `stopping`, `failed`. |
 
@@ -195,8 +195,8 @@ What makes each one work through the relay:
 
 **Who signs in.** Only the Crew's owner. On a personal Crew the relay admits
 nobody else. On a team Crew the relay makes everyone a teammate, so the owner is
-the relayed person whose ID equals `KIROCREW_PRIVATE_CREWS_OWNER` (an older server
-that does not send it names the owner through `run_as`, `owner:<id>`). A teammate
+the relayed person whose ID equals `KIROCREW_PRIVATE_CREWS_OWNER`; without it
+nobody is the owner. A teammate
 works on the owner's sign-in and cannot start, replace or sign out the Kiro sign-in
 (403 `sign_in_owner_only`) or store a harness key (403 `harness_key_not_allowed`).
 On a Crew that runs on a service account the Kiro identity is the organization's:
@@ -250,7 +250,7 @@ minted for an embedded viewer session also carries `embed_origin` (the console's
 origin) and `embed_components` (the comma-joined component ids, the landing one
 first); the Crew's relay client reads them only from a token that verified
 ([embedding](embedding.md), "Relay-verified grants"). Every other access token
-carries neither, and a Crew treats it exactly as before.
+carries neither, and a Crew grants it nothing embedded.
 
 ### Lease service (`private_crews.lease_service`)
 
@@ -373,7 +373,7 @@ queue or a stored sandbox reference.
 (`sandbox_name`), and a backend refuses a name it did not mint.
 
 `join` checks the environment (`https://` unless loopback, the key's shape, an
-absolute data home) and stores the crew key in the Crew's secrets vault in the
+absolute data home, a run-as naming the owner or a service account) and stores the crew key in the Crew's secrets vault in the
 owner-only data home (`secret://private-crews-crew-key`): the vault is a
 sandbox-hidden leaf, so the agent the Crew runs cannot read the key that leases
 its endpoint, where a plain file in the data home would be readable to it. On a
@@ -408,24 +408,23 @@ least-privileged place that carries it:
   `brand_accent`, `lock_theme`, `hidden_surfaces`, `support_url`,
   `show_powered_by`, and the logo, fetched from `logo_url` (a path on the server,
   or `https://`) and stored through the white-label asset store (`write_asset`:
-  sniffed, capped, never SVG). A field
-  the answer leaves out (an older server) is neither written nor managed; a value
-  the Crew's own rule refuses is skipped with a warning. Every field written is
-  listed in `managed_fields`: **the organization's value wins**, the owner routes
-  refuse it with 409 `white_label_managed`, and Settings > Branding shows it
-  read-only ([white-label](white-label.md)). A server that cannot be read leaves
-  the Crew's branding untouched; a logo that cannot be fetched or is refused
+  sniffed, capped, never SVG). Every field is written and managed, one the
+  answer leaves out or sends as `null` as its stock value; a value the Crew's
+  own rule refuses is skipped with a warning. Every field written is listed in
+  `managed_fields`: **the organization's value wins**, the owner routes refuse
+  it with 409 `white_label_managed`, and Settings > Branding shows it read-only
+  ([white-label](white-label.md)). A server that cannot be read leaves the
+  Crew's branding untouched; a logo that cannot be fetched or is refused
   keeps the stored one.
 * **Embedding**, from `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS`, never from `info`:
   which consoles may frame a Crew is an access decision, so it travels only in
   the launch contract to the organization's own sandbox. `join` sets
   `dashboard.embedding.enabled` and `allowed_origins` to exactly that list (off
-  when it is empty) and leaves `components` and `allow_theme_overrides` to the
+  when it is empty or unset) and leaves `components` and `allow_theme_overrides` to the
   owner. Each origin is re-checked with the Crew's own rule
   (`kiro_crew.embedding.origins`), so a bad value can only narrow. This is the
   least-privilege choice: the Crew allows framing by no origin the organization
-  did not list, an origin the owner added by hand does not survive a restart, and
-  without the variable (an older server) the section is left as it was.
+  did not list, and an origin the owner added by hand does not survive a restart.
 
 Both are read on every start, so a rename or a removed console reaches every
 hosted Crew at its next restart, and neither stops a Crew from starting.
@@ -850,7 +849,7 @@ desktop browser on an `https` server, through the relay viewer with
 fields `short_name`, `brand_accent`, `lock_theme`, `hidden_surfaces`,
 `support_url` (`https://`) and `show_powered_by`, each validated with the Crew's own white-label rule
 (`check_white_label_field`), so a value the server accepts is one every Crew
-accepts. Every key is optional and an older file reads as before. The portal
+accepts. Every key is optional. The portal
 uses them too: the logo, a support link in the sidebar and on the sign-in page,
 and a "powered by" credit when `show_powered_by` is on and the product is
 renamed. `join` carries them to every hosted Crew (section 4).
@@ -1058,12 +1057,13 @@ with `POST /api/v1/me/password`.
 
 The store's schema is the ordered list `store.MIGRATIONS`; a database records how
 many steps it has taken in `meta.schema` and takes the rest at open, each step
-in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
-`vault`, `local_accounts` and `password_links`; step 3 adds `crews.run_as`
-(default `owner`) and `member_credentials`; step 4 adds the indexes the hot
-lookups need (runner work by Crew, viewer and web sessions and tickets by
-member, audit by target) and `leader_leases`. A new table or column is a new
-step at the end, never an edit to an earlier one. A database from a newer server
+in its own transaction. Step 1 is the whole schema as first released: the core
+records (members, Crews with their `run_as`, shares, keys, leases, tokens,
+sessions, tickets, runners and their work, audit, `leader_leases`, and the
+indexes the hot lookups need), then the tables of `store_settings` (`settings`,
+`vault`), `store_accounts` (`local_accounts`, `password_links`) and
+`store_credentials` (`member_credentials`). A new table or column is a new step
+at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.
 
 ### Portal
