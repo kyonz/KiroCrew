@@ -488,6 +488,8 @@ async def test_a_service_crew_carries_the_accounts_env_over_the_profiles(
     await _launch(ctx, orch, crew)
     [launch] = backend.launches
     assert launch.env[base.ENV_RUN_AS] == "service:eng-bot"
+    # The owner is named whoever the Crew runs on: only they sign its harness in.
+    assert launch.env[base.ENV_OWNER] == ada.id
     assert backend.secrets[0]["KIRO_API_KEY"] == SERVICE_KEY
     assert OWNER_KEY not in backend.secrets[0].values()
 

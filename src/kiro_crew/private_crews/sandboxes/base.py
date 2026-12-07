@@ -63,6 +63,11 @@ ENV_EMBED_ORIGINS = "KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS"
 #: Whose identity the Crew runs on: ``owner:<member id>`` or ``service:<id>``. Not a
 #: secret; ``join`` compares it with the last launch's to drop a stale sign-in.
 ENV_RUN_AS = "KIROCREW_PRIVATE_CREWS_RUN_AS"
+#: The Crew owner's relay user ID (their member id). Not a secret: the relay names
+#: the same person by it on every relayed request, so the Crew can tell its owner
+#: apart from a teammate on a team Crew, where the relay makes everyone a teammate.
+#: Only the owner may sign the Crew's agent harness in (``kiro_crew.hosted_sign_in``).
+ENV_OWNER = "KIROCREW_PRIVATE_CREWS_OWNER"
 
 #: The Crew image's own user and home (``deploy/private-crews/Dockerfile.crew``):
 #: the persistent volume is mounted at the home, so the data home, kiro-cli's
@@ -207,6 +212,7 @@ def launch_env(
     env[ENV_HOME] = data_home
     env[ENV_EMBED_ORIGINS] = " ".join(config.embedding.allowed_origins)
     env[ENV_RUN_AS] = run_as_marker(crew)
+    env[ENV_OWNER] = crew.owner_id
     if host and not is_loopback_host(host):
         env[ENV_LEASE_HOSTS] = host
     if crew.kind == KIND_TEAM:

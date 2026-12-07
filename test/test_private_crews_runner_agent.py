@@ -366,6 +366,9 @@ async def test_the_process_engine_runs_join_under_its_own_data_home(tmp_path: Pa
             await asyncio.wait_for(engine._children[name].wait(), timeout=30)
             env = json.loads(seen_env.read_text(encoding="utf-8"))
             assert env["KIROCREW_HOME"] == str(state_dir / "crews" / name / "home")
+            # Its own HOME, so a harness's own sign-in stays with this Crew.
+            assert env["HOME"] == str(state_dir / "crews" / name / "user")
+            assert env["KIROCREW_PRIVATE_CREWS_OWNER"] == server.owner.id
             assert env["KIROCREW_PRIVATE_CREWS_KEY"].startswith("pck_")
             assert env["MODEL_KEY"] == MODEL_SECRET
             observed = await engine.observe()

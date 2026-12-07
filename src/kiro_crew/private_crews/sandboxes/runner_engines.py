@@ -10,7 +10,12 @@ it is never on a command line any user of the machine can list.
 (``kirocrew private-crews join``) under its own data home in the runner's state
 directory, for a machine with no container engine. That is no isolation between
 Crews beyond the operating system user: the organization chooses it per profile
-(``runner.isolation: process``).
+(``runner.isolation: process``). Each Crew still gets its own ``HOME`` beside its
+data home (:data:`PROCESS_USER_HOME`), as a container Crew has its volume's: an
+agent harness that keeps its sign-in under the home (Codex, Claude Code, GitHub
+Copilot CLI and the rest) then keeps it with that Crew, kept on stop and removed on
+delete, instead of in the runner user's home, where one person's sign-in would
+sign every Crew on the runner in.
 
 Both act only on names :func:`~kiro_crew.private_crews.sandboxes.base.checked_name`
 accepts, and :meth:`observe` reports each Crew they hold by its id, which the name
@@ -265,6 +270,10 @@ class ContainerEngine:
         """Containers outlive the runner process: the engine restarts them."""
 
 
+#: The folder under a process Crew's state folder that is its ``HOME``.
+PROCESS_USER_HOME = "user"
+
+
 class ProcessEngine:
     """Crews as supervised child processes; see the module docstring."""
 
@@ -284,10 +293,15 @@ class ProcessEngine:
         await self._stop_child(name)
         root = self.home(name)
         data_home = root / "home"
+        user_home = root / PROCESS_USER_HOME
         mkdirs_owner_only(data_home)
+        mkdirs_owner_only(user_home)
         child_env = {k: v for k, v in os.environ.items() if not k.startswith("KIROCREW_")}
         child_env.update(env)
         child_env[ENV_HOME] = str(data_home)
+        child_env["HOME"] = str(user_home)
+        if platform_compat.IS_WINDOWS:
+            child_env["USERPROFILE"] = str(user_home)
         with open_log_for_append_owner_only(root / "join.log") as log:
             try:
                 proc = await asyncio.create_subprocess_exec(
