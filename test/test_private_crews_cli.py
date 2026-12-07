@@ -91,7 +91,10 @@ def test_init_never_overwrites_without_force(
 @pytest.mark.parametrize(
     "argv, message",
     [
-        (["--public-url", "https://crews.example.com"], "--issuer"),
+        (
+            ["--public-url", "https://crews.example.com", "--issuer", "https://login.example.com"],
+            "--client-id",
+        ),
         (
             [
                 "--public-url",

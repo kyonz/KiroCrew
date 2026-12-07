@@ -6,8 +6,10 @@ operation. :func:`install` registers exactly these rows and serves
 cannot disagree (``test_private_crews_api`` asserts both directions).
 
 The handlers live by subject: :mod:`.api_crews` (Crews, open links, shares),
-:mod:`.api_account` (the caller, profiles, directory, API tokens) and
-:mod:`.api_admin` (members, runners, audit). Authentication, CSRF and the
+:mod:`.api_account` (the caller, profiles, directory, API tokens),
+:mod:`.api_admin` (members, runners, audit), :mod:`.api_settings` (settings
+sections and local accounts, whose rows it keeps itself) and :mod:`.setup`
+(first boot). Authentication, CSRF and the
 member's status are checked before a handler runs, by
 :func:`~kiro_crew.private_crews.web_auth.auth_middleware`; each row's ``access``
 is checked by the wrapper :func:`api_common.register` puts around it.
@@ -17,7 +19,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
-from kiro_crew.private_crews import api_account, api_admin, api_crews
+from kiro_crew.private_crews import api_account, api_admin, api_crews, api_settings, setup
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
     ACCESS_PUBLIC,
@@ -57,6 +59,41 @@ ROUTES: list[Route] = [
         "This document",
         access=ACCESS_PUBLIC,
         tag="server",
+    ),
+    Route(
+        "GET",
+        "/setup",
+        setup.get_setup,
+        "getSetup",
+        "Whether the server still needs its first administrator, and whether a setup code is asked",
+        access=ACCESS_PUBLIC,
+        tag="server",
+        response={
+            "type": "object",
+            "properties": {
+                "required": {"type": "boolean"},
+                "code_required": {"type": "boolean"},
+                "password_min_length": {"type": "integer"},
+            },
+        },
+    ),
+    Route(
+        "POST",
+        "/setup",
+        setup.complete_setup,
+        "completeSetup",
+        "Create the first administrator (a local account) and sign them in",
+        description=(
+            "Only while the server has no administrator. Needs the setup code serve "
+            "printed, unless the request comes from loopback to a loopback server."
+        ),
+        access=ACCESS_PUBLIC,
+        tag="server",
+        body=setup.SETUP_BODY,
+        response={
+            "type": "object",
+            "properties": {"member": ref("Member"), "csrf": {"type": "string"}},
+        },
     ),
     Route(
         "GET",
@@ -322,6 +359,9 @@ ROUTES: list[Route] = [
         },
     ),
 ]
+
+
+ROUTES += api_settings.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

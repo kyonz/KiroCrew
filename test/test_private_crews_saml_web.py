@@ -255,7 +255,7 @@ async def test_a_replayed_response_is_refused(tmp_path: Path) -> None:
         first = encode(idp.response(request["id"], assertion=assertion))
         assert (await post_acs(browser, first, request["relay_state"]))[0] == 303
         # The same signed assertion again, in a new pending sign-in with the same id.
-        state = ctx.extras["web_auth_saml"]
+        state = ctx.extras["web_auth"].saml
         again = await start(browser)
         pending = state.pending.pop(again["relay_state"])
         relay = state.pending.add(replace(pending, request_id=request["id"]))
@@ -367,7 +367,7 @@ async def test_an_oidc_only_server_has_no_saml_routes(tmp_path: Path) -> None:
     async with running(ctx) as client:
         status, _body, _ = await Browser(client).get("/auth/saml/okta/metadata")
     assert status == 404
-    assert "web_auth_saml" not in ctx.extras
+    assert ctx.extras["web_auth"].saml is None
 
 
 # -- the config reader -----------------------------------------------------------------

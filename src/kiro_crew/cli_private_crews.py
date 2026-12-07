@@ -3,11 +3,14 @@
 * ``init`` writes ``server.json`` under the server's home and creates its signing
   key. It never overwrites a config without ``--force``, and it validates what it
   writes with the reader the server uses, so a config ``init`` writes is one
-  ``serve`` accepts.
-* ``serve`` runs the server in the foreground.
-* ``admin registration-token``, ``admin promote`` and ``admin rotate-keys`` work
-  on the server's own files, for the first admin and for recovery when nobody
-  can sign in.
+  ``serve`` accepts. ``--public-url`` (or only ``--port``, for a loopback trial)
+  is enough: sign-in providers and everything else are set up in the portal
+  after first boot, and the identity provider flags remain for a scripted setup.
+* ``serve`` runs the server in the foreground, printing the setup code while the
+  server has no administrator.
+* ``admin setup-code``, ``admin registration-token``, ``admin promote`` and
+  ``admin rotate-keys`` work on the server's own files, for the first admin and
+  for recovery when nobody can sign in.
 * ``runner`` and ``join`` hand the rest of the line to the sandboxes part
   (``private_crews.sandboxes.runner_agent`` and ``.join``).
 
@@ -48,14 +51,21 @@ def _dev_profile() -> dict[str, Any]:
 
 def init_config(args: argparse.Namespace) -> dict[str, Any]:
     """The ``server.json`` content ``init`` writes for ``args`` (not yet validated)."""
+    from urllib.parse import urlsplit
+
     from kiro_crew.private_crews.config import DEFAULT_PORT
+    from kiro_crew.relay_client.protocol import is_loopback_host
 
     port = args.port or DEFAULT_PORT
-    public_url = args.public_url or (f"http://localhost:{port}" if args.dev else "")
+    public_url = args.public_url or f"http://localhost:{port}"
+    try:
+        loopback = is_loopback_host(urlsplit(public_url).hostname or "")
+    except ValueError:
+        loopback = False
     raw: dict[str, Any] = {
         "version": 1,
         "public_url": public_url,
-        "listen": {"host": "127.0.0.1" if args.dev else "0.0.0.0", "port": port},
+        "listen": {"host": "127.0.0.1" if args.dev or loopback else "0.0.0.0", "port": port},
     }
     if args.crew_domain:
         raw["crew_domain"] = args.crew_domain
@@ -107,12 +117,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     if path.exists() and not args.force:
         _err(f"{path} already exists; pass --force to replace it")
         return 1
-    has_oidc = bool(args.issuer and args.client_id)
-    if not args.dev and not (args.public_url and (has_oidc or args.saml_metadata_url)):
-        _err(
-            "give --public-url with --issuer and --client-id or --saml-metadata-url,"
-            " or --dev for a local trial"
-        )
+    if bool(args.issuer) != bool(args.client_id):
+        _err("give --issuer and --client-id together")
         return 2
     raw = init_config(args)
     try:
@@ -127,10 +133,17 @@ def cmd_init(args: argparse.Namespace) -> int:
     print(f"Signing key: {home / 'keys'}")
     if config.auth.dev_login:
         print(DEV_PROVIDER_NOTE)
+    from kiro_crew.private_crews.setup import has_admin_path
+
     if not config.profiles:
-        print("Add a sandbox profile under sandboxes.profiles before anyone creates a Crew.")
+        print("Add a sandbox profile in the portal's settings before anyone creates a Crew.")
     print(f"Start it with: kirocrew private-crews serve --home {home}")
     print(f"Then open {config.public_url}")
+    if not has_admin_path(config):
+        print(
+            "On first start the server prints a setup code; enter it on that page to create"
+            " the first administrator, then add sign-in providers in Settings."
+        )
     return 0
 
 
@@ -178,6 +191,35 @@ def cmd_registration_token(args: argparse.Namespace) -> int:
     print("Run this on the machine that will run Crews (the token works once):")
     print()
     print(f"  {runner_command(config.public_url, token)}")
+    return 0
+
+
+def cmd_setup_code(args: argparse.Namespace) -> int:
+    config = _load(args.home)
+    if config is None:
+        return 2
+    from kiro_crew.private_crews.config import ConfigError
+    from kiro_crew.private_crews.secret_box import SecretBox
+    from kiro_crew.private_crews.settings import Settings
+    from kiro_crew.private_crews.setup import ensure_code, setup_needed
+    from kiro_crew.private_crews.store import Store
+
+    store = Store.open(config.home)
+    try:
+        box = SecretBox.for_home(config.home)
+        try:
+            effective = Settings(config, store, box).effective()
+        except ConfigError as exc:
+            _err(str(exc))
+            return 2
+        if not setup_needed(store, effective):
+            _err("this server has an administrator (or a configured way to make one); no setup")
+            return 1
+        code = ensure_code(store, box)
+    finally:
+        store.close()
+    print(f"Setup code: {code}")
+    print(f"Open {config.public_url}/ and enter it to create the first administrator.")
     return 0
 
 
@@ -247,6 +289,7 @@ def run(args: argparse.Namespace) -> int:
         return delegate(JOIN_MODULE, args.pc_args)
     if command == "admin":
         return {
+            "setup-code": cmd_setup_code,
             "registration-token": cmd_registration_token,
             "promote": cmd_promote,
             "rotate-keys": cmd_rotate_keys,

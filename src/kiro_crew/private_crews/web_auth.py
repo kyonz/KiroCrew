@@ -10,9 +10,16 @@ Routes (all on the public host):
 * ``GET /auth/callback`` finishes it: admission, the member record, a new session.
 * A SAML 2.0 provider starts at the same ``/auth/login`` and returns through
   ``POST /auth/saml/<id>/acs`` and ``GET /auth/saml/<id>/finish``
-  (:mod:`~kiro_crew.private_crews.web_auth_saml`, installed only when one is
-  configured). The ACS takes a cross-site form post from the IdP, so it is outside
-  the CSRF and ``Origin`` check below on purpose; that module says what protects it.
+  (:mod:`~kiro_crew.private_crews.web_auth_saml`, imported the first time a SAML
+  provider is configured, at start or by a settings save). The ACS takes a
+  cross-site form post from the IdP, so it is outside the CSRF and ``Origin``
+  check below on purpose; that module says what protects it.
+* ``POST /auth/password`` and ``POST /auth/password/set`` sign in a local account
+  (:mod:`~kiro_crew.private_crews.web_auth_local`).
+
+The sign-in clients follow the live config: a settings save that adds, changes
+or removes a provider rebuilds its client (:meth:`WebAuth.reconfigure`), keeping
+the cached discovery of every provider it did not change.
 * ``POST /auth/logout`` ends the session and every Crew viewer session of its
   member.
 * ``POST /auth/dev-login`` (form fields ``email``, ``name``, optional ``next``)
@@ -45,13 +52,19 @@ import logging
 import secrets
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Generic, Optional, Protocol, TypeVar
+from typing import Any, Callable, Generic, Optional, Protocol, TypeVar
 from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.api_common import API_PREFIX, ApiError, Handler, call
+from kiro_crew.private_crews.api_common import (
+    API_PREFIX,
+    ApiError,
+    Handler,
+    call,
+    error_response,
+)
 from kiro_crew.private_crews.config import OidcProvider, ServerConfig
 from kiro_crew.private_crews.context import AUTH_KIND_KEY, MEMBER_KEY, ServerContext, context_of
 from kiro_crew.private_crews.oidc import (
@@ -77,7 +90,9 @@ DEV_PROVIDER = "dev"
 AUTH_SESSION = "session"
 AUTH_API_TOKEN = "api_token"
 #: ``/api/v1`` paths anyone may call.
-PUBLIC_API_PATHS = frozenset({API_PREFIX + "/info", API_PREFIX + "/openapi.json"})
+PUBLIC_API_PATHS = frozenset(
+    {API_PREFIX + "/info", API_PREFIX + "/openapi.json", API_PREFIX + "/setup"}
+)
 #: Where a session lives on the request, for handlers that need its CSRF value.
 SESSION_KEY = "private_crews_web_session"
 EXTRA_KEY = "web_auth"
@@ -157,7 +172,7 @@ def _redirect(location: str, status: int) -> web.Response:
     return web.Response(status=status, headers={"Location": location, "Cache-Control": "no-store"})
 
 
-def _wants_json(request: web.Request) -> bool:
+def wants_json(request: web.Request) -> bool:
     return "application/json" in request.headers.get("Accept", "")
 
 
@@ -267,14 +282,34 @@ class WebAuth:
         self.ctx = ctx
         self.fetcher = fetcher or HttpFetcher()
         self.pending: PendingLogins[PendingLogin] = PendingLogins(ctx.clock)
-        redirect_uri = ctx.config.public_url + "/auth/callback"
-        self.clients = {
-            p.id: OidcClient(p, redirect_uri=redirect_uri, fetcher=self.fetcher, clock=ctx.clock)
-            for p in ctx.config.auth.providers
-            if isinstance(p, OidcProvider)
-        }
-        #: SAML providers' sign-in starters, filled by ``web_auth_saml.install``.
-        self.saml_starters: dict[str, Callable[[web.Request], Awaitable[web.StreamResponse]]] = {}
+        self.clients: dict[str, OidcClient] = {}
+        #: The SAML half (``web_auth_saml.SamlState``), once a SAML provider exists.
+        self.saml: Any = None
+        self.reconfigure(ctx.config, ctx.config)
+
+    def reconfigure(self, old: ServerConfig, new: ServerConfig) -> None:
+        """Match the clients to ``new``'s providers; an unchanged provider keeps its own."""
+        del old
+        redirect_uri = new.public_url + "/auth/callback"
+        clients: dict[str, OidcClient] = {}
+        for provider in new.auth.providers:
+            if not isinstance(provider, OidcProvider):
+                continue
+            existing = self.clients.get(provider.id)
+            if existing is not None and existing.provider == provider:
+                clients[provider.id] = existing
+            else:
+                clients[provider.id] = OidcClient(
+                    provider, redirect_uri=redirect_uri, fetcher=self.fetcher, clock=self.ctx.clock
+                )
+        self.clients = clients
+        if self.saml is not None or any(p.type == "saml" for p in new.auth.providers):
+            # Imported only once needed, so an OIDC-only server never loads the XML stack.
+            from kiro_crew.private_crews import web_auth_saml
+
+            if self.saml is None:
+                self.saml = web_auth_saml.SamlState(self.ctx, self)
+            self.saml.reconfigure(new)
 
     async def close(self) -> None:
         await self.fetcher.close()
@@ -343,12 +378,22 @@ async def _sign_in(
         groups=identity.groups,
         make_admin=make_admin,
     )
+    return await complete_sign_in(request, member, provider=provider, next_path=next_path)
+
+
+async def complete_sign_in(
+    request: web.Request, member: Member, *, provider: str, next_path: str
+) -> web.StreamResponse:
+    """A new session for a verified ``member``: JSON for a script, else a redirect."""
+    ctx = context_of(request.app)
     if not member.is_active:
         await _audit(ctx, member, "auth.refused", reason="member_disabled", provider=provider)
+        if wants_json(request):
+            return error_response(403, "member_disabled", _REFUSAL_TEXT["member_disabled"])
         return _page(403, "Sign-in refused", _REFUSAL_TEXT["member_disabled"])
     session_id, session = await start_session(request, member)
     response: web.StreamResponse
-    if _wants_json(request):
+    if wants_json(request):
         response = web.json_response(
             {"member": member.to_public(), "csrf": session.csrf},
             headers={"Cache-Control": "no-store"},
@@ -368,9 +413,10 @@ async def login(request: web.Request) -> web.StreamResponse:
     providers = ctx.config.auth.providers
     if not provider_id and len(providers) == 1:
         provider_id = providers[0].id
-    saml_start = auth.saml_starters.get(provider_id)
-    if saml_start is not None:
-        return await saml_start(request)
+    if auth.saml is not None and provider_id in auth.saml.clients:
+        from kiro_crew.private_crews import web_auth_saml
+
+        return await web_auth_saml.start_login(request, auth.saml.clients[provider_id])
     client = auth.clients.get(provider_id)
     if client is None:
         return _page(404, "Unknown sign-in", "This server has no such identity provider.")
@@ -435,7 +481,7 @@ async def callback(request: web.Request) -> web.StreamResponse:
     )
 
 
-def _is_loopback_peer(request: web.Request) -> bool:
+def is_loopback_peer(request: web.Request) -> bool:
     try:
         return ipaddress.ip_address(request.remote or "").is_loopback
     except ValueError:
@@ -446,7 +492,7 @@ async def dev_login(request: web.Request) -> web.StreamResponse:
     ctx = context_of(request.app)
     if not ctx.config.auth.dev_login:
         raise web.HTTPNotFound()
-    if not _is_loopback_peer(request) or not same_origin(request, ctx.config):
+    if not is_loopback_peer(request) or not same_origin(request, ctx.config):
         await _audit(ctx, "auth", "auth.refused", reason="dev_login_refused", provider=DEV_PROVIDER)
         return _page(403, "Sign-in refused", "Developer sign-in works from this computer only.")
     form = await request.post()
@@ -493,7 +539,7 @@ async def logout(request: web.Request) -> web.StreamResponse:
     if member_id:
         await call(ctx, ctx.audit, member_id, "auth.sign_out", member_id)
     response: web.StreamResponse
-    if _wants_json(request):
+    if wants_json(request):
         response = web.json_response({"signed_out": bool(member_id)})
     else:
         response = _redirect("/", 303)
@@ -577,17 +623,33 @@ def _check_csrf(request: web.Request, ctx: ServerContext, session: Optional[WebS
         raise ApiError(403, "csrf_failed", f"Send the {CSRF_HEADER} header GET /api/v1/me returns.")
 
 
+def _saml_route(name: str) -> Handler:
+    """A SAML route that answers 404 until a SAML provider is configured."""
+
+    async def handler(request: web.Request) -> web.StreamResponse:
+        if web_auth_of(request.app).saml is None:
+            return _page(404, "Unknown sign-in", "This server has no such identity provider.")
+        from kiro_crew.private_crews import web_auth_saml
+
+        route: Handler = getattr(web_auth_saml, name)
+        return await route(request)
+
+    return handler
+
+
 def install(
     app: web.Application, ctx: ServerContext, fetcher: Optional[HttpFetcher] = None
 ) -> None:
     """Register the sign-in routes and the per-server sign-in state."""
+    from kiro_crew.private_crews import web_auth_local
+
     auth = WebAuth(ctx, fetcher)
     ctx.extras[EXTRA_KEY] = auth
-    if any(p.type == "saml" for p in ctx.config.auth.providers):
-        # Imported only when needed, so an OIDC-only server never loads the XML stack.
-        from kiro_crew.private_crews import web_auth_saml
-
-        web_auth_saml.install(app, ctx, auth)
+    ctx.config_listeners.append(auth.reconfigure)
+    app.router.add_post("/auth/saml/{provider}/acs", _saml_route("acs"))
+    app.router.add_get("/auth/saml/{provider}/finish", _saml_route("finish"))
+    app.router.add_get("/auth/saml/{provider}/metadata", _saml_route("metadata"))
+    web_auth_local.install(app, ctx)
     app.router.add_get("/auth/login", login)
     app.router.add_get("/auth/callback", callback)
     app.router.add_post("/auth/logout", logout)

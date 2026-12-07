@@ -1,7 +1,8 @@
 """SAML 2.0 sign-in routes: start, assertion consumer service, finish, SP metadata.
 
-Installed by :func:`kiro_crew.private_crews.web_auth.install` only when a SAML
-provider is configured. Routes, for provider ``<id>``:
+Imported by :mod:`kiro_crew.private_crews.web_auth` once a SAML provider is
+configured (at start, or by a settings save); its routes answer 404 until then.
+Routes, for provider ``<id>``:
 
 * ``GET /auth/login?provider=<id>&next=<path>`` (the shared entry point) sends
   the browser to the IdP with an ``AuthnRequest`` (:mod:`~kiro_crew.private_crews.saml`).
@@ -35,13 +36,13 @@ from __future__ import annotations
 import logging
 import secrets
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Optional
 from urllib.parse import quote
 
 from aiohttp import web
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.config import SamlProvider
+from kiro_crew.private_crews.config import SamlProvider, ServerConfig
 from kiro_crew.private_crews.context import ServerContext, context_of
 from kiro_crew.private_crews.oidc import (
     METADATA_TTL_SECONDS,
@@ -76,11 +77,11 @@ from kiro_crew.private_crews.web_auth import (
     _sign_in,
     login_cookie_name,
     safe_next,
+    web_auth_of,
 )
 
 logger = logging.getLogger(__name__)
 
-EXTRA_KEY = "web_auth_saml"
 #: How long the handle between the ACS and the finish route lives.
 FINISH_TTL_SECONDS = 120
 METADATA_ACCEPT = "application/samlmetadata+xml, application/xml;q=0.9, text/xml;q=0.8"
@@ -156,18 +157,29 @@ class SamlDone:
 
 class SamlState:
     def __init__(self, ctx: ServerContext, auth: WebAuth) -> None:
-        self.clients = {
-            p.id: SamlClient(p, ctx, auth.fetcher)
-            for p in ctx.config.auth.providers
-            if isinstance(p, SamlProvider)
-        }
+        self._ctx = ctx
+        self._fetcher = auth.fetcher
+        self.clients: dict[str, SamlClient] = {}
         self.pending: PendingLogins[SamlPending] = PendingLogins(ctx.clock)
         self.done: PendingLogins[SamlDone] = PendingLogins(ctx.clock)
         self.replays = ReplayCache(ctx.clock)
 
+    def reconfigure(self, config: ServerConfig) -> None:
+        """Match the clients to ``config``; an unchanged provider keeps its cached metadata."""
+        clients: dict[str, SamlClient] = {}
+        for provider in config.auth.providers:
+            if not isinstance(provider, SamlProvider):
+                continue
+            existing = self.clients.get(provider.id)
+            same = existing is not None and existing.provider == provider
+            clients[provider.id] = (
+                existing if same and existing else SamlClient(provider, self._ctx, self._fetcher)
+            )
+        self.clients = clients
+
 
 def _state(app: web.Application) -> SamlState:
-    state: SamlState = context_of(app).extras[EXTRA_KEY]
+    state: SamlState = web_auth_of(app).saml
     return state
 
 
@@ -306,20 +318,3 @@ async def metadata(request: web.Request) -> web.StreamResponse:
         content_type="application/samlmetadata+xml",
         headers={"Cache-Control": "no-cache"},
     )
-
-
-def install(app: web.Application, ctx: ServerContext, auth: WebAuth) -> None:
-    state = SamlState(ctx, auth)
-    ctx.extras[EXTRA_KEY] = state
-
-    def starter(client: SamlClient) -> Any:
-        async def start(request: web.Request) -> web.StreamResponse:
-            return await start_login(request, client)
-
-        return start
-
-    for provider_id, client in state.clients.items():
-        auth.saml_starters[provider_id] = starter(client)
-    app.router.add_post("/auth/saml/{provider}/acs", acs)
-    app.router.add_get("/auth/saml/{provider}/finish", finish)
-    app.router.add_get("/auth/saml/{provider}/metadata", metadata)

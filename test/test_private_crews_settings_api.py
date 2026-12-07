@@ -1,0 +1,292 @@
+"""Private Shared Crews ``/api/v1/admin/settings``: each section through the API,
+secrets kept write-only, saves applied live, reverts, the provider test, and who
+may call it."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+from private_crews_helpers import (
+    IDP_ISSUER,
+    Browser,
+    Clock,
+    FakeOrchestrator,
+    idp_running,
+    make_ctx,
+    raw_config,
+    running,
+)
+
+from kiro_crew.private_crews import api
+from kiro_crew.private_crews.config import resolve_secret
+
+ADMIN = "boss@corp.example"
+SETTINGS = "/api/v1/admin/settings"
+OKTA = {
+    "id": "okta",
+    "name": "Okta",
+    "issuer": IDP_ISSUER,
+    "client_id": "crews-client",
+    "client_secret": {"set": "okta-client-secret-wxyz"},
+    "allowed_domains": ["corp.example"],
+}
+
+
+async def put(browser: Browser, section: str, settings: Any) -> tuple[int, Any]:
+    status, body, _ = await browser.request(
+        "PUT", f"{SETTINGS}/{section}", json_body={"settings": settings}
+    )
+    return status, body
+
+
+async def admin(client: Any) -> Browser:
+    browser = Browser(client)
+    await browser.dev_login(ADMIN)
+    return browser
+
+
+@pytest.mark.asyncio
+async def test_the_section_list_names_every_section_and_the_bootstrap_values(
+    tmp_path: Path,
+) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        status, body, _ = await (await admin(client)).get(SETTINGS)
+    assert status == 200
+    ids = [s["id"] for s in body["sections"]]
+    assert ids == ["sign_in", "users", "branding", "sandboxes", "limits"]
+    sign_in = body["sections"][0]
+    assert sign_in["source"] == "file" and sign_in["component"] == "kc-settings-sign-in"
+    assert body["bootstrap"]["public_url"] == ctx.config.public_url
+    assert body["bootstrap"]["dev_login"] is True
+
+
+@pytest.mark.asyncio
+async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        browser = await admin(client)
+        status, view, _ = await browser.get(f"{SETTINGS}/sign_in")
+        assert view["urls"]["oidc_redirect_uri"] == ctx.config.public_url + "/auth/callback"
+        providers = view["settings"]["providers"] + [copy.deepcopy(OKTA)]
+        status, saved = await put(browser, "sign_in", {"providers": providers, "session_hours": 8})
+        assert status == 200, saved
+        assert saved["source"] == "saved"
+        secret_ref = "vault:sign_in.providers.okta.client_secret"
+        assert saved["settings"]["providers"][1]["client_secret"] == secret_ref
+        assert saved["secrets"][secret_ref[6:]]["hint"] == "wxyz"
+        assert "okta-client-secret" not in repr(saved)
+        _status, info, _ = await Browser(client).get("/api/v1/info")
+        assert [p["id"] for p in info["providers"]] == ["corp", "okta"]
+        okta = ctx.config.provider("okta")
+        assert okta is not None and resolve_secret(okta.client_secret) == "okta-client-secret-wxyz"
+        assert ctx.config.auth.session_hours == 8
+        assert "okta" in ctx.extras["web_auth"].clients
+        # Saving again with the reference keeps the stored secret.
+        status, again = await put(browser, "sign_in", saved["settings"])
+        assert status == 200 and again["secrets"] == saved["secrets"]
+        status, _body, headers = await Browser(client).get("/auth/login?provider=okta")
+        assert status in (302, 502)
+    entries = [e for e in ctx.store.audit_entries() if e.action == "settings.save"]
+    assert entries[-1].detail["secrets_set"] == ["sign_in.providers.okta.client_secret"]
+    assert entries[-1].target == "sign_in"
+
+
+@pytest.mark.asyncio
+async def test_a_saml_provider_added_in_the_portal_serves_its_metadata(tmp_path: Path) -> None:
+    pytest.importorskip("signxml")
+    from private_crews_saml_helpers import SamlIdp, saml_provider_raw
+
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        browser = await admin(client)
+        assert (await Browser(client).get("/auth/saml/okta/metadata"))[0] == 404
+        corp = raw_config()["auth"]["providers"]
+        status, body = await put(
+            browser, "sign_in", {"providers": corp + [saml_provider_raw(SamlIdp(Clock()))]}
+        )
+        assert status == 200, body
+        status, metadata, _ = await Browser(client).get("/auth/saml/okta/metadata")
+        assert status == 200 and "AssertionConsumerService" in metadata
+        status, _b, headers = await Browser(client).get("/auth/login?provider=okta")
+        assert status == 302 and "SAMLRequest=" in headers["Location"]
+
+
+@pytest.mark.asyncio
+async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        browser = await admin(client)
+        status, body = await put(browser, "branding", {"accent_color": "red"})
+        assert status == 400 and body["error"]["code"] == "invalid_settings"
+        assert "branding.accent_color" in body["error"]["message"]
+        status, body = await put(browser, "sign_in", {"dev_login": False})
+        assert status == 400 and "unknown keys" in body["error"]["message"]
+        status, body = await put(browser, "nope", {})
+        assert status == 404
+        status, body = await put(browser, "users", {})
+        assert status == 404
+    assert ctx.store.saved_sections() == {}
+
+
+@pytest.mark.asyncio
+async def test_branding_and_limits_apply_live_and_revert(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        browser = await admin(client)
+        status, body = await put(
+            browser, "branding", {"product_name": "Acme Crews", "accent_color": "#336699"}
+        )
+        assert status == 200, body
+        _s, info, _ = await Browser(client).get("/api/v1/info")
+        assert info["product_name"] == "Acme Crews" and info["accent_color"] == "#336699"
+        assert (await put(browser, "limits", {"crews_per_member": 1}))[0] == 200
+        assert ctx.config.crews_per_member == 1
+        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/limits")
+        assert status == 200 and view["source"] == "default"
+        assert ctx.config.crews_per_member == 5
+        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/limits")
+        assert status == 409 and body["error"]["code"] == "not_saved"
+    actions = [e.action for e in ctx.store.audit_entries()]
+    assert "settings.revert" in actions
+
+
+@pytest.mark.asyncio
+async def test_a_sandbox_profile_added_in_the_portal_gets_its_backend(tmp_path: Path) -> None:
+    ctx = make_ctx(
+        tmp_path,
+        Clock(),
+        sandboxes={"profiles": [raw_config()["sandboxes"]["profiles"][1]]},
+    )
+    async with running(ctx) as client:
+        browser = await admin(client)
+        assert set(ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]) == {"runner"}
+        profiles = [
+            raw_config()["sandboxes"]["profiles"][1],
+            {
+                "id": "cloud",
+                "name": "Cloud",
+                "backend": "e2b",
+                "e2b": {"template": "crew", "api_key": {"set": "e2b-key-1234567890"}},
+                "env": {"TOKEN": {"set": "token-abcdefghijkl"}, "MODE": "fast"},
+            },
+        ]
+        status, body = await put(
+            browser, "sandboxes", {"profiles": profiles, "default_profile": "cloud"}
+        )
+        assert status == 200, body
+        assert set(body["secrets"]) == {
+            "sandboxes.profiles.cloud.e2b.api_key",
+            "sandboxes.profiles.cloud.env.TOKEN",
+        }
+        _s, listed, _ = await browser.get("/api/v1/profiles")
+        assert listed["default_profile"] == "cloud"
+        assert {p["id"] for p in listed["profiles"]} == {"local", "cloud"}
+        assert "e2b" in ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]
+        assert "e2b" in ctx.orchestrator.backends  # type: ignore[union-attr]
+
+
+@pytest.mark.asyncio
+async def test_settings_are_for_admins_with_a_csrf_checked_session(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    async with running(ctx) as client:
+        member = Browser(client)
+        await member.dev_login("someone@corp.example")
+        status, body, _ = await member.get(SETTINGS)
+        assert status == 403 and body["error"]["code"] == "forbidden"
+        browser = await admin(client)
+        browser.csrf = ""
+        status, body = await put(browser, "limits", {"crews_per_member": 2})
+        assert status == 403 and body["error"]["code"] == "csrf_failed"
+        assert (await Browser(client).get(SETTINGS))[0] == 401
+
+
+@pytest.mark.asyncio
+async def test_turning_off_local_sign_in_is_refused_while_it_would_lock_admins_out(
+    tmp_path: Path,
+) -> None:
+    raw = raw_config()
+    raw["auth"] = {"providers": raw["auth"]["providers"]}
+    from kiro_crew.private_crews.passwords import hash_password
+
+    ctx = make_ctx(tmp_path, Clock(), auth=raw["auth"])
+    ctx.store.create_first_admin(
+        username="root", email="", name="Root", password_hash=hash_password("correct horse battery")
+    )
+    async with running(ctx) as client:
+        browser = Browser(client)
+        status, body, _ = await browser.request(
+            "POST",
+            "/auth/password",
+            json_body={"username": "root", "password": "correct horse battery"},
+            headers={"Accept": "application/json"},
+        )
+        assert status == 200
+        browser.csrf = body["csrf"]
+        status, body = await put(
+            browser, "sign_in", {"providers": raw["auth"]["providers"], "local_login": False}
+        )
+        assert status == 409 and body["error"]["code"] == "lockout"
+        assert ctx.config.auth.local_login is True
+
+
+@pytest.mark.asyncio
+async def test_a_provider_can_be_tried_before_it_is_saved(tmp_path: Path) -> None:
+    clock = Clock()
+    async with idp_running(clock) as (_idp, fetcher):
+        ctx = make_ctx(tmp_path, clock)
+        async with running(ctx, fetcher) as client:
+            browser = await admin(client)
+            status, body, _ = await browser.post(
+                f"{SETTINGS}/sign_in/test", {"provider": copy.deepcopy(OKTA)}
+            )
+            assert status == 200, body
+            assert body["detail"]["issuer"] == IDP_ISSUER and body["type"] == "oidc"
+            broken = {**OKTA, "issuer": "https://elsewhere.test"}
+            status, body, _ = await browser.post(f"{SETTINGS}/sign_in/test", {"provider": broken})
+            assert status == 502 and body["error"]["code"] == "test_failed"
+            status, body, _ = await browser.post(
+                f"{SETTINGS}/sign_in/test", {"provider": {"id": "x"}}
+            )
+            assert status == 400 and "client_id" in body["error"]["message"]
+    assert ctx.store.vault_entries() == {}
+
+
+@pytest.mark.asyncio
+async def test_the_users_section_lists_local_accounts_with_their_members(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, Clock())
+    ctx.orchestrator = FakeOrchestrator(ctx)
+    async with running(ctx) as client:
+        browser = await admin(client)
+        status, made, _ = await browser.post(
+            f"{SETTINGS}/users", {"username": "kim", "role": "admin", "name": "Kim"}
+        )
+        assert status == 201 and made["account"]["member"]["role"] == "admin"
+        status, again, _ = await browser.post(f"{SETTINGS}/users", {"username": "kim"})
+        assert status == 409 and again["error"]["code"] == "account_exists"
+        status, listed, _ = await browser.get(f"{SETTINGS}/users")
+        assert [a["username"] for a in listed["accounts"]] == ["kim"]
+        assert listed["accounts"][0]["member"]["name"] == "Kim"
+        assert (await browser.post(f"{SETTINGS}/users", {"username": "Bad Name"}))[0] == 400
+
+
+def test_every_settings_route_is_in_the_document(tmp_path: Path) -> None:
+    from kiro_crew.private_crews.api_openapi import document
+
+    ctx = make_ctx(tmp_path, Clock())
+    doc = document(ctx.config, api.ROUTES)
+    for path in (
+        "/admin/settings",
+        "/admin/settings/{section}",
+        "/admin/settings/users",
+        "/admin/settings/users/{member_id}/reset",
+        "/admin/settings/sign_in/test",
+        "/setup",
+        "/me/password",
+    ):
+        assert path in doc["paths"], path
+    assert doc["paths"]["/admin/settings/{section}"]["put"]["x-pcs-admin"] is True
+    assert "SettingsSection" in doc["components"]["schemas"]

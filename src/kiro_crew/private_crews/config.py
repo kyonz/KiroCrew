@@ -7,17 +7,26 @@ would misread. Secrets are never inline. A value that is a credential (an OIDC
 client secret, an E2B API key, a profile's secret ``env`` value) is a reference,
 ``env:NAME`` or ``file:/absolute/path``, resolved by :func:`resolve_secret` when it
 is used, so the file can be committed, templated or mounted from a ConfigMap.
+
+The running server's settings are this file merged with what admins saved in
+the portal (:mod:`~kiro_crew.private_crews.settings`), read by the same
+:func:`parse_config`. A secret typed into the portal is sealed in the database
+and named ``vault:<name>``; :func:`parse_config` given a :class:`Vault` turns
+such a value into a :class:`VaultRef`, a string that carries the vault it opens
+from, so :func:`resolve_secret` opens it wherever the reference travels.
 """
 
 from __future__ import annotations
 
+import contextvars
+import copy
 import ipaddress
 import json
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Union
+from typing import Any, Mapping, Optional, Protocol, Union
 from urllib.parse import urlsplit
 
 from kiro_crew.relay_client.protocol import is_loopback_host
@@ -46,7 +55,10 @@ _REGION_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _HOST_RE = re.compile(r"(?=.{1,189}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.ASCII)
 _ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
-_SECRET_REF_RE = re.compile(r"(env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:/.{1,1023})")
+_SECRET_REF_RE = re.compile(
+    r"(env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:/.{1,1023}|vault:[A-Za-z0-9_.:-]{1,200})"
+)
+VAULT_PREFIX = "vault:"
 #: Environment names a profile may not set: the launch contract owns them.
 RESERVED_ENV_PREFIXES = ("KIROCREW_PRIVATE_CREWS_", "KIROCREW_RELAY_", "KIROCREW_HOME")
 
@@ -55,13 +67,61 @@ class ConfigError(ValueError):
     """A setting the server must not run with; the message names the field."""
 
 
+class Vault(Protocol):
+    """The server's sealed secrets, by name (:class:`~.settings.StoreVault`)."""
+
+    def has(self, name: str) -> bool: ...
+
+    def open(self, name: str) -> str:
+        """The plain secret; raises :class:`ConfigError` when it is missing or does not open."""
+        ...
+
+
+class VaultRef(str):
+    """A ``vault:<name>`` reference that knows the vault it opens from.
+
+    It is the reference text everywhere a string is read (equality, JSON, the
+    reference grammar), so the parts that hand references to
+    :func:`resolve_secret` carry it without knowing about vaults.
+    """
+
+    _vault: Optional[Vault]
+
+    def __new__(cls, text: str, vault: Optional[Vault] = None) -> "VaultRef":
+        ref = super().__new__(cls, text)
+        ref._vault = vault
+        return ref
+
+    def __str__(self) -> str:
+        return self
+
+    def __copy__(self) -> "VaultRef":
+        return self
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> "VaultRef":
+        return self
+
+    @property
+    def name(self) -> str:
+        return self[len(VAULT_PREFIX) :]
+
+
 def resolve_secret(reference: str) -> str:
-    """The secret a ``env:NAME`` or ``file:/path`` reference names.
+    """The secret an ``env:NAME``, ``file:/path`` or ``vault:<name>`` reference names.
 
     Raises :class:`ConfigError` naming the reference (never the value) when it
-    resolves to nothing.
+    resolves to nothing. A ``vault:`` reference opens only as the
+    :class:`VaultRef` the running server's config holds.
     """
-    if reference.startswith("env:"):
+    if reference.startswith(VAULT_PREFIX):
+        vault = getattr(reference, "_vault", None)
+        if vault is None:
+            raise ConfigError(
+                f"the secret {reference!r} is sealed in the server's database; only the"
+                " running server opens it"
+            )
+        value = vault.open(reference[len(VAULT_PREFIX) :])
+    elif reference.startswith("env:"):
         value = os.environ.get(reference[4:], "")
     elif reference.startswith("file:"):
         try:
@@ -136,6 +196,8 @@ class AuthConfig:
     session_hours: int = DEFAULT_SESSION_HOURS
     #: A sign-in form that admits any name, for a server on loopback only.
     dev_login: bool = False
+    #: Username and password sign-in for the accounts admins create on this server.
+    local_login: bool = True
 
 
 @dataclass(frozen=True)
@@ -178,6 +240,8 @@ class ServerConfig:
     profiles: tuple[SandboxProfile, ...] = ()
     default_profile: str = ""
     crews_per_member: int = DEFAULT_CREWS_PER_MEMBER
+    #: The decoded document this config was read from, for merging saved settings.
+    source: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def public_host(self) -> str:
@@ -273,9 +337,28 @@ def _secret_ref(data: Mapping[str, Any], key: str, name: str, *, required: bool)
         return ""
     if not _SECRET_REF_RE.fullmatch(value):
         raise ConfigError(
-            f"{name}.{key} must be an env:NAME or file:/path reference, never the secret"
+            f"{name}.{key} must be an env:NAME, file:/path or vault:name reference,"
+            " never the secret"
         )
-    return value
+    return _vault_ref(value, f"{name}.{key}")
+
+
+#: The vault the :func:`parse_config` call in progress opens ``vault:`` names from.
+_PARSE_VAULT: contextvars.ContextVar[Optional[Vault]] = contextvars.ContextVar(
+    "private_crews_parse_vault", default=None
+)
+
+
+def _vault_ref(value: str, name: str) -> str:
+    """``value``, as a :class:`VaultRef` bound to the parse's vault when it is one."""
+    if not value.startswith(VAULT_PREFIX):
+        return value
+    vault = _PARSE_VAULT.get()
+    if vault is None:
+        return value
+    if not vault.has(value[len(VAULT_PREFIX) :]):
+        raise ConfigError(f"{name} names a stored secret that does not exist")
+    return VaultRef(value, vault)
 
 
 def _https_url(value: str, name: str, *, allow_loopback_http: bool) -> str:
@@ -362,7 +445,7 @@ def _provider(raw: object, index: int) -> Provider:
 
 def _auth(raw: object, *, loopback: bool) -> AuthConfig:
     data = _obj(raw, "auth")
-    _known(data, "auth", ("providers", "admins", "session_hours", "dev_login"))
+    _known(data, "auth", ("providers", "admins", "session_hours", "dev_login", "local_login"))
     providers_raw = data.get("providers", [])
     if not isinstance(providers_raw, list) or len(providers_raw) > MAX_PROVIDERS:
         raise ConfigError(f"auth.providers must be a list of at most {MAX_PROVIDERS}")
@@ -372,8 +455,11 @@ def _auth(raw: object, *, loopback: bool) -> AuthConfig:
     dev_login = _bool(data, "dev_login", "auth", False)
     if dev_login and not loopback:
         raise ConfigError("auth.dev_login is only allowed when public_url is a loopback address")
-    if not providers and not dev_login:
-        raise ConfigError("auth.providers must name at least one identity provider")
+    local_login = _bool(data, "local_login", "auth", True)
+    if not providers and not dev_login and not local_login:
+        raise ConfigError(
+            "auth.providers must name at least one identity provider when local_login is off"
+        )
     return AuthConfig(
         providers=providers,
         admins=_strings(data, "admins", "auth", lower=True),
@@ -381,6 +467,7 @@ def _auth(raw: object, *, loopback: bool) -> AuthConfig:
             data, "session_hours", "auth", DEFAULT_SESSION_HOURS, 1, MAX_SESSION_HOURS
         ),
         dev_login=dev_login,
+        local_login=local_login,
     )
 
 
@@ -394,7 +481,7 @@ def _env(raw: object, name: str) -> dict[str, str]:
             raise ConfigError(f"{name}.{key} is set by the server and cannot be overridden")
         if not isinstance(value, str) or len(value) > 4096 or "\x00" in value:
             raise ConfigError(f"{name}.{key} must be a string")
-        out[key] = value
+        out[key] = _vault_ref(value, f"{name}.{key}") if _SECRET_REF_RE.fullmatch(value) else value
     return out
 
 
@@ -541,8 +628,20 @@ _TOP_KEYS = (
 )
 
 
-def parse_config(raw: object, home: Path) -> ServerConfig:
-    """Validate a decoded ``server.json``. Raises :class:`ConfigError`."""
+def parse_config(raw: object, home: Path, *, vault: Optional[Vault] = None) -> ServerConfig:
+    """Validate a decoded ``server.json``. Raises :class:`ConfigError`.
+
+    With ``vault``, every ``vault:<name>`` reference must name a stored secret
+    and becomes a :class:`VaultRef` that opens from it.
+    """
+    token = _PARSE_VAULT.set(vault)
+    try:
+        return _parse(raw, home)
+    finally:
+        _PARSE_VAULT.reset(token)
+
+
+def _parse(raw: object, home: Path) -> ServerConfig:
     data = _obj(raw, "config")
     _known(data, "config", _TOP_KEYS)
     if data.get("version", CONFIG_VERSION) != CONFIG_VERSION:
@@ -602,6 +701,7 @@ def parse_config(raw: object, home: Path) -> ServerConfig:
         crews_per_member=_int(
             limits, "crews_per_member", "limits", DEFAULT_CREWS_PER_MEMBER, 1, MAX_CREWS_PER_MEMBER
         ),
+        source=copy.deepcopy(data),
     )
 
 

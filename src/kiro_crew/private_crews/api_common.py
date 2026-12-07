@@ -5,7 +5,8 @@ routes to the router and :mod:`~kiro_crew.private_crews.api_openapi` renders the
 same rows as the OpenAPI document, so the published contract cannot drift from
 what the server answers. A request body is validated by the very JSON Schema the
 document publishes (:func:`validate`, a strict subset: ``object`` with
-``required`` and no extra keys, ``string`` with lengths, ``enum`` and
+``required`` and no extra keys (or ``additionalProperties: true`` for a document
+another reader checks), ``string`` with lengths, ``enum`` and
 ``pattern``, ``integer`` with bounds, ``boolean``, ``array`` of one item shape).
 
 Errors are always ``{"error": {"code", "message"}}`` with a stable ``code`` a
@@ -46,6 +47,8 @@ _STATUS_FOR_STORE_CODE = {
     "personal_crew": 409,
     "last_admin": 409,
     "registration_refused": 403,
+    "account_exists": 409,
+    "already_set_up": 409,
 }
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -154,6 +157,9 @@ def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
     if kind == "object":
         if not isinstance(value, dict):
             raise _invalid(where, "must be an object")
+        if schema.get("additionalProperties") is True:
+            # A free-form document, checked by the reader it is handed to.
+            return value
         props: Mapping[str, Any] = schema.get("properties", {})
         unknown = sorted(set(value) - set(props))
         if unknown:

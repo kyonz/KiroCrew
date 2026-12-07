@@ -76,7 +76,7 @@ def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
         ({"public_url": "https://crews.example.com/path"}, "public_url"),
         ({"crew_domain": "not a domain"}, "crew_domain"),
         ({"surprise": 1}, "unknown keys"),
-        ({"auth": {"providers": []}}, "auth.providers"),
+        ({"auth": {"providers": [], "local_login": False}}, "auth.providers"),
         ({"auth": {"providers": [], "dev_login": True}}, "auth.dev_login"),
         ({"tls": {"cert": "/x"}}, "tls.cert"),
         ({"branding": {"accent_color": "red"}}, "branding.accent_color"),
