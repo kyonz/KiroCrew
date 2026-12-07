@@ -53,6 +53,7 @@ from kiro_crew.private_crews.store import (
     CREW_KINDS,
     DESIRED_RUNNING,
     DESIRED_STOPPED,
+    GRANTEE_EMAIL,
     GRANTEE_GROUP,
     GRANTEE_MEMBER,
     KIND_TEAM,
@@ -62,6 +63,7 @@ from kiro_crew.private_crews.store import (
     Share,
     Store,
 )
+from kiro_crew.private_crews.store_accounts import valid_email
 
 TICKET_TTL_SECONDS = 60
 MAX_OPEN_PATH_CHARS = 2048
@@ -509,10 +511,15 @@ async def _grantee(ctx: ServerContext, crew: Crew, body: dict[str, Any]) -> tupl
                 "More than one person signs in with that email; share by member_id.",
             )
         grantee = matches[0] if matches else None
+        if grantee is None:
+            # Nobody signs in with that address yet: the share waits for them and
+            # grants nothing until a sign-in whose verified email it is claims it.
+            email = str(body["email"]).strip().lower()
+            if not valid_email(email):
+                raise ApiError(400, "invalid_email", "That is not an email address.")
+            return GRANTEE_EMAIL, email
     if grantee is None:
-        raise ApiError(
-            404, "member_not_found", "No member with that id or email; they must sign in once."
-        )
+        raise ApiError(404, "member_not_found", "No member with that id.")
     if grantee.id == crew.owner_id:
         raise ApiError(400, "owner_share", "The owner already has the Crew.")
     return GRANTEE_MEMBER, grantee.id

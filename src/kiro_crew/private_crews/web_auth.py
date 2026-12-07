@@ -385,6 +385,12 @@ async def _sign_in(
         groups=identity.groups,
         make_admin=make_admin,
     )
+    if identity.email_verified and member.is_active:
+        # Shares made to this address before its first sign-in become theirs now;
+        # an address the provider did not verify claims nothing.
+        claimed = await call(ctx, ctx.store.claim_email_shares, member.id, identity.email)
+        for crew_id in claimed:
+            await call(ctx, ctx.audit, member, "share.claim", crew_id, email=identity.email)
     return await complete_sign_in(request, member, provider=provider, next_path=next_path)
 
 
@@ -398,6 +404,7 @@ async def complete_sign_in(
         if wants_json(request):
             return error_response(403, "member_disabled", _REFUSAL_TEXT["member_disabled"])
         return _page(403, "Sign-in refused", _REFUSAL_TEXT["member_disabled"])
+    await call(ctx, ctx.store.touch_member, member.id)
     session_id, session = await start_session(request, member)
     response: web.StreamResponse
     if wants_json(request):

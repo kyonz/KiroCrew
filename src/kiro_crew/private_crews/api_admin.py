@@ -10,7 +10,7 @@ with the command that registers a runner with it.
 from __future__ import annotations
 
 import shlex
-from typing import Any
+from typing import Any, Optional
 
 from aiohttp import web
 
@@ -61,6 +61,11 @@ REGISTRATION_TOKEN_BODY: dict[str, Any] = {
             "items": {"type": "string", "pattern": _LABEL_PATTERN},
             "description": "Labels every runner registered with this token carries.",
         },
+        "isolation": {
+            "type": "string",
+            "enum": ["container", "process"],
+            "description": "How the runner runs Crews; it must match the profiles it serves.",
+        },
         "expires_in_hours": {
             "type": "integer",
             "minimum": 1,
@@ -70,12 +75,24 @@ REGISTRATION_TOKEN_BODY: dict[str, Any] = {
 }
 
 
-def runner_command(public_url: str, token: str) -> str:
-    """The ready-to-paste command that registers a runner with ``token``."""
-    return (
-        f"kirocrew private-crews runner --server {shlex.quote(public_url)}"
-        f" --token {shlex.quote(token)}"
-    )
+def runner_command(
+    public_url: str, token: str, *, labels: tuple[str, ...] = (), isolation: str = ""
+) -> str:
+    """The ready-to-paste command that registers a runner with ``token``.
+
+    ``isolation`` and ``labels`` are spelled out so the runner reports what the
+    profiles it serves ask for: a runner started without ``--isolation process``
+    registers as a container runner, and a process profile never places on it.
+    """
+    parts = [
+        f"kirocrew private-crews runner --server {shlex.quote(public_url)}",
+        f"--token {shlex.quote(token)}",
+    ]
+    if isolation and isolation != "container":
+        parts.append(f"--isolation {shlex.quote(isolation)}")
+    if labels:
+        parts.append(f"--labels {shlex.quote(','.join(labels))}")
+    return " ".join(parts)
 
 
 # -- members ---------------------------------------------------------------------------
@@ -157,6 +174,7 @@ async def create_registration_token(request: web.Request) -> web.Response:
     body = await read_body(request, REGISTRATION_TOKEN_BODY)
     labels = tuple(sorted(set(body.get("labels", []))))
     hours = body.get("expires_in_hours", DEFAULT_REGISTRATION_HOURS)
+    isolation = body.get("isolation", "container")
     token = await call(ctx, ctx.store.create_registration_token, actor.id, labels, hours * 3600)
     await call(ctx, ctx.audit, actor, "runner.registration_token", "", labels=list(labels))
     return json_ok(
@@ -164,7 +182,10 @@ async def create_registration_token(request: web.Request) -> web.Response:
             "token": token,
             "labels": list(labels),
             "expires_at": ctx.clock() + hours * 3600,
-            "command": runner_command(ctx.config.public_url, token),
+            "isolation": isolation,
+            "command": runner_command(
+                ctx.config.public_url, token, labels=labels, isolation=isolation
+            ),
         },
         created=True,
     )
@@ -173,19 +194,42 @@ async def create_registration_token(request: web.Request) -> web.Response:
 # -- audit -----------------------------------------------------------------------------
 
 
-def _audit_page_sync(store: Store, before: int, limit: int, target: str) -> dict[str, Any]:
-    entries = store.audit_entries(before_id=before, limit=limit, target=target)
+def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
+    """A person's or a Crew's name for an id the audit log holds, else None."""
+    if value in cache:
+        return cache[value]
+    label: Optional[str] = None
+    if ids.MEMBER_ID_RE.fullmatch(value):
+        member = store.member(value)
+        label = member.label if member is not None else None
+    elif ids.CREW_ID_RE.fullmatch(value):
+        crew = store.crew(value)
+        label = crew.name if crew is not None else None
+    elif ids.RUNNER_ID_RE.fullmatch(value.removeprefix("runner:")):
+        runner = store.runner(value.removeprefix("runner:"))
+        label = runner.name if runner is not None else None
+    if label is not None:
+        cache[value] = label
+    return label
+
+
+def _audit_page_sync(
+    store: Store, before: int, limit: int, target: str, actor: str, action: str
+) -> dict[str, Any]:
+    entries = store.audit_entries(
+        before_id=before, limit=limit, target=target, actor=actor, action_prefix=action
+    )
     labels: dict[str, str] = {}
     out = []
     for entry in entries:
-        if entry.actor not in labels:
-            actor = store.member(entry.actor) if ids.MEMBER_ID_RE.fullmatch(entry.actor) else None
-            labels[entry.actor] = actor.label if actor is not None else entry.actor
         view = entry.to_public()
-        view["actor_label"] = labels[entry.actor]
+        view["actor_label"] = _label_of(store, entry.actor, labels) or entry.actor
+        for value in (entry.target, *entry.detail.values()):
+            if isinstance(value, str) and value:
+                _label_of(store, value, labels)
         out.append(view)
     next_before = entries[-1].id if len(entries) == limit else None
-    return {"entries": out, "next_before": next_before}
+    return {"entries": out, "next_before": next_before, "labels": labels}
 
 
 async def audit_log(request: web.Request) -> web.Response:
@@ -193,4 +237,8 @@ async def audit_log(request: web.Request) -> web.Response:
     before = query_int(request, "before", 0, 0, 2**62)
     limit = query_int(request, "limit", 100, 1, AUDIT_PAGE_MAX)
     target = query_text(request, "target")
-    return json_ok(await call(ctx, _audit_page_sync, ctx.store, before, limit, target))
+    actor = query_text(request, "actor")
+    action = query_text(request, "action")
+    return json_ok(
+        await call(ctx, _audit_page_sync, ctx.store, before, limit, target, actor, action)
+    )

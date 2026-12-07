@@ -245,6 +245,7 @@ async def test_a_local_account_signs_in_with_a_one_time_link(tmp_path: Path) -> 
         )
         assert status == 201, made
         assert made["account"]["has_password"] is False
+        assert ctx.store.member(made["account"]["member_id"]).last_seen_at == 0
         token = made["link"].split("token=", 1)[1]
         assert made["link"].startswith(PUBLIC_URL + "/#/set-password?token=")
         person = Browser(client)
@@ -267,6 +268,8 @@ async def test_a_local_account_signs_in_with_a_one_time_link(tmp_path: Path) -> 
         assert status == 404 and body["error"]["code"] == "link_expired"
         status, body, _ = await password_login(Browser(client), "ADA@corp.example", PASSWORD)
         assert status == 200 and body["member"]["name"] == "Ada"
+        # A password sign-in counts as being seen, as a provider's does.
+        assert ctx.store.member(body["member"]["id"]).last_seen_at == ctx.clock()
         status, _body, _ = await password_login(Browser(client), "ada", PASSWORD + "x")
         assert status == 401
 

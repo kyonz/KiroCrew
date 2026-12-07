@@ -137,8 +137,11 @@ def test_registration_token_prints_the_runner_command(
     assert code == 0
     out = capsys.readouterr().out
     line = next(x.strip() for x in out.splitlines() if "private-crews runner" in x)
-    token = line.rsplit(" ", 1)[1]
-    assert line == f"kirocrew private-crews runner --server http://localhost:8443 --token {token}"
+    token = line.split(" --token ", 1)[1].split(" ", 1)[0]
+    assert line == (
+        f"kirocrew private-crews runner --server http://localhost:8443 --token {token}"
+        " --labels gpu"
+    )
     store = Store.open(home)
     try:
         runner, _secret = store.register_runner(token, name="r", labels=(), capacity=1, info={})

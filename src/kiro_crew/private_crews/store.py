@@ -80,6 +80,9 @@ DESIRED_STOPPED = "stopped"
 CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "failed")
 GRANTEE_MEMBER = "member"
 GRANTEE_GROUP = "group"
+#: A pending share to an email nobody signs in with yet; it grants nothing until
+#: :meth:`Store.claim_email_shares` turns it into a member share at a verified sign-in.
+GRANTEE_EMAIL = "email"
 WORK_STATES = ("queued", "claimed", "done", "failed")
 
 T = TypeVar("T")
@@ -718,6 +721,10 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             row = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
         return _member(row)
 
+    def touch_member(self, member_id: str) -> None:
+        """Record that ``member_id`` signed in now, whichever way they did."""
+        self._run("UPDATE members SET last_seen_at = ? WHERE id = ?", (self.clock(), member_id))
+
     def member(self, member_id: str) -> Optional[Member]:
         row = self._one("SELECT * FROM members WHERE id = ?", (member_id,))
         return _member(row) if row else None
@@ -927,8 +934,10 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
 
     # -- shares ---------------------------------------------------------------------
     def add_share(self, crew_id: str, grantee_type: str, grantee: str, granted_by: str) -> Share:
-        if grantee_type not in (GRANTEE_MEMBER, GRANTEE_GROUP):
-            raise StoreError("invalid_grantee", "a share names a member or a group")
+        if grantee_type not in (GRANTEE_MEMBER, GRANTEE_GROUP, GRANTEE_EMAIL):
+            raise StoreError("invalid_grantee", "a share names a member, a group or an email")
+        if grantee_type == GRANTEE_EMAIL:
+            grantee = grantee.strip().lower()
         with self._tx() as db:
             crew = db.execute("SELECT kind FROM crews WHERE id = ?", (crew_id,)).fetchone()
             if crew is None:
@@ -949,6 +958,42 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             )
             row = db.execute("SELECT * FROM shares WHERE id = ?", (share_id,)).fetchone()
         return _share(row)
+
+    def claim_email_shares(self, member_id: str, email: str) -> list[str]:
+        """Turn the pending shares to ``email`` into shares to ``member_id``.
+
+        The caller passes an email the identity provider verified for this
+        sign-in, never one a person typed. Answers the ids of the Crews claimed;
+        a pending share to the Crew's own owner is dropped.
+        """
+        address = email.strip().lower()
+        if not address:
+            return []
+        claimed: list[str] = []
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT s.*, c.owner_id FROM shares s JOIN crews c ON c.id = s.crew_id"
+                " WHERE s.grantee_type = ? AND s.grantee = ?",
+                (GRANTEE_EMAIL, address),
+            ).fetchall()
+            for row in rows:
+                if row["owner_id"] != member_id:
+                    db.execute(
+                        "INSERT OR IGNORE INTO shares"
+                        " (id, crew_id, grantee_type, grantee, granted_by, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            ids.new_share_id(),
+                            row["crew_id"],
+                            GRANTEE_MEMBER,
+                            member_id,
+                            row["granted_by"],
+                            row["created_at"],
+                        ),
+                    )
+                    claimed.append(row["crew_id"])
+                db.execute("DELETE FROM shares WHERE id = ?", (row["id"],))
+        return claimed
 
     def shares(self, crew_id: str) -> list[Share]:
         rows = self._all("SELECT * FROM shares WHERE crew_id = ? ORDER BY created_at", (crew_id,))
@@ -1399,8 +1444,15 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         )
 
     def audit_entries(
-        self, *, before_id: int = 0, limit: int = 100, target: str = ""
+        self,
+        *,
+        before_id: int = 0,
+        limit: int = 100,
+        target: str = "",
+        actor: str = "",
+        action_prefix: str = "",
     ) -> list[AuditEntry]:
+        """A page of the audit log, newest first; ``action_prefix`` is e.g. ``"crew."``."""
         limit = max(1, min(limit, AUDIT_PAGE_MAX))
         clauses: list[str] = []
         args: list[Any] = []
@@ -1410,6 +1462,12 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         if target:
             clauses.append("target = ?")
             args.append(target)
+        if actor:
+            clauses.append("actor = ?")
+            args.append(actor)
+        if action_prefix:
+            clauses.append("substr(action, 1, ?) = ?")
+            args.extend((len(action_prefix), action_prefix))
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = self._all(f"SELECT * FROM audit{where} ORDER BY id DESC LIMIT ?", (*args, limit))
         return [

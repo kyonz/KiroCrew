@@ -66,6 +66,7 @@ visit.
 | `role` | `member` or `admin`. Admins manage runners, sandbox profiles' use, members and the audit log; they do not see into another member's Crew unless it is shared with them. |
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
 | `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it now. |
+| `last_seen_at` | When the member last signed in, by any way (a provider, a local account's password, first-boot setup); `null` until then. |
 
 The first sign-in creates the member when the provider's `allowed_domains` (the
 email's domain, from a verified email only) and `allowed_groups` admit them; an
@@ -222,6 +223,15 @@ reaches it as a teammate. There are no roles: Shared Crew gives every teammate t
 same rights, and the server adds none. The owner and admins add and remove shares;
 a removed share ends that person's access on their next request.
 
+A share by email to an address no member signs in with yet is kept **pending**
+(`grantee_type: email`): it grants nothing, and the first sign-in whose email the
+identity provider verified (`email_verified` for OIDC, a SAML assertion's email,
+the loopback dev sign-in) turns it into a share to that member
+(`Store.claim_email_shares`, audited `share.claim`). An unverified email claims
+nothing, and a pending share to the Crew's own owner is dropped. A local account
+is a member from the moment an admin creates it, so sharing to its email shares
+to it directly.
+
 Sharing a **session** is sharing its Crew plus a link that opens the session:
 `POST /api/v1/crews/{id}/open` with `path` set to the session's path returns the
 link for the caller, and the share dialog copies one for the people it adds.
@@ -336,7 +346,8 @@ lease against `/cps`, through this server to a Crew web server.
 ### Profiles
 
 `sandboxes.profiles` in the server config, each with `id`, `name`, `backend`
-(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template), resources,
+(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template; a `runner`
+profile with `isolation: process` needs none, since its runner runs `join` itself), resources,
 `env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
 references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
 `run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
@@ -755,14 +766,22 @@ that both registers the routes and generates `openapi.json`):
   malformed), `component` (default `chat`) is where it lands and `components` the
   others it may reach; `component` or `components` without `embed_origin`, or
   `path` with it, is 400. The audit row names the origin and components.
-* Shares: `{shares:[{id, grantee_type, grantee, label, created_at}]}`; a share is
-  added with one of `member_id`, `email` or `group`.
+* Shares: `{shares:[{id, grantee_type, grantee, label, member?, created_at}]}`,
+  `member` being `{id,name,email}` for a member share and `grantee_type` `email`
+  for a pending one; a share is added with one of `member_id`, `email` or `group`
+  (an email no member signs in with is kept pending; 400 `invalid_email` when it
+  is not an address).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`.
 * Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
-* `POST /api/v1/admin/runners/registration-tokens` `{labels?}` → `{token, command,
-  expires_at}`, `command` being `kirocrew private-crews runner --server <public_url>
-  --token <token>`. `GET /api/v1/admin/audit?before=&limit=` → `{entries,
-  next_before}`. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
+* `POST /api/v1/admin/runners/registration-tokens` `{labels?, isolation?}` →
+  `{token, labels, isolation, command, expires_at}`, `command` being `kirocrew
+  private-crews runner --server <public_url> --token <token>` plus `--isolation
+  process` and `--labels <a,b>` when given, so the pasted runner reports the
+  isolation its profiles ask for (a runner that reports another isolation is never
+  picked, and a waiting Crew's `state_detail` names the isolation it waits for).
+  `GET /api/v1/admin/audit?before=&limit=&target=&actor=&action=` → `{entries,
+  next_before, labels}`, `action` a prefix such as `crew.` and `labels` the names
+  of the members, Crews and runners the page's ids name, keyed by id. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
   default_profile}`.
 * `GET /api/v1/run-as` → `{kinds: {personal|team: {default, choices:[{value,
   mode, name, description}]}}, kiro_key: {set, hint, updated_at}}`; the owner

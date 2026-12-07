@@ -665,7 +665,11 @@ def _profile(raw: object, index: int) -> SandboxProfile:
         if other != backend and other in data:
             raise ConfigError(f"{name}.{other} does not apply to a {backend} profile")
     image = _text(data, "image", name, limit=512)
-    if backend != "e2b" and not image:
+    settings = _backend_settings(backend, data.get(backend), name)
+    # A process-isolation runner runs `kirocrew private-crews join` itself, so it
+    # has no image to pull; every other backend except E2B starts one.
+    imageless = backend == "e2b" or (backend == "runner" and settings.get("isolation") == "process")
+    if not imageless and not image:
         raise ConfigError(f"{name}.image is required")
     return SandboxProfile(
         id=profile_id,
@@ -679,7 +683,7 @@ def _profile(raw: object, index: int) -> SandboxProfile:
         idle_stop_minutes=_int(
             data, "idle_stop_minutes", name, DEFAULT_IDLE_STOP_MINUTES, 0, 10080
         ),
-        settings=_backend_settings(backend, data.get(backend), name),
+        settings=settings,
     )
 
 

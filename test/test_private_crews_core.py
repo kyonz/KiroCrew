@@ -109,6 +109,17 @@ def test_a_profile_takes_only_its_own_backend_section(tmp_path: Path) -> None:
         parse_config(raw, tmp_path)
 
 
+def test_only_a_process_runner_profile_may_leave_out_the_image(tmp_path: Path) -> None:
+    raw = minimal()
+    raw["sandboxes"]["profiles"] = [
+        {"id": "here", "backend": "runner", "runner": {"isolation": "process"}}
+    ]
+    assert parse_config(raw, tmp_path).profile("here").image == ""
+    raw["sandboxes"]["profiles"] = [{"id": "box", "backend": "runner"}]
+    with pytest.raises(ConfigError, match="image is required"):
+        parse_config(raw, tmp_path)
+
+
 def test_dev_login_is_loopback_only(tmp_path: Path) -> None:
     cfg = parse_config(
         minimal(public_url="http://127.0.0.1:8443", auth={"dev_login": True}), tmp_path
