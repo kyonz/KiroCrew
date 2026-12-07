@@ -209,6 +209,9 @@ def _register_dist_static_routes(app: web.Application, dist_dir: Path) -> None:
     # App Store brand assets: builtin app icons and hero images, referenced by
     # absolute url('/app-assets/...') from each builtin's app.json.
     app.router.add_get("/app-assets/{tail:.+}", _dist_file_handler(dist_dir, "app-assets"))
+    # The embedding SDK's browser script (packages/kirocrew-embed), loaded by a
+    # host console's <script src> before any session exists.
+    app.router.add_get("/embed-sdk/{tail:.+}", _dist_file_handler(dist_dir, "embed-sdk"))
     # PNA/CORS preflight for /vendor, forward-compat: a private-network
     # preflight OPTIONS would otherwise 405 and fail the widget iframe's runtime
     # load closed if Chrome starts sending one for this initiator class (today

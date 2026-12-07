@@ -53,11 +53,15 @@ logger = logging.getLogger("kiro_crew.dashboard.token_auth")
 # the session-authed mints under /api/apps/<name>/. The frame is an
 # opaque-origin sandbox that does not reliably send a cookie. See
 # apps/app_frame.py for the full security model.
+# /embed-sdk/ is the embedding SDK's browser script: a host console on another
+# origin loads it with a plain <script src> before any session exists. Same
+# exposure class as /vendor/: public, non-secret static JS.
 _BYPASS_PREFIXES = (
     "/assets/",
     "/static/",
     "/fonts/",
     "/vendor/",
+    "/embed-sdk/",
     "/artifact-app/",
     "/sandbox-doc/",
     "/app-frame/",
@@ -340,6 +344,7 @@ SPA_FALLBACK_EXCLUDED_PREFIXES = (
     "/static/",
     "/sprites/",
     "/vendor/",
+    "/embed-sdk/",
     "/fonts/",
     "/app-assets/",
     "/artifact-app/",

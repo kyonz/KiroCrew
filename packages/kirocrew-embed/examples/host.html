@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--
+  A host console framing two Kiro Crew components side by side and theming them.
+
+  1. In the Crew: Settings > Embedding, allow embedding and add this page's
+     origin (e.g. http://localhost:8000) to the allowed origins.
+  2. Serve this folder: `python3 -m http.server 8000`.
+  3. Open http://localhost:8000/host.html?base=<gateway>&token=<token>, with a
+     token from Settings > Embedding > Try it. A real console mints tokens on
+     its backend with a host key and uses `token-url` instead.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acme Ops console: Kiro Crew embed demo</title>
+  <style>
+    :root { color-scheme: light dark; font: 14px/1.4 system-ui, sans-serif; }
+    body { margin: 0; display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+    header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #8884; }
+    header h1 { font-size: 16px; margin: 0 auto 0 0; }
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; min-height: 0; }
+    section { display: flex; flex-direction: column; min-height: 0; border: 1px solid #8884; border-radius: 8px; overflow: hidden; }
+    section h2 { font-size: 13px; margin: 0; padding: 6px 10px; border-bottom: 1px solid #8884; }
+    kiro-crew-embed { flex: 1; min-height: 0; }
+    #log { height: 120px; overflow: auto; margin: 0; padding: 8px 16px; border-top: 1px solid #8884; font: 12px/1.4 ui-monospace, monospace; }
+    .notice { padding: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Acme Ops console</h1>
+    <label>Mode
+      <select id="mode">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+    <label>Accent <input id="accent" type="color" value="#0f766e"></label>
+    <button id="prefill" type="button">Ask about incidents</button>
+  </header>
+  <main id="panes"></main>
+  <pre id="log" aria-live="polite"></pre>
+
+  <script type="module">
+    const params = new URLSearchParams(location.search)
+    const base = params.get('base')
+    const token = params.get('token')
+    const panes = document.getElementById('panes')
+    const log = document.getElementById('log')
+
+    function note(line) {
+      log.textContent += `${new Date().toISOString().slice(11, 19)}  ${line}\n`
+      log.scrollTop = log.scrollHeight
+    }
+
+    if (!base || !token) {
+      const p = document.createElement('p')
+      p.className = 'notice'
+      p.textContent = 'Open this page with ?base=<gateway URL>&token=<embed token>.'
+      panes.replaceWith(p)
+    } else {
+      // The gateway serves the SDK itself, so the console needs no install.
+      const script = document.createElement('script')
+      script.src = new URL('/embed-sdk/kirocrew-embed.js', base).toString()
+      script.onload = start
+      script.onerror = () => note('could not load the SDK from the gateway')
+      document.head.appendChild(script)
+    }
+
+    function pane(title, component) {
+      const section = document.createElement('section')
+      const h2 = document.createElement('h2')
+      h2.textContent = title
+      const el = document.createElement('kiro-crew-embed')
+      el.setAttribute('base-url', base)
+      el.setAttribute('component', component)
+      el.setAttribute('token', token)
+      el.setAttribute('chrome', '0')
+      for (const type of ['ready', 'navigated', 'session.changed', 'turn.state', 'error', 'token.expiring']) {
+        el.addEventListener(`kirocrew:${type}`, e => note(`${component}: ${type} ${JSON.stringify(e.detail)}`))
+      }
+      section.append(h2, el)
+      panes.appendChild(section)
+      return el
+    }
+
+    function start() {
+      const chat = pane('Assistant', 'chat')
+      const projects = pane('Projects', 'projects')
+      const frames = [chat, projects]
+
+      const applyTheme = () => {
+        const mode = document.getElementById('mode').value
+        const accent = document.getElementById('accent').value
+        for (const el of frames) {
+          el.embed?.setTheme({ mode, tokens: { '--accent': accent, '--ring': accent } })
+            .catch(err => note(`theme refused: ${err.code}`))
+        }
+      }
+      document.getElementById('mode').addEventListener('change', applyTheme)
+      document.getElementById('accent').addEventListener('input', applyTheme)
+      for (const el of frames) el.embed?.ready.then(applyTheme, () => {})
+
+      document.getElementById('prefill').addEventListener('click', () => {
+        chat.embed?.prefill('Summarise the open incidents and who owns each one.')
+          .catch(err => note(`prefill refused: ${err.code}`))
+      })
+    }
+  </script>
+</body>
+</html>

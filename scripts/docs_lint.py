@@ -334,6 +334,9 @@ _SOURCE_CITE_TREES: tuple[str, ...] = (
     # working relative markdown link. Same reasoning as `site` -- a missing tree is
     # a resolver bug, not a citation to excuse.
     "docs",
+    # Publishable packages that ship outside the Python wheel, such as the embed
+    # SDK under `packages/kirocrew-embed/`. Same reasoning as `site`.
+    "packages",
 )
 
 # Docs where an UNRESOLVABLE source path is a finding. Scoped by GENRE, and that
