@@ -242,7 +242,7 @@ async def create_crew(request: web.Request) -> web.Response:
         max_per_owner=ctx.config.crews_per_member,
     )
     await call(ctx, ctx.audit, member, "crew.create", crew.id, kind=crew.kind, profile=profile_id)
-    return json_ok({"crew": await crew_view(ctx, member, crew)}, status=201)
+    return json_ok({"crew": await crew_view(ctx, member, crew)}, created=True)
 
 
 async def get_crew(request: web.Request) -> web.Response:
@@ -450,7 +450,7 @@ async def add_share(request: web.Request) -> web.Response:
     await call(
         ctx, ctx.audit, member, "share.add", crew.id, grantee_type=grantee_type, grantee=grantee
     )
-    return json_ok({"share": await call(ctx, _share_view_sync, ctx.store, share)}, status=201)
+    return json_ok({"share": await call(ctx, _share_view_sync, ctx.store, share)}, created=True)
 
 
 async def remove_share(request: web.Request) -> web.Response:

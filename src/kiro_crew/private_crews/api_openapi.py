@@ -141,6 +141,41 @@ PROFILE = _obj(
     },
     ("id", "name", "backend"),
 )
+LOCAL_ACCOUNT = _obj(
+    {
+        "member_id": _STR,
+        "username": _STR,
+        "email": _STR,
+        "has_password": _BOOL,
+        "created_at": _NUM,
+        "password_set_at": _NULL_NUM,
+        "member": ref("Member"),
+    },
+    ("member_id", "username", "has_password"),
+)
+SETTINGS_SECTION = _obj(
+    {
+        "section": _obj(
+            {
+                "id": _STR,
+                "kind": {"type": "string", "enum": ["config", "records"]},
+                "component": _NULL_STR,
+                "secret_paths": {"type": "array", "items": _STR},
+            },
+            ("id", "kind"),
+        ),
+        "settings": {"type": ["object", "null"]},
+        "source": {"type": "string", "enum": ["saved", "file", "default"]},
+        "file_sets": _BOOL,
+        "updated_at": _NULL_NUM,
+        "updated_by": _NULL_STR,
+        "secrets": {
+            "type": "object",
+            "description": "Stored secrets the section names: vault name to {name, hint}.",
+        },
+    },
+    ("section", "settings", "source", "file_sets", "secrets"),
+)
 ERROR = _obj(
     {"error": _obj({"code": _STR, "message": _STR}, ("code", "message"))},
     ("error",),
@@ -155,6 +190,8 @@ COMPONENTS: dict[str, Any] = {
     "Runner": RUNNER,
     "AuditEntry": AUDIT_ENTRY,
     "Profile": PROFILE,
+    "LocalAccount": LOCAL_ACCOUNT,
+    "SettingsSection": SETTINGS_SECTION,
     "Error": ERROR,
 }
 

@@ -68,7 +68,11 @@ export class ApiClient extends EventTarget {
     return `${this.baseUrl}${path}`;
   }
 
-  async request(method, path, { body, query, signal } = {}) {
+  /**
+   * One API call. `anonymous` skips the CSRF value for the calls made before
+   * anyone is signed in (setup, password sign-in), which their Origin protects.
+   */
+  async request(method, path, { body, query, signal, anonymous = false } = {}) {
     let target = this.url(path);
     if (query) {
       const params = new URLSearchParams();
@@ -81,7 +85,7 @@ export class ApiClient extends EventTarget {
     const headers = { Accept: 'application/json', ...this.headers };
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (WRITE_METHODS.has(method) && !this.token) {
+    if (WRITE_METHODS.has(method) && !this.token && !anonymous) {
       if (!this.csrf) await this.me();
       if (this.csrf) headers[CSRF_HEADER] = this.csrf;
     }
@@ -160,6 +164,47 @@ export class ApiClient extends EventTarget {
 
   devLoginUrl() {
     return this.url('/auth/dev-login');
+  }
+
+  /** Sign in a local account; `{member, csrf}`. */
+  async passwordLogin(username, password, next) {
+    const answer = await this.request('POST', '/auth/password', { body: { username, password, next }, anonymous: true });
+    this._me = null;
+    this.csrf = answer.csrf || '';
+    return answer;
+  }
+
+  /** `{username, email}` for a one-time set-password link, without spending it. */
+  async passwordLink(token) {
+    return this.request('POST', '/auth/password/link', { body: { token }, anonymous: true });
+  }
+
+  /** Spend a set-password link and sign in; `{member, csrf}`. */
+  async setPassword(token, password) {
+    const answer = await this.request('POST', '/auth/password/set', { body: { token, password }, anonymous: true });
+    this._me = null;
+    this.csrf = answer.csrf || '';
+    return answer;
+  }
+
+  async changePassword(currentPassword, newPassword) {
+    await this.request('POST', '/api/v1/me/password', { body: { current_password: currentPassword, new_password: newPassword } });
+  }
+
+  // -- first boot -------------------------------------------------------------
+
+  /** `{required, code_required, password_min_length}`. */
+  async setupState() {
+    return this.request('GET', '/api/v1/setup');
+  }
+
+  /** Create the first administrator and sign them in; `{member, csrf}`. */
+  async completeSetup(body) {
+    const answer = await this.request('POST', '/api/v1/setup', { body, anonymous: true });
+    this._me = null;
+    this._info = null;
+    this.csrf = answer.csrf || '';
+    return answer;
   }
 
   async logout() {
@@ -275,6 +320,49 @@ export class ApiClient extends EventTarget {
 
   async removeRunner(id) {
     await this.request('DELETE', `/api/v1/admin/runners/${enc(id)}`);
+  }
+
+  // -- settings ---------------------------------------------------------------
+
+  /** `{sections, bootstrap}`: every settings section and the server.json values. */
+  async settingsSections() {
+    return this.request('GET', '/api/v1/admin/settings');
+  }
+
+  /** `{section, settings, source, file_sets, secrets, ...}` for one section. */
+  async getSettings(id) {
+    return this.request('GET', `/api/v1/admin/settings/${enc(id)}`);
+  }
+
+  async saveSettings(id, settings) {
+    const answer = await this.request('PUT', `/api/v1/admin/settings/${enc(id)}`, { body: { settings } });
+    this._info = null;
+    return answer;
+  }
+
+  async revertSettings(id) {
+    const answer = await this.request('DELETE', `/api/v1/admin/settings/${enc(id)}`);
+    this._info = null;
+    return answer;
+  }
+
+  /** Fetch a provider's discovery or metadata without saving it; `{ok, type, detail}`. */
+  async testProvider(provider) {
+    return this.request('POST', '/api/v1/admin/settings/sign_in/test', { body: { provider } });
+  }
+
+  async listAccounts() {
+    return this.request('GET', '/api/v1/admin/settings/users');
+  }
+
+  /** `{account, link, expires_at}`: the link sets the new account's password, once. */
+  async createAccount(body) {
+    return this.request('POST', '/api/v1/admin/settings/users', { body });
+  }
+
+  /** `{link, expires_at}`: clears the password and ends the account's sessions. */
+  async resetAccount(memberId) {
+    return this.request('POST', `/api/v1/admin/settings/users/${enc(memberId)}/reset`);
   }
 
   /** `{entries, next_before}`; pass `next_before` back as `before` for the next page. */

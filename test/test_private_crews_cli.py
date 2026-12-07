@@ -91,7 +91,10 @@ def test_init_never_overwrites_without_force(
 @pytest.mark.parametrize(
     "argv, message",
     [
-        (["--public-url", "https://crews.example.com"], "--issuer"),
+        (
+            ["--public-url", "https://crews.example.com", "--issuer", "https://login.example.com"],
+            "--client-id",
+        ),
         (
             [
                 "--public-url",
@@ -222,3 +225,26 @@ def test_init_config_is_plain_json_with_no_secret(tmp_path: Path) -> None:
     raw = json.loads((home / CONFIG_FILE).read_text(encoding="utf-8"))
     assert raw["version"] == 1 and raw["auth"]["dev_login"] is True
     assert "client_secret" not in json.dumps(raw)
+
+
+def test_init_can_add_a_saml_provider_by_metadata_url(tmp_path: Path) -> None:
+    pytest.importorskip("signxml")
+    home = tmp_path / "server"
+    code = run(
+        "init",
+        "--home",
+        str(home),
+        "--public-url",
+        "https://crews.example.com",
+        "--saml-metadata-url",
+        "https://idp.example.com/app/metadata",
+        "--saml-provider-id",
+        "okta",
+        "--allowed-domain",
+        "example.com",
+    )
+    assert code == 0
+    provider = load_config(home).auth.providers[0]
+    assert provider.type == "saml" and provider.id == "okta"
+    assert getattr(provider, "metadata_url") == "https://idp.example.com/app/metadata"
+    assert provider.allowed_domains == ("example.com",)

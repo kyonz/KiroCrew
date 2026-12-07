@@ -49,7 +49,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
-from kiro_crew.private_crews.config import ConfigError, OidcProvider, resolve_secret
+from kiro_crew.private_crews.config import ConfigError, OidcProvider, Provider, resolve_secret
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +148,22 @@ class HttpFetcher:
         if status != 200 or not isinstance(payload, dict):
             raise OidcError("provider_bad_response", f"HTTP {status}")
         return payload
+
+    async def get_bytes(self, url: str, *, accept: str) -> bytes:
+        """The body at ``url`` (status 200 only), capped like every other read."""
+        try:
+            async with self._client().get(
+                self.target(url), allow_redirects=False, headers={"Accept": accept}
+            ) as response:
+                body = await response.content.read(MAX_RESPONSE_BYTES + 1)
+                status = response.status
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            raise OidcError("provider_unreachable", type(exc).__name__) from None
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise OidcError("provider_response_too_large")
+        if status != 200:
+            raise OidcError("provider_bad_response", f"HTTP {status}")
+        return bytes(body)
 
     async def post_form(
         self, url: str, form: Mapping[str, str], headers: Mapping[str, str]
@@ -273,18 +289,18 @@ def _number(claims: Mapping[str, Any], key: str, *, required: bool) -> Optional[
     return float(value)
 
 
-def _label(value: Any) -> str:
+def clean_label(value: Any) -> str:
     if not isinstance(value, str):
         return ""
     cleaned = "".join(c for c in value.strip() if ord(c) >= 32 and ord(c) != 127)
     return cleaned[:MAX_LABEL_CHARS]
 
 
-def _groups(value: Any) -> tuple[str, ...]:
+def clean_groups(value: Any) -> tuple[str, ...]:
     items = [value] if isinstance(value, str) else value if isinstance(value, list) else []
     out: list[str] = []
     for item in items:
-        label = _label(item)
+        label = clean_label(item)
         if label and len(label) <= MAX_GROUP_CHARS and label not in out:
             out.append(label)
         if len(out) >= MAX_GROUPS:
@@ -302,14 +318,16 @@ def identity_from_claims(claims: Mapping[str, Any], groups_claim: str) -> Identi
     subject = claims.get("sub")
     if not isinstance(subject, str) or not subject or len(subject) > 255:
         raise OidcError("id_token_sub")
-    raw_email = _label(claims.get("email")).lower()
+    raw_email = clean_label(claims.get("email")).lower()
     email = raw_email if "@" in raw_email else ""
     name = (
-        _label(claims.get("name"))
+        clean_label(claims.get("name"))
         or " ".join(
-            p for p in (_label(claims.get("given_name")), _label(claims.get("family_name"))) if p
+            p
+            for p in (clean_label(claims.get("given_name")), clean_label(claims.get("family_name")))
+            if p
         )
-        or _label(claims.get("preferred_username"))
+        or clean_label(claims.get("preferred_username"))
         or email
     )
     return Identity(
@@ -317,7 +335,7 @@ def identity_from_claims(claims: Mapping[str, Any], groups_claim: str) -> Identi
         email=email,
         email_verified=bool(email) and _verified(claims.get("email_verified")),
         name=name,
-        groups=_groups(claims.get(groups_claim)),
+        groups=clean_groups(claims.get(groups_claim)),
     )
 
 
@@ -325,7 +343,7 @@ def email_domain(email: str) -> str:
     return email.rpartition("@")[2].lower() if "@" in email else ""
 
 
-def admit(provider: OidcProvider, identity: Identity, admins: tuple[str, ...]) -> Admission:
+def admit(provider: Provider, identity: Identity, admins: tuple[str, ...]) -> Admission:
     """Whether ``identity`` may be a member, and whether they sign in as an admin.
 
     ``allowed_domains`` reads the verified email's domain only; ``allowed_groups``

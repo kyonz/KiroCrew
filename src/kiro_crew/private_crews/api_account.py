@@ -1,11 +1,12 @@
 """The caller and the server: ``/info``, ``/me``, ``/profiles``, ``/directory``, ``/tokens``.
 
-``GET /api/v1/info`` is the one public call: what a sign-in page or an embedding
-console needs before anyone signs in (the product's name and look, the sign-in
-providers, whether developer sign-in and the hosted portal are on). Every
-branding field in it is cosmetic; ``kirocrew private-crews join`` seeds each
-hosted Crew's ``dashboard.white_label`` from the same answer. Nothing that
-decides access (the embedding origins among them) is ever part of it.
+``GET /api/v1/info`` is the public call a sign-in page or an embedding console
+needs before anyone signs in: the product's name and look, the sign-in
+providers, whether password, developer sign-in and the hosted portal are on,
+and whether the server still needs its first administrator. Every branding
+field in it is cosmetic; ``kirocrew private-crews join`` seeds each hosted
+Crew's ``dashboard.white_label`` from the same answer. Nothing that decides
+access (the embedding origins among them) is ever part of it.
 
 A member API token (``pcs_pat_...``) is shown once, when it is made, and stored
 as a digest only. Making one needs a browser session: a token that could mint
@@ -57,7 +58,10 @@ CREATE_TOKEN_BODY: dict[str, Any] = {
 
 
 async def info(request: web.Request) -> web.Response:
-    config = ctx_of(request).config
+    from kiro_crew.private_crews.setup import state_of
+
+    ctx = ctx_of(request)
+    config = ctx.config
     branding = config.branding
     return json_ok(
         {
@@ -74,6 +78,8 @@ async def info(request: web.Request) -> web.Response:
             "public_url": config.public_url,
             "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
             "dev_login": config.auth.dev_login,
+            "local_login": config.auth.local_login,
+            "setup_required": await state_of(ctx).needed(ctx),
             "hosted_ui": config.hosted_ui,
         }
     )
@@ -148,7 +154,7 @@ async def create_token(request: web.Request) -> web.Response:
         ctx, ctx.store.create_api_token, member.id, body["name"], ttl=days * 86400 if days else 0
     )
     await call(ctx, ctx.audit, member, "token.create", token.id, expires_in_days=days)
-    return json_ok({"token": token.to_public(), "secret": secret}, status=201)
+    return json_ok({"token": token.to_public(), "secret": secret}, created=True)
 
 
 async def delete_token(request: web.Request) -> web.Response:

@@ -9,6 +9,11 @@ built and tested alone:
   request reaches one (:mod:`~kiro_crew.private_crews.relay.hub`).
 * :class:`Orchestrator` -- asks a Crew's sandbox to start, stop or go away
   (:mod:`~kiro_crew.private_crews.sandboxes.orchestrator`).
+
+``ctx.config`` is the live config: a settings save replaces it through
+:meth:`ServerContext.apply_config`, so a part reads it per request rather than
+keeping its own copy. A part that must keep something built from it (sign-in
+clients, sandbox backends) registers a listener in ``config_listeners``.
 """
 
 from __future__ import annotations
@@ -72,6 +77,16 @@ class ServerContext:
     clock: Callable[[], float] = time.time
     #: Free slots a part may hang its own state on, keyed by module name.
     extras: dict[str, Any] = field(default_factory=dict)
+    #: Called as ``listener(old, new)`` after :meth:`apply_config` swaps the config.
+    config_listeners: list[Callable[[ServerConfig, ServerConfig], None]] = field(
+        default_factory=list
+    )
+
+    def apply_config(self, config: ServerConfig) -> None:
+        """Make ``config`` the live config, then tell every listener."""
+        old, self.config = self.config, config
+        for listener in list(self.config_listeners):
+            listener(old, config)
 
     def audit(self, actor: Member | str, action: str, target: str = "", **detail: Any) -> None:
         """One audit row; ``actor`` a member or a system component name."""

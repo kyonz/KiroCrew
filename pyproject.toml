@@ -78,6 +78,11 @@ dev = [
     # runtime dependency stays optional (no manylinux_2_17 wheel). Pinned to the
     # extra's floor so CI tests the oldest release users can get.
     "usearch==2.26.6",
+    # Same shape again. signxml ships in the optional `private-crews-saml` extra,
+    # and test/private_crews_saml_helpers.py importorskips it, which without this
+    # line would skip every test of the Private Shared Crews SAML signature,
+    # wrapping and replay checks. Pinned inside the extra's range.
+    "signxml==5.4.0",
     # Python vulnerability audit, pinned like every other tool here and installed
     # by the SAME `--group dev` step, which is what makes the audit reproducible:
     # the step this replaces ran `pip install pip-audit` with no version, so two

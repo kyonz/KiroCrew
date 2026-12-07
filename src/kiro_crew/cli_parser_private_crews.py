@@ -36,7 +36,11 @@ def register_private_crews_parser(sub: _Commands) -> None:
 
     init = verbs.add_parser("init", help="Write a server config and create its signing key")
     _home(init)
-    init.add_argument("--public-url", default="", help="The server's https:// origin")
+    init.add_argument(
+        "--public-url",
+        default="",
+        help="The server's https:// origin (default: http://localhost:<port>, a local trial)",
+    )
     init.add_argument(
         "--crew-domain", default="", help="DNS name whose subdomains are the Crews' hosts"
     )
@@ -46,12 +50,27 @@ def register_private_crews_parser(sub: _Commands) -> None:
         help="A local trial: loopback, developer sign-in and a process runner profile",
     )
     init.add_argument("--port", type=int, default=None, help="Port to listen on")
-    init.add_argument("--issuer", default="", help="Your OpenID Connect issuer URL")
+    init.add_argument(
+        "--issuer",
+        default="",
+        help="Your OpenID Connect issuer URL (optional: providers can be added in the portal)",
+    )
     init.add_argument("--client-id", default="", help="The OpenID Connect client id")
     init.add_argument(
         "--client-secret",
         default="",
         help="The client secret as a reference: env:NAME or file:/path (never the secret)",
+    )
+    init.add_argument(
+        "--saml-metadata-url",
+        default="",
+        help="Your SAML 2.0 identity provider's https:// metadata URL (needs the "
+        "private-crews-saml extra)",
+    )
+    init.add_argument(
+        "--saml-provider-id",
+        default="saml",
+        help="The id of the SAML provider; its ACS is <public url>/auth/saml/<id>/acs",
     )
     init.add_argument(
         "--allowed-domain",
@@ -70,6 +89,10 @@ def register_private_crews_parser(sub: _Commands) -> None:
     admin = verbs.add_parser("admin", help="Administer the server from its own host")
     admin_verbs = admin.add_subparsers(dest="pc_admin_command", metavar="<command>")
     admin_verbs.required = True
+    setup_code = admin_verbs.add_parser(
+        "setup-code", help="Print the code that creates the first administrator"
+    )
+    _home(setup_code)
     token = admin_verbs.add_parser(
         "registration-token", help="Print a one-time token that registers a runner"
     )

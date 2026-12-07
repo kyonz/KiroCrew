@@ -12,8 +12,9 @@ reach a Crew: the network (Tailscale, Session Manager) or the Kiro relay does.
 Private Shared Crews is a self-hosted answer to that question for an organization:
 
 * **Identity.** People sign in to the server with the organization's OpenID
-  Connect provider (Okta, Entra ID, Google Workspace, Keycloak, any compliant
-  issuer). The server is the only authority on who is a member.
+  Connect or SAML 2.0 identity provider (Okta, Entra ID, Google Workspace,
+  Keycloak, ADFS, any compliant issuer). The server is the only authority on who
+  is a member.
 * **Relay.** The server speaks the Kiro relay protocol v1, server side: it issues
   host leases and host tokens, accepts each Crew's host connection, and relays a
   member's browser to the Crew. A Crew reaches it with the relay client Crew
@@ -50,7 +51,8 @@ the owner gates ([shared-crew § What a teammate may do](shared-crew.md#what-a-t
 ### Members
 
 A member is one person the identity provider asserted, keyed by
-`(provider id, issuer, subject)`. Email and display name are labels: two
+`(provider id, issuer, subject)`: for OpenID Connect the issuer and `sub`, for
+SAML the IdP's entity id and the `NameID`. Email and display name are labels: two
 providers asserting the same email are two members, as two Shared Crew principals
 would be. A member's **relay user ID**, the `user` the relay names in every frame
 and the `sub` of every access token, is `m-` plus 26 lower-case base32 characters
@@ -63,12 +65,17 @@ visit.
 |---|---|
 | `role` | `member` or `admin`. Admins manage runners, sandbox profiles' use, members and the audit log; they do not see into another member's Crew unless it is shared with them. |
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
-| `groups` | The identity provider's groups claim, refreshed at each sign-in. A share to a group admits whoever holds it now. |
+| `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it now. |
 
 The first sign-in creates the member when the provider's `allowed_domains` (the
 email's domain, from a verified email only) and `allowed_groups` admit them; an
 empty list admits anyone the provider signs in. `admins` in the config and a
 provider's `admin_groups` make a member an admin at sign-in.
+
+A **local account** is a member an admin creates on the server itself (section
+8): provider `local`, issuer `local`, subject its username. It signs in with a
+password instead of an identity provider and is otherwise a member like any
+other.
 
 ### Crews
 
@@ -304,7 +311,8 @@ The JSON API is the boundary the portal and any embedding console build on, unde
 session cookie `__Host-pcs_session` (and sends `X-PCS-CSRF` on every write, the
 value `GET /api/v1/me` returns); a program authenticates with
 `Authorization: Bearer pcs_pat_...`, a member API token. Errors are
-`{"error": {"code", "message"}}`.
+`{"error": {"code", "message"}, "code"}`; the top-level `code` repeats the
+nested one for clients written to the dashboard's error contract.
 
 | Route | Who | What |
 |---|---|---|
@@ -322,6 +330,11 @@ value `GET /api/v1/me` returns); a program authenticates with
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET/POST/DELETE /api/v1/admin/runners`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners |
 | `GET /api/v1/admin/audit` | admin | the audit log |
+| `GET/POST /api/v1/setup` | anyone, only before the first admin | first boot (section 8) |
+| `POST /api/v1/me/password` | local member, session | change their own password |
+| `GET /api/v1/admin/settings`, `GET/PUT/DELETE /api/v1/admin/settings/{section}` | admin | settings sections (section 8) |
+| `POST /api/v1/admin/settings/sign_in/test` | admin | try a provider before saving it |
+| `GET/POST /api/v1/admin/settings/users`, `POST .../users/{member_id}/reset` | admin | local accounts |
 
 The portal (`private_crews.portal`) is framework-free Web Components (ES modules,
 shadow DOM, no build step) built only on this API. `/portal/<file>` serves them
@@ -341,6 +354,67 @@ server whose `public_url` is plain `http://` on loopback names its session cooki
 `pcs_session`, without `Secure`, because browsers refuse a `__Host-` cookie that is
 not `Secure`; every other server uses `__Host-pcs_session`.
 
+SAML 2.0 sign-in (`private_crews.saml`, `saml_metadata`, `web_auth_saml`,
+config read by `config_saml`). A provider entry with `"type": "saml"` (the
+default type is `"oidc"`, so older configs read unchanged) names its IdP by
+exactly one of `metadata_url` (`https://`, read at sign-in and cached for an
+hour), `metadata_file` (absolute path, read at start), or inline
+`idp_entity_id` + `sso_url` + `idp_certificate` (PEM text or `file:/path`, one to
+eight certificates for a rollover); `idp_entity_id` may also pick one IdP from
+an aggregate. Optional: `sp_entity_id` (default
+`<public_url>/auth/saml/<id>/metadata`), `email_attribute`, `name_attribute`,
+`groups_attribute` (unset: the common names, such as `email`/`mail`, the Entra
+claim URIs and `urn:oid:` names), `allowed_domains`, `allowed_groups`,
+`admin_groups` (the same `admit` as OIDC), `want_assertions_signed` (default
+true) and `clock_skew_seconds` (default 120, at most 600). Verifying a signature
+needs the optional `private-crews-saml` extra (`signxml`), imported lazily: an
+OIDC-only server runs without it, and a config naming a SAML provider without it
+fails at start with the `pip install` command.
+
+| Route | What |
+|---|---|
+| `GET /auth/login?provider=<id>&next=` | an unsigned `AuthnRequest` on the HTTP-Redirect binding (raw DEFLATE, base64), with a `RelayState` |
+| `POST /auth/saml/<id>/acs` | the assertion consumer service, HTTP-POST binding; verifies and admits, then `303` to finish |
+| `GET /auth/saml/<id>/finish?done=` | creates the member and the session in the browser that started the sign-in |
+| `GET /auth/saml/<id>/metadata` | this server's SP metadata (entity id, ACS, `WantAssertionsSigned`) |
+
+The request id, provider and `next` stay on the server for ten minutes, keyed by
+the `RelayState`, with the digest of the same login cookie an OIDC sign-in sets.
+The ACS is a cross-site form post from the IdP's page, so it has no CSRF header
+or `Origin` check, and it sees no `SameSite=Lax` cookie (the login and session
+cookies are `Lax`; `__Host-` names need `Secure`, which a loopback `http://`
+trial cannot set, so `SameSite=None` is not an option). What protects it is the
+response: signed by the configured IdP, for this audience and recipient,
+answering a request id this server issued, once. The binding to the browser is
+the finish hop: a top-level `GET` after a `303` carries `Lax` cookies, and finish
+completes only when the login cookie matches the one recorded at the start, with
+a one-time handle that lives two minutes. A response captured from one person's
+sign-in and posted from another browser therefore signs nobody in there.
+
+What a response must show: no `EncryptedAssertion` (refused with its own message;
+decryption is not implemented) and exactly one `Assertion`; a signature checked
+by signxml against the configured certificates only (never one inside the
+document; SHA-1 refused; the certificate must be valid at the injected clock's
+time); the assertion signed itself unless `want_assertions_signed` is false and
+the `Response` is signed. Everything is then read ONLY from the subtree signxml
+returns as signed, which must be the very element whose signature was checked, so
+a wrapped or duplicated assertion is never read (signature wrapping). Then:
+`StatusCode` Success; on a signed `Response`, `Destination` equal to the ACS URL,
+`InResponseTo` equal to the pending request id and `Issuer` equal to the IdP; on
+the assertion, `Issuer` equal to the IdP, `Conditions` times within the skew,
+every `AudienceRestriction` naming the SP entity id, a bearer
+`SubjectConfirmation` with `Recipient` the ACS URL, `InResponseTo` the request id
+and `NotOnOrAfter` not passed, and a `NameID` that is not transient. An accepted
+assertion id is kept in a bounded in-memory set until it would have expired, so
+a replay is refused. A document carrying a DTD is refused before parsing, and the
+parser resolves no entity and reaches no network. IdP-initiated sign-in (a
+response answering no request) is refused. Metadata signatures are not checked:
+the operator's file or `https://` URL is the trust. Identity: subject is the
+`NameID`, issuer the IdP's entity id; the email comes from the email attribute,
+else from an `emailAddress`-format `NameID`, and counts as verified, because the
+assertion is signed by the organization's own directory the operator configured
+(an IdP whose users can edit that attribute should admit by `allowed_groups`).
+
 Sign-in rules (`private_crews.oidc`, `private_crews.web_auth`): discovery must
 publish the configured issuer; the ID token is verified against the provider's
 JWKS (RS256, ES256, PS256 only), with `iss`, `aud` (and `azp` when there are
@@ -356,9 +430,11 @@ that both registers the routes and generates `openapi.json`):
 
 * `GET /api/v1/info` → `{api_version, product_name, accent_color, logo_url,
   short_name, brand_accent, lock_theme, hidden_surfaces, support_url, show_powered_by,
-  public_url, providers:[{id,name}], dev_login, hosted_ui}`, a text field `null`
-  when unset. It is public, so it carries cosmetic fields only and never an access
-  decision such as the embedding origins.
+  public_url, providers:[{id,name}], dev_login, local_login, setup_required,
+  hosted_ui}`, a text field `null` when unset. SAML providers are listed like
+  OIDC ones; the portal shows a button per provider, each starting at
+  `/auth/login`. It is public, so it carries cosmetic fields only and never an
+  access decision such as the embedding origins.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
   profile_id, desired, state, state_detail, connected, url, access, share_count,
@@ -435,19 +511,29 @@ Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 * Cookies are `__Host-` prefixed (`Secure`, no `Domain`, `Path=/`), so a Crew's
   page cannot set or read the portal's session, and each Crew host's viewer cookie
   is its own.
-* Every write checks `Origin` against `public_url` and the CSRF header; the
+* Every API write checks `Origin` against `public_url` and the CSRF header (the
+  SAML ACS is the one deliberate cross-site POST; see § 5); the
   viewer leg admits only `GET`/`HEAD`/`OPTIONS` without an `Origin` matching the
   Crew's own host.
 * Every decision that changes access (sign-in, share, role, status, token, runner,
   Crew lifecycle) is an audit row with the acting member.
 * The server stores no model credential. A profile's `env` names references the
   server resolves at launch and hands only to that sandbox.
+* A secret typed into the portal is sealed (AES-256-GCM, `secret_box`) under a
+  key kept beside the database, bound to its vault name, and never answered
+  back; a password is kept as a salted scrypt hash only (section 8).
 
 ## 7. Running it
 
 `kirocrew private-crews init --public-url https://crews.example.com` writes a
-config and keys under `--home` (default `~/.kiro/private-crews`).
-`kirocrew private-crews serve` runs the server; TLS is terminated by the server
+config and keys under `--home` (default `~/.kiro/private-crews`). That is all it
+needs (`--port` alone makes a `http://localhost:<port>` trial): sign-in
+providers, sandbox profiles and the rest are set up in the portal after first
+boot (section 8). The provider flags remain for a scripted setup: an OIDC
+provider (`--issuer` with `--client-id`) and/or a SAML one
+(`--saml-metadata-url`, `--saml-provider-id`, default `saml`).
+`kirocrew private-crews serve` runs the server, printing the setup code while it
+has no administrator; `kirocrew private-crews admin setup-code` prints it again; TLS is terminated by the server
 (`tls_cert`, `tls_key`) or by a proxy in front of it (`trusted_proxies`). The
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
 certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
@@ -458,3 +544,135 @@ the server, and an ingress for the portal and the wildcard Crew names) and an E2
 template example.
 
 Tests: `test/test_private_crews_*.py`.
+
+## 8. Settings, first boot and local accounts
+
+### Where a setting lives (`private_crews.settings`)
+
+`server.json` holds what the server needs before anyone can sign in, and only
+it: `public_url`, `crew_domain`, `region`, `listen`, `tls`, `trusted_proxies`,
+`hosted_ui` and `auth.dev_login`. The portal shows these read-only.
+
+Everything else is a **section** an admin edits in the portal, kept in the
+database (`settings` table, one JSON document per section):
+
+| Section | Config it holds | Secrets |
+|---|---|---|
+| `sign_in` | `auth.providers`, `auth.admins`, `auth.session_hours`, `auth.local_login` | `providers[*].client_secret` |
+| `users` | none: local accounts are records (below) | |
+| `branding` | `branding` | |
+| `sandboxes` | `sandboxes` (profiles, `default_profile`) | `profiles[*].env.*`, `profiles[*].e2b.api_key` |
+| `limits` | `limits` | |
+
+Precedence is per section and whole: until a section is first saved in the
+portal it reads from `server.json`, so an operator's file keeps working; once
+saved, the saved document replaces the file's keys for that section, and the
+portal says the file also sets them. `DELETE` on the section drops the saved
+document and the file applies again. A section never mixes fields from both.
+
+The running config is the file's document with each saved section put in its
+place, read by the same `parse_config` that reads the file, so a save that
+reader would refuse is refused with its message (`400 invalid_settings`), and a
+saved section that stops agreeing with an edited file fails the next start the
+way a bad file does. A save applies at once: `ServerContext.apply_config`
+replaces `ctx.config` in one assignment and calls `ctx.config_listeners`, so the
+sign-in clients (OIDC clients and SAML state, rebuilt only for providers that
+changed; SAML routes answer 404 until a SAML provider exists) and the sandbox
+backends (a backend kind a new profile needs is built) follow it, and the
+reconciler is woken. Every save, revert and provider test is an audit row.
+
+A save that would leave no active admin able to sign in is refused
+(`409 lockout`): some active admin must be a member of a configured provider,
+a local account with a password while `local_login` is on, or a dev sign-in
+member while `dev_login` is on. So local sign-in can be turned off only once an
+admin has signed in through an identity provider.
+
+A new section is one `SettingsSection` row (its config root and keys, its
+secret paths, the portal element that edits it). The portal shows a JSON editor
+for a section with no element of its own, so a section such as a future
+`run_as` works the moment its row and its config reader exist.
+
+### Secrets typed into the portal
+
+A secret field takes an `env:`/`file:` reference as in `server.json`, or
+`{"set": "<secret>"}`. The latter is sealed with `SecretBox` (section 6) into the
+`vault` table under a name derived from its place
+(`sign_in.providers.<id>.client_secret`,
+`sandboxes.profiles.<id>.env.<NAME>`), bound to `vault:<name>` as associated
+data, and the document keeps only the reference `vault:<name>`, which
+`server.json` may also use. `parse_config` with the store's vault checks the
+name exists and makes the value a `VaultRef`: a string equal to the reference
+that carries its vault, so `resolve_secret` opens it wherever it travels
+(sign-in, launch environments) and nowhere else. A read shows the reference and
+the last four characters of a secret of twelve or more (`set ••••abcd`); the
+value is never answered back. A secret the section no longer names is deleted
+with the save.
+
+### First boot (`private_crews.setup`)
+
+A server whose config names no way to make an admin (no `auth.admins`, no
+provider `admin_groups`, no `dev_login`) and has no active admin is in setup
+mode: `/api/v1/info` answers `setup_required: true`, the portal shows only its
+setup screen, and every other `/api/v1` call and every `/auth/` route except
+sign-out answers `503 setup_required`.
+
+`POST /api/v1/setup` `{code, username, email?, name?, password}` creates the
+first administrator as a local account and signs them in; the portal then opens
+Settings. It needs the **setup code**, 16 characters from an unambiguous
+alphabet (about 78 bits), sealed in `meta`, printed by `serve` when it starts in
+setup mode and again by `admin setup-code`, so whoever reaches the port first
+cannot claim the server. A request from loopback to a loopback `public_url`
+needs no code: only someone on the machine can make it. Wrong codes are limited
+to ten per client address per fifteen minutes (`429`). The admin is created in
+one transaction that refuses when an active admin exists (`409
+already_set_up`), the code is dropped, and setup never answers again. The
+request must carry this server's `Origin`.
+
+### Local accounts (`private_crews.store_accounts`, `passwords`, `web_auth_local`)
+
+Admins create local accounts in Settings → Users with a username (lower-case
+letters, digits, `.`, `_`, `-`), an optional email the person may also sign in
+with, a name and a role. The server never chooses or shows a password: creating
+an account, or resetting one, answers a one-time link
+`<public_url>/#/set-password?token=...` (72 hours, stored as a digest) for the
+admin to hand over. Following it, the person sets their password and is signed
+in. A reset also clears the old password and ends the person's sessions at
+once. Disabling a local account is the member status, as for anyone.
+
+Passwords: at least 12 characters (at most 256, no control characters), hashed
+with scrypt (`n=2**15, r=8, p=1`, 16-byte salt per password) and compared in
+constant time; a sign-in with an unknown name or an unset password spends the
+same scrypt against a fixed hash, so timing does not tell them apart.
+
+`POST /auth/password` (`username` or email, `password`, `next`; form or JSON)
+signs in while `auth.local_login` is on (default on). It refuses another
+`Origin`, and limits failures in memory to five per account and twenty per
+client address in a sliding fifteen minutes (bounded to 10,000 keys, read from
+the injected clock); a limited try answers `429` with `Retry-After` and is not
+checked at all. The session is the same web session an identity provider's
+sign-in makes. `POST /auth/password/link` names the account a link is for and
+`POST /auth/password/set` spends it. A local member changes their own password
+with `POST /api/v1/me/password`.
+
+### Schema
+
+The store's schema is the ordered list `store.MIGRATIONS`; a database records how
+many steps it has taken in `meta.schema` and takes the rest at open, each step
+in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
+`vault`, `local_accounts` and `password_links`. A new table or column is a new
+step at the end, never an edit to an earlier one. A database from a newer server
+(more steps than this one knows) is refused.
+
+### Portal
+
+`#/admin/settings/<section>` is the settings area: a section list from
+`GET /api/v1/admin/settings` and one page per section (`kc-settings-sign-in`,
+`kc-settings-users`, `kc-settings-branding`, `kc-settings-sandboxes`,
+`kc-settings-limits`, or `kc-settings-json` for a section without its own
+element). Sign-in shows each provider with the addresses to register at the
+identity provider (the OIDC redirect URI; a SAML provider's ACS and SP metadata
+URLs), a provider dialog for every field of either type with a *Test* button,
+the auto-admin emails, the local sign-in switch and the session length. A
+secret field shows `set ••••abcd` with *Replace*; it is write-only. The setup
+screen is `kc-setup`, the set-password page `kc-set-password`, and the sign-in
+card shows a username and password form while `local_login` is on.

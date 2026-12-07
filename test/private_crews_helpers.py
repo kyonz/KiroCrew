@@ -390,7 +390,11 @@ class FakeIdp:
 
 
 class LoopbackFetcher(HttpFetcher):
-    """Dials ``https://idp.test`` at the fake provider's loopback listener."""
+    """Dials ``https://idp.test`` at the fake provider's loopback listener.
+
+    Any other host lands on a path the fake provider does not serve, so a test
+    naming an unknown issuer sees a 404 and never a real name lookup.
+    """
 
     def __init__(self, idp_client: TestClient) -> None:
         super().__init__(timeout=FALLBACK_TIMEOUT_SECS)
@@ -399,7 +403,7 @@ class LoopbackFetcher(HttpFetcher):
     def target(self, url: str) -> str:
         if url.startswith(IDP_ISSUER + "/"):
             return self._base + url[len(IDP_ISSUER) :]
-        return super().target(url)
+        return self._base + "/__not_this_provider__"
 
 
 @asynccontextmanager

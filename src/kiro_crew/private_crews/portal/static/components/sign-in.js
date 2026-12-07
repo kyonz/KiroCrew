@@ -1,9 +1,12 @@
 // <kc-sign-in>: the sign-in card: one button per identity provider from
-// GET /api/v1/info and, on a development server, the dev sign-in form.
+// GET /api/v1/info, the username and password form while local sign-in is on,
+// and, on a development server, the dev sign-in form.
 // Attributes: `fullscreen` (fill the viewport, centred) and `next`: the path to return to after signing in (default: the
-// current page). Fires `kc-sign-in` (cancelable) with `{provider, url}`.
+// current page). Fires `kc-sign-in` (cancelable) with `{provider, url}`, and
+// `kc-signed-in` (cancelable; by default the page goes to `next`) after a
+// password sign-in.
 
-import { KcElement, errorMessage, h, safeHttpUrl, showPoweredBy, supportUrl } from './base.js';
+import { KcElement, errorMessage, h, safeHttpUrl, showPoweredBy, supportUrl, withBusy } from './base.js';
 import { product, t } from '../strings.js';
 import { icon } from '../icons.js';
 
@@ -90,11 +93,15 @@ export class KcSignIn extends KcElement {
             }),
           ),
         );
-      } else if (!info.dev_login) {
+      } else if (!info.dev_login && !info.local_login) {
         parts.push(h('div', { class: 'banner warn', part: 'notice' }, icon('info'), h('p', { class: 'grow', text: t('signin.none') })));
       }
-      if (info.dev_login) {
+      if (info.local_login) {
         if (providers.length) parts.push(h('div', { class: 'divider', attrs: { 'aria-hidden': 'true' }, text: t('signin.or') }));
+        parts.push(this.passwordForm());
+      }
+      if (info.dev_login) {
+        if (providers.length || info.local_login) parts.push(h('div', { class: 'divider', attrs: { 'aria-hidden': 'true' }, text: t('signin.or') }));
         parts.push(this.devForm());
       }
     }
@@ -104,6 +111,41 @@ export class KcSignIn extends KcElement {
     if (showPoweredBy(info, product(), t('product.default'))) footer.push(h('span', { part: 'powered-by', text: t('brand.powered_by') }));
     parts.push(h('p', { class: 'footer', part: 'footer' }, footer));
     this.paint(h('main', { class: 'card', part: 'card' }, parts));
+  }
+
+  passwordForm() {
+    const error = h('p', { class: 'error-text', attrs: { role: 'alert' } });
+    const submit = h('button', { type: 'submit', class: 'btn primary block', part: 'button password-submit', text: t('signin.password_submit') });
+    const form = h(
+      'form',
+      { part: 'password-form', attrs: { 'aria-label': t('signin.password_title'), novalidate: true } },
+      h('label', { class: 'field' }, h('span', { class: 'label', text: t('signin.username') }), h('input', { class: 'input', part: 'input', type: 'text', name: 'username', required: true, attrs: { autocomplete: 'username', spellcheck: 'false', autocapitalize: 'none' } })),
+      h('label', { class: 'field' }, h('span', { class: 'label', text: t('signin.password') }), h('input', { class: 'input', part: 'input', type: 'password', name: 'password', required: true, attrs: { autocomplete: 'current-password' } })),
+      error,
+      submit,
+    );
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const username = String(data.get('username') || '').trim();
+      const password = String(data.get('password') || '');
+      if (!username || !password) {
+        error.textContent = t('signin.password_missing');
+        return;
+      }
+      try {
+        const answer = await withBusy(submit, this.api.passwordLogin(username, password, this.next), t('signin.signing_in'));
+        if (this.emit('kc-signed-in', { member: answer.member }, { cancelable: true })) location.assign(this.next);
+      } catch (err) {
+        error.textContent = errorMessage(err);
+        const field = form.querySelector('input[name="password"]');
+        if (field) {
+          field.value = '';
+          field.focus();
+        }
+      }
+    });
+    return form;
   }
 
   devForm() {

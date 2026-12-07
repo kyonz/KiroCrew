@@ -267,7 +267,9 @@ class RunnerBackend:
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return web.json_response({"error": {"code": code, "message": message}}, status=status)
+    return web.json_response(
+        {"error": {"code": code, "message": message}, "code": code}, status=status
+    )
 
 
 class _Refused(Exception):

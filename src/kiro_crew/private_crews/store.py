@@ -10,6 +10,15 @@ A secret is never stored: crew keys, API tokens, runner tokens, registration
 tokens, tickets and session ids are kept as their SHA-256 (``ids.secret_digest``),
 and a lookup is by digest. Rows carry times as UNIX seconds from the injected
 clock, so a test sets time instead of sleeping.
+
+The schema grows by :data:`MIGRATIONS`, an ordered list of steps: a database
+records the number of steps it has taken (``meta.schema``), and opening it takes
+the rest, each step in its own transaction. A new table or column is a new step
+appended to the list, never an edit to an earlier one, so two changes that each
+add a step merge as two steps. The records each step adds have their own module
+when they are a responsibility of their own (:mod:`.store_settings` for saved
+settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
+password accounts), mixed into :class:`Store`.
 """
 
 from __future__ import annotations
@@ -25,9 +34,10 @@ from typing import Any, Callable, Optional, TypeVar
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
+from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
 from kiro_crew.relay_client.access_token import EmbedGrant
 
-SCHEMA_VERSION = 1
 DB_FILE = "state.db"
 #: The most audit rows one read returns.
 AUDIT_PAGE_MAX = 500
@@ -193,6 +203,14 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 CREATE INDEX IF NOT EXISTS audit_at ON audit (at);
 """
+
+#: Every schema step, in order; a database at version N has taken the first N.
+MIGRATIONS: tuple[str, ...] = (
+    _SCHEMA,
+    # Settings saved in the portal, sealed secrets, local password accounts.
+    SETTINGS_SCHEMA + ACCOUNTS_SCHEMA,
+)
+SCHEMA_VERSION = len(MIGRATIONS)
 
 
 class StoreError(Exception):
@@ -500,7 +518,7 @@ def _work(row: sqlite3.Row) -> RunnerWork:
     )
 
 
-class Store:
+class Store(SettingsRecords, AccountRecords):
     """The server's database. Thread-safe; see the module docstring."""
 
     def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
@@ -518,17 +536,33 @@ class Store:
             if str(self.path) != ":memory:":
                 self._db.execute("PRAGMA journal_mode = WAL")
             self._db.execute("PRAGMA synchronous = NORMAL")
-            self._db.executescript(_SCHEMA)
+            self._migrate()
             self._add_missing_columns()
-            row = self._db.execute("SELECT value FROM meta WHERE key = 'schema'").fetchone()
-            if row is None:
-                self._db.execute(
-                    "INSERT INTO meta (key, value) VALUES ('schema', ?)", (str(SCHEMA_VERSION),)
-                )
-            elif row["value"] != str(SCHEMA_VERSION):
-                raise StoreError("schema", f"{self.path} has an unknown schema {row['value']}")
         if str(self.path) != ":memory:":
             restrict_file_to_owner_soft(self.path)
+
+    def _migrate(self) -> None:
+        """Take every step of :data:`MIGRATIONS` the database has not taken yet."""
+        db = self._db
+        db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        row = db.execute("SELECT value FROM meta WHERE key = 'schema'").fetchone()
+        current = int(row["value"]) if row is not None and str(row["value"]).isdigit() else 0
+        if (row is not None and not str(row["value"]).isdigit()) or current > SCHEMA_VERSION:
+            raise StoreError("schema", f"{self.path} has an unknown schema {row['value']}")
+        for version, script in enumerate(MIGRATIONS[current:], start=current + 1):
+            # executescript commits before it runs, so the step names its own
+            # transaction and the version moves with the tables it describes.
+            try:
+                db.executescript(
+                    "BEGIN IMMEDIATE;\n"
+                    + script
+                    + "\nINSERT OR REPLACE INTO meta (key, value)"
+                    + f" VALUES ('schema', '{version}');\nCOMMIT;"
+                )
+            except sqlite3.Error:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
+                raise
 
     def _add_missing_columns(self) -> None:
         for table, column, decl in _ADDED_COLUMNS:
@@ -1265,6 +1299,7 @@ class Store:
             db.execute("DELETE FROM web_sessions WHERE expires_at <= ?", (now,))
             db.execute("DELETE FROM viewer_sessions WHERE expires_at <= ?", (now,))
             db.execute("DELETE FROM tickets WHERE expires_at <= ?", (now,))
+            db.execute("DELETE FROM password_links WHERE expires_at <= ?", (now,))
             db.execute("DELETE FROM registration_tokens WHERE expires_at <= ?", (now,))
             db.execute("DELETE FROM api_tokens WHERE expires_at != 0 AND expires_at <= ?", (now,))
             db.execute("DELETE FROM leases WHERE expires_at <= ?", (now,))

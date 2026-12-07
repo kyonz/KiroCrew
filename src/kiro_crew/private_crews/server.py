@@ -18,7 +18,8 @@ How the parts are assembled (the seam each part codes against):
    the portal's cookies, CSRF rules or headers.
 3. This module then appends :func:`public_host_only` (a Crew-host request the
    relay left unanswered is a 404, so nothing below is ever served on a Crew's
-   host), :func:`~api_common.api_errors` and
+   host), :func:`~api_common.api_errors`, :func:`~setup.setup_middleware` (a
+   server with no admin answers only its setup) and
    :func:`~web_auth.auth_middleware`, and the sign-in routes and the API register.
 4. ``sandboxes.install`` and ``portal.install`` run last; a middleware either
    appends runs inside sign-in, with the member already on the request.
@@ -50,7 +51,7 @@ from urllib.parse import urlsplit
 from aiohttp import web
 from aiohttp.abc import AbstractAccessLogger
 
-from kiro_crew.private_crews import api, web_auth
+from kiro_crew.private_crews import api, settings, setup, web_auth
 from kiro_crew.private_crews.api_common import Handler
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext, context_of
@@ -215,10 +216,22 @@ async def public_host_only(request: web.Request, handler: Handler) -> web.Stream
 
 
 def build_context(config: ServerConfig, *, clock: Callable[[], float] = time.time) -> ServerContext:
-    """Open the records and the signing key the config names."""
+    """Open the records and the signing key the config names.
+
+    ``config`` is what ``server.json`` says; the context runs with it merged with
+    the settings saved in the portal (:mod:`.settings`), which raises
+    :class:`~kiro_crew.private_crews.config.ConfigError` when the two do not
+    agree.
+    """
     store = Store.open(config.home, clock=clock)
     signer = Signer.load_or_create(config.home, config.public_url, config.region, clock=clock)
-    return ServerContext(config=config, store=store, signer=signer, clock=clock)
+    ctx = ServerContext(config=config, store=store, signer=signer, clock=clock)
+    try:
+        ctx.config = settings.build(ctx, config)
+    except BaseException:
+        store.close()
+        raise
+    return ctx
 
 
 async def _key_set(request: web.Request) -> web.Response:
@@ -268,12 +281,15 @@ def build_app(
     relay.install(app, ctx)
     app.middlewares.append(public_host_only)
     app.middlewares.append(api.api_errors)
+    app.middlewares.append(setup.setup_middleware)
     app.middlewares.append(web_auth.auth_middleware)
+    setup.install(app, ctx)
     web_auth.install(app, ctx, fetcher)
     api.install(app, ctx)
     if not _has_route(app, KEY_SET_PATH):
         app.router.add_get(KEY_SET_PATH, _key_set)
     sandboxes.install(app, ctx)
+    settings.install(app, ctx)
     portal.install(app, ctx)
     app.on_response_prepare.append(_security_headers)
     app.cleanup_ctx.append(_upkeep(ctx, prune_interval))
@@ -307,6 +323,7 @@ def serve(config: ServerConfig) -> None:
     """Run the server until interrupted; a signal stops it gracefully."""
     ctx = build_context(config)
     app = build_app(ctx)
+    setup.announce(ctx)
     tls = tls_context(config)
     scheme = "https" if tls else "http"
     logger.info(

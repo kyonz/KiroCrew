@@ -105,7 +105,10 @@ async def test_member_routes_need_a_sign_in(tmp_path: Path) -> None:
         ]:
             status, body, _ = await stranger.request(method, path)
             assert status == 401
-            assert body == {"error": {"code": "unauthenticated", "message": "Sign in first."}}
+            assert body == {
+                "error": {"code": "unauthenticated", "message": "Sign in first."},
+                "code": "unauthenticated",
+            }
 
 
 @pytest.mark.asyncio

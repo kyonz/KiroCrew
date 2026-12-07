@@ -249,7 +249,9 @@ def _allow_framing(response: web.StreamResponse, embed: EmbedGrant) -> None:
 
 
 def _json_error(status: int, code: str, message: str) -> web.Response:
-    response = web.json_response({"error": {"code": code, "message": message}}, status=status)
+    response = web.json_response(
+        {"error": {"code": code, "message": message}, "code": code}, status=status
+    )
     response.headers["Cache-Control"] = "no-store"
     return response
 
