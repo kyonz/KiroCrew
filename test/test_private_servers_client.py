@@ -446,7 +446,16 @@ def test_server_urls_are_normalized() -> None:
     assert normalize_server_url("https://Crews.Example.com:443/") == "https://crews.example.com"
     assert normalize_server_url("http://localhost:8123") == "http://localhost:8123"
     assert normalize_server_url("http://[::1]:9") == "http://[::1]:9"
-    for bad in ("http://crews.example.com", "https://u@h", "https://h/p", "https://h#x", 3):
+    # Every loopback address the server itself calls loopback.
+    assert normalize_server_url("http://127.0.0.2:8443") == "http://127.0.0.2:8443"
+    for bad in (
+        "http://crews.example.com",
+        "http://127.0.0.1.example.com",
+        "https://u@h",
+        "https://h/p",
+        "https://h#x",
+        3,
+    ):
         assert normalize_server_url(bad) is None
 
 

@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import ipaddress
 import re
 import secrets
 from collections import OrderedDict
@@ -112,13 +111,7 @@ class ConnectRequest:
 
 
 def _loopback_redirect(parts: Any) -> bool:
-    host = parts.hostname or ""
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return is_loopback_host(host)
+    return is_loopback_host(parts.hostname or "")
 
 
 def redirect_uri_problem(config: ServerConfig, uri: str) -> Optional[str]:

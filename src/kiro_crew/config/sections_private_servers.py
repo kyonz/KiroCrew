@@ -17,12 +17,11 @@ An owner of the :mod:`kiro_crew.config.sections` facade; it never imports the fa
 
 from __future__ import annotations
 
-import hashlib
 import logging
-import re
+import re as _re
 from dataclasses import dataclass, field
-from typing import Any, Optional
-from urllib.parse import urlsplit
+from typing import Any
+from urllib.parse import urlsplit as _urlsplit
 
 from kiro_crew.config.fields import _meta
 
@@ -32,9 +31,8 @@ logger = logging.getLogger("kiro_crew.config.loader")
 MAX_PRIVATE_SERVERS = 16
 MAX_SERVER_NAME_CHARS = 64
 MAX_SERVER_URL_CHARS = 512
-SERVER_ID_RE = re.compile(r"ps-[0-9a-f]{12}")
-_SERVER_TEXT_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-_LOOPBACK_SERVER_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+SERVER_ID_RE = _re.compile(r"ps-[0-9a-f]{12}")
+_SERVER_TEXT_CONTROL_RE = _re.compile(r"[\x00-\x1f\x7f]")
 
 
 @dataclass
@@ -56,7 +54,7 @@ class PrivateServersConfig:
     )
 
 
-def normalize_server_url(raw: object) -> Optional[str]:
+def normalize_server_url(raw: object) -> str | None:
     """*raw* as ``scheme://host[:port]`` with no trailing slash, or ``None`` when unusable.
 
     ``https://`` anywhere; ``http://`` only on loopback, where a local trial
@@ -68,7 +66,7 @@ def normalize_server_url(raw: object) -> Optional[str]:
     if not text or len(text) > MAX_SERVER_URL_CHARS or _SERVER_TEXT_CONTROL_RE.search(text):
         return None
     try:
-        parts = urlsplit(text)
+        parts = _urlsplit(text)
         port = parts.port
     except ValueError:
         return None
@@ -81,7 +79,11 @@ def normalize_server_url(raw: object) -> Optional[str]:
         or parts.fragment
     ):
         return None
-    if parts.scheme == "http" and host not in _LOOPBACK_SERVER_HOSTS:
+    # Imported here, like hashlib below: the sections facade binds every global its
+    # owners hold, so an owner keeps to the names the facade already imports.
+    from kiro_crew.relay_client.protocol import is_loopback_host
+
+    if parts.scheme == "http" and not is_loopback_host(host):
         return None
     if parts.scheme not in ("http", "https"):
         return None
@@ -92,6 +94,8 @@ def normalize_server_url(raw: object) -> Optional[str]:
 
 def server_id_for(url: str) -> str:
     """The stable id of a normalized server URL: its vault entry and route key."""
+    import hashlib
+
     return "ps-" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
 
 
@@ -119,7 +123,7 @@ def private_server_rows(raw: object) -> list[dict[str, str]]:
             or len(name) > MAX_SERVER_NAME_CHARS
             or _SERVER_TEXT_CONTROL_RE.search(name)
         ):
-            name = urlsplit(url).hostname or url
+            name = _urlsplit(url).hostname or url
         seen.add(sid)
         rows.append({"id": sid, "url": url, "name": name.strip()})
         if len(rows) == MAX_PRIVATE_SERVERS:

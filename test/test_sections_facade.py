@@ -41,6 +41,7 @@ _OWNERS = tuple(
         "browser",
         "decisions",
         "telemetry",
+        "private_servers",
     )
 )
 

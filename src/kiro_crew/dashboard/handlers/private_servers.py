@@ -169,8 +169,8 @@ def _loopback_redirect(raw: Any) -> str:
     """This gateway's callback at *raw* when *raw* is a loopback dashboard origin,
     else the paste-a-code value. Only the origin is taken: the path is always the
     callback's, so no other page of the dashboard ever receives a code."""
-    from kiro_crew.dashboard.origin import is_loopback
     from kiro_crew.dashboard.token_auth_paths import PRIVATE_SERVER_CALLBACK_PATH
+    from kiro_crew.relay_client.protocol import is_loopback_host
 
     if not isinstance(raw, str) or len(raw) > 512:
         return OOB_REDIRECT_URI
@@ -180,8 +180,7 @@ def _loopback_redirect(raw: Any) -> str:
     except ValueError:
         return OOB_REDIRECT_URI
     host = (parts.hostname or "").lower()
-    loopback = host == "localhost" or is_loopback(host)
-    if parts.scheme not in ("http", "https") or not loopback or parts.username:
+    if parts.scheme not in ("http", "https") or not is_loopback_host(host) or parts.username:
         return OOB_REDIRECT_URI
     netloc = f"[{host}]" if ":" in host else host
     if port is not None:
