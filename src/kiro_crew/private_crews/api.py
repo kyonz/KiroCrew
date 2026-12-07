@@ -10,7 +10,7 @@ The handlers live by subject: :mod:`.api_crews` (Crews, open links, shares),
 :mod:`.api_admin` (members, runners, audit), :mod:`.api_settings` (settings
 sections and local accounts, whose rows it keeps itself), :mod:`.api_run_as`
 (what a Crew can run on and the caller's own Kiro key, rows kept there too) and :mod:`.setup`
-(first boot). Authentication, CSRF and the
+(first boot) and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
 member's status are checked before a handler runs, by
 :func:`~kiro_crew.private_crews.web_auth.auth_middleware`; each row's ``access``
 is checked by the wrapper :func:`api_common.register` puts around it.
@@ -26,6 +26,7 @@ from kiro_crew.private_crews import (
     api_crews,
     api_run_as,
     api_settings,
+    connect,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -387,6 +388,7 @@ ROUTES: list[Route] = [
 
 ROUTES += api_settings.ROUTES
 ROUTES += api_run_as.ROUTES
+ROUTES += connect.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

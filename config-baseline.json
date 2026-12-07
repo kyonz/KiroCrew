@@ -8212,6 +8212,50 @@
       "defaultValue": "normal"
     },
     {
+      "path": "private_servers",
+      "kind": "core",
+      "type": "object",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Private Servers",
+      "help": "Private Shared Crews servers this Kiro Crew lists remote Crews from.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": {
+        "servers": []
+      }
+    },
+    {
+      "path": "private_servers.servers",
+      "kind": "core",
+      "type": "array",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Private Servers",
+      "help": "Self-hosted Private Shared Crews servers you connected this Kiro Crew to, each {id, url, name}: the server's base URL (https://, or http:// on this machine's loopback) and the name it showed when you connected. Their Crews show under Remote Crews, labelled with that name. Connect and disconnect in Settings > Remote Crew > Private servers, which keeps each connection's sign-in in the secrets vault, never here; an entry without one asks you to connect again. Read on every request; no restart.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": []
+    },
+    {
+      "path": "private_servers.servers.*",
+      "kind": "core",
+      "type": "object",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": null
+    },
+    {
       "path": "resource_limits",
       "kind": "core",
       "type": "object",

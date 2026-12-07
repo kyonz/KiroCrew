@@ -175,6 +175,54 @@ export interface RelayViewerAccount {
   startUrl?: string
 }
 
+/** A Private Shared Crews server this gateway connected to. Never carries its token. */
+export interface PrivateServer {
+  id: string
+  url: string
+  /** The product name the server gave when it was connected. */
+  name: string
+  /** A sign-in is stored for it; false asks the person to connect again. */
+  signedIn: boolean
+  member: { name: string; email: string } | null
+}
+
+/** What a server says about itself (`/api/v1/info`), cosmetic fields only. */
+export interface PrivateServerInfo {
+  url: string
+  productName: string
+  accentColor: string | null
+  logoUrl: string | null
+  providers: string[]
+}
+
+/** One Crew a private server lists for the person: theirs, or shared with them. */
+export interface PrivateServerCrew {
+  id: string
+  endpointId: string
+  name: string
+  kind: 'personal' | 'team'
+  access: 'owner' | 'teammate' | 'admin' | ''
+  ownerName: string
+  state: string
+  connected: boolean
+  lastActivityAt: number | null
+}
+
+/** How a connect the dialog started ended; `pending` while the person signs in. */
+export type PrivateServerConnectStatus =
+  | { status: 'pending' | 'expired' }
+  | { status: 'connected'; server: PrivateServer }
+  | { status: 'failed'; error: string; code: string }
+
+/** One server's Crews, or why it has none: `SIGNED_OUT` (connect again), `UNREACHABLE`, `SERVER_ERROR`. */
+export interface PrivateServerCrews {
+  id: string
+  name: string
+  url: string
+  status: 'OK' | 'SIGNED_OUT' | 'UNREACHABLE' | 'SERVER_ERROR'
+  crews: PrivateServerCrew[]
+}
+
 export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
   const registryAndTransfer = {
     // Instances (multi-instance management) — owner-only, gated by instances.enabled.
@@ -201,6 +249,23 @@ export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fet
     // Clears the dot of each named Crew; an ID the gateway does not hold is ignored.
     relayViewerCrewsSeen: (endpointIds: string[]) =>
       post('/api/relay-viewer/crews/seen', { endpointIds }).then(j) as Promise<{ ok: boolean }>,
+    // Private Shared Crews servers (handlers/private_servers.py): owner-only, never through the relay.
+    privateServers: () => get('/api/private-servers').then(j) as Promise<{ servers: PrivateServer[] }>,
+    privateServerProbe: (url: string) =>
+      post('/api/private-servers/probe', { url }).then(j) as Promise<{ id: string; server: PrivateServerInfo }>,
+    // `origin` is this dashboard's own; on loopback the server sends the browser back to
+    // the gateway's callback there, anywhere else it shows a code to paste.
+    privateServerConnect: (url: string, origin: string) =>
+      post('/api/private-servers/connect', { url, origin }).then(j) as Promise<{ state: string; authorizeUrl: string; pasteCode: boolean; server: PrivateServerInfo }>,
+    privateServerConnectStatus: (state: string) =>
+      get('/api/private-servers/connect/status?state=' + encodeURIComponent(state)).then(j) as Promise<PrivateServerConnectStatus>,
+    privateServerConnectFinish: (state: string, code: string) =>
+      post('/api/private-servers/connect/finish', { state, code }).then(j) as Promise<{ server: PrivateServer }>,
+    privateServerDisconnect: (id: string) =>
+      del('/api/private-servers/' + encodeURIComponent(id)).then(j) as Promise<{ ok: boolean; revoked: boolean }>,
+    privateServerCrews: () => get('/api/private-servers/crews').then(j) as Promise<{ servers: PrivateServerCrews[] }>,
+    privateServerOpen: (id: string, crewId: string) =>
+      post('/api/private-servers/' + encodeURIComponent(id) + '/open', { crewId }).then(j) as Promise<{ url: string; via: 'relay' | 'link' }>,
     addInstance: (body: AddInstanceBody) => post('/api/instances', body).then(j) as Promise<InstanceView>,
     updateInstance: (id: string, body: Partial<AddInstanceBody>, opts?: { signal?: AbortSignal }) =>
       patch('/api/instances/' + encodeURIComponent(id), body, undefined, opts?.signal).then(j) as Promise<InstanceView>,

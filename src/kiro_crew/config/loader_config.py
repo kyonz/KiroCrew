@@ -108,6 +108,7 @@ from kiro_crew.config.sections import (
     MessagingConfig,
     MonitoringConfig,
     PowerConfig,
+    PrivateServersConfig,
     PublishConfig,
     ResourceLimitsConfig,
     SessionConfig,
@@ -287,6 +288,13 @@ class KiroCrewConfig:
     power: PowerConfig = field(
         default_factory=PowerConfig,
         metadata=_meta("Power", "What Knowledge Library sweeps do while on battery."),
+    )
+    private_servers: PrivateServersConfig = field(
+        default_factory=PrivateServersConfig,
+        metadata=_meta(
+            "Private Servers",
+            "Private Shared Crews servers this Kiro Crew lists remote Crews from.",
+        ),
     )
     resource_limits: ResourceLimitsConfig = field(
         default_factory=ResourceLimitsConfig,
@@ -806,6 +814,7 @@ class KiroCrewConfig:
             "watchdog": asdict(self.watchdog),
             "work_ledger": asdict(self.work_ledger),
             "power": asdict(self.power),
+            "private_servers": asdict(self.private_servers),
             "resource_limits": asdict(self.resource_limits),
             "messaging": asdict(self.messaging),
             "cron_history": asdict(self.cron_history),

@@ -631,6 +631,46 @@ address: the addresses change. Do not allow all of `*.on.aws`.
 A proxy must pass WebSocket upgrades through: the Crew page and the host's lease
 both stay open as WebSockets.
 
+## Private Shared Crews servers
+
+An organization that runs its own Private Shared Crews server (`kirocrew
+private-crews serve`) keeps its people's Crews there, signed in with its own
+identity provider. Connect this Kiro Crew to that server and its Crews show
+beside your other remote Crews, labelled with the server's name: the Crews you
+own and the team Crews shared with you.
+
+**Connect.** Settings → Remote Crew → Private servers → *Connect to a private
+server*. Type the server's address (`https://crews.example.com`); Kiro Crew
+reads the server's name and logo from it. *Sign in* opens the server's own
+sign-in page in a new tab (your organization's single sign-on, a password, or
+whatever the server offers), which then asks *Allow Kiro Crew on <this
+computer> to use your account?*. Allow, and:
+
+* on the computer that runs this Kiro Crew, the tab comes back to this
+  gateway, says *Connected*, and the dialog finishes by itself (you can close
+  the tab);
+* anywhere else (a phone, a browser on another computer reaching this
+  gateway), the server shows a 12-character code: type it into the dialog.
+  The code works once, for five minutes, and only together with a secret this
+  gateway kept when you started, so it is safe to read it off a screen.
+
+The server creates an API token named after this computer, listed under your
+tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
+(which records only the server's address and name, `private_servers.servers`).
+
+**Open a Crew.** Its row under the server, in Settings → Remote Crew → Private
+servers, opens it in a new tab. In a browser on this computer, a Crew at an
+`https://` address opens through the relay viewer, as a Kiro relay Crew does
+([In a browser](#in-a-browser)); anywhere else, and for a server on loopback,
+it opens with the server's one-time link, which signs that browser in to that
+Crew. A stopped Crew starts when you open it.
+
+**Connect again, disconnect.** When the server no longer accepts the token
+(you revoked it there, an admin disabled your account) the server's row says
+*Connect again*. *Disconnect* revokes the token on the server when it can be
+reached and forgets the server here either way. A server that cannot be
+reached keeps its row and says so.
+
 ## The four things called "crew"
 
 The product's own name is in three of these, which is exactly why they get

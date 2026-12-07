@@ -428,6 +428,19 @@ from kiro_crew.config.sections_limits import (  # noqa: F401
     parse_autocompact_pct,
     read_warm_task_brief_away_minutes,
 )
+from kiro_crew.config.sections_private_servers import (  # noqa: F401
+    _LOOPBACK_SERVER_HOSTS,
+    _SERVER_TEXT_CONTROL_RE,
+    MAX_PRIVATE_SERVERS,
+    MAX_SERVER_NAME_CHARS,
+    MAX_SERVER_URL_CHARS,
+    SERVER_ID_RE,
+    PrivateServersConfig,
+    normalize_server_url,
+    private_server_rows,
+    private_servers_config_from,
+    server_id_for,
+)
 from kiro_crew.config.sections_session import (  # noqa: F401
     BOT_MAX_WORKERS_CONDUCTING,
     BOT_MAX_WORKERS_DEFAULT,
@@ -647,6 +660,7 @@ _OWNERS = (
     "kiro_crew.config.sections_browser",
     "kiro_crew.config.sections_decisions",
     "kiro_crew.config.sections_telemetry",
+    "kiro_crew.config.sections_private_servers",
 )
 for _owner in _OWNERS:
     _importlib.import_module(_owner)

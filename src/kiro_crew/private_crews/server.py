@@ -20,7 +20,8 @@ How the parts are assembled (the seam each part codes against):
    relay left unanswered is a 404, so nothing below is ever served on a Crew's
    host), :func:`~api_common.api_errors`, :func:`~setup.setup_middleware` (a
    server with no admin answers only its setup) and
-   :func:`~web_auth.auth_middleware`, and the sign-in routes and the API register.
+   :func:`~web_auth.auth_middleware`, and the sign-in routes, the API and the
+   client connect pages (:mod:`.connect_page`) register.
 4. ``sandboxes.install`` and ``portal.install`` run last; a middleware either
    appends runs inside sign-in, with the member already on the request.
 
@@ -274,7 +275,7 @@ def build_app(
     prune_interval: float = PRUNE_INTERVAL_SECONDS,
 ) -> web.Application:
     """The whole server for ``ctx``; see the module docstring for the order of parts."""
-    from kiro_crew.private_crews import portal, relay, sandboxes
+    from kiro_crew.private_crews import connect_page, portal, relay, sandboxes
 
     app = web.Application(client_max_size=MAX_REQUEST_BYTES, middlewares=[front_middleware])
     app[CONTEXT_KEY] = ctx
@@ -286,6 +287,7 @@ def build_app(
     setup.install(app, ctx)
     web_auth.install(app, ctx, fetcher)
     api.install(app, ctx)
+    connect_page.install(app, ctx)
     if not _has_route(app, KEY_SET_PATH):
         app.router.add_get(KEY_SET_PATH, _key_set)
     sandboxes.install(app, ctx)

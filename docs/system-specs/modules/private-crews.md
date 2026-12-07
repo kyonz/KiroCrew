@@ -405,6 +405,7 @@ nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/directory?q=` | member | people and groups to share with |
 | `GET /api/v1/profiles` | member | sandbox profiles |
 | `GET/POST/DELETE /api/v1/tokens` | member | their API tokens |
+| `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET/POST/DELETE /api/v1/admin/runners`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners |
 | `GET /api/v1/admin/audit` | admin | the audit log |
@@ -611,6 +612,76 @@ that both registers the routes and generates `openapi.json`):
   choice is listed only for kinds owners may run on, a service account only for
   its kinds and, with `groups`, for their members and admins.
 
+### Connecting a Kiro Crew client (`private_crews.connect`, `connect_page`)
+
+A Kiro Crew gateway (the desktop app, a dashboard in a browser, a phone's
+browser on a remote gateway) lists this server's Crews and opens them with a
+member API token. It gets one without the person copying a secret, through an
+authorization code with PKCE (`S256` only):
+
+1. The client opens `GET /connect?client=<name>&redirect_uri=<uri>&state=<s>&code_challenge=<c>&code_challenge_method=S256`
+   in the person's browser. The request is checked first; a bad one gets an
+   error page and never a redirect. Signed out, the page offers this server's
+   sign-in ways (each provider's `/auth/login`, the password form, the
+   developer sign-in) with `next` back to the same address. Signed in, it asks
+   "Allow <client> to use your account?".
+2. `POST /connect/approve` (form: the request's fields, `csrf` equal to the
+   session's CSRF value, `decision`, this server's `Origin`). Allow makes a
+   one-time code bound to the member, the client name, the `redirect_uri` and
+   the challenge, kept in memory as a digest for 300 s, and sends the browser to
+   `redirect_uri?code=...&state=...`. With `redirect_uri`
+   `urn:ietf:wg:oauth:2.0:oob` the page shows a 12-character code to paste into
+   the client instead, the path for a gateway on another machine or a phone.
+   Deny sends `error=access_denied`. Both are audit rows (`connect.approve`,
+   `connect.deny`).
+3. `POST /api/v1/connect/token` `{code, code_verifier, redirect_uri}` (public,
+   in `web_auth.PUBLIC_API_PATHS`) answers `{token, secret, member, server}`:
+   a `pcs_pat_` token named after the client, listed and revocable under the
+   person's tokens, `server` being `/info`'s fields without the setup state. A
+   code works once; a wrong verifier or `redirect_uri` spends it too
+   (`400 invalid_grant`), as does an expired one; a disabled member gets 403.
+
+`redirect_uri` must be the paste-a-code value, a loopback `http(s)` address
+(the gateway on the person's own machine), or an address the `server.json` key
+`connect.redirect_uris` lists exactly (`https://` only, at most 16). It is a
+bootstrap key: which addresses may receive a code is decided before anyone
+signs in, and the portal shows it read-only.
+
+The pages are server-rendered and script-free, styled by one stylesheet at
+`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark (or the
+organization's logo and accent), so they work with `hosted_ui` off and on a
+phone. They are meant to move into the portal's own entry once it has one; the
+flow and its checks stay in `connect`.
+
+The Kiro Crew side is `kiro_crew.private_servers` (client, vault store, flows)
+and `dashboard/handlers/private_servers.py`, owner-only and never through the
+relay. The dashboard starts a connect (`POST /api/private-servers/connect`
+`{url, origin}`); the gateway keeps the verifier and `state` for 600 s. When
+`origin` is loopback the `redirect_uri` is that origin plus
+`/api/private-servers/callback` (only the origin is taken), a GET served
+without a dashboard token because the desktop app signs in through the system
+browser: a pending `state`, compared in constant time and spent on first use,
+is its only admission ([dashboard-token-auth](dashboard-token-auth.md)). It
+exchanges the code, stores the token in the gateway vault
+(`private-server.<id>`) and the `{url, name}` row in `private_servers.servers`,
+and answers a fixed page; the dialog polls
+`GET /api/private-servers/connect/status?state=` for the outcome. Elsewhere (a
+phone, a remote browser) `redirect_uri` is the paste-a-code value and the
+person types the code into `POST /api/private-servers/connect/finish`. Crews
+come from `/api/v1/crews` per server (`GET /api/private-servers/crews`, with
+`SIGNED_OUT`, `UNREACHABLE` or `SERVER_ERROR` per server instead of a list); an
+open (`POST /api/private-servers/{id}/open`) mints with `CreateCrewAccessToken`
+at `<server>/cps` onto the relay viewer's browser origin for a local browser and
+an `https://` Crew, and otherwise answers the server's one-time ticket link.
+Disconnect revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and
+forgets the server.
+
+The client side is the gateway's (`kiro_crew.private_servers`, described in
+[remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with
+`GET /api/v1/crews` and opens one with `POST /api/v1/crews/{id}/open` or, for a
+desktop browser on an `https` server, through the relay viewer with
+`CreateCrewAccessToken` at `/cps`.
+
 ### Organization branding and embedding (`server.json`)
 
 `branding` carries `product_name`, `accent_color` (`#rrggbb`), `logo_url`
@@ -714,7 +785,7 @@ Tests: `test/test_private_crews_*.py`.
 
 `server.json` holds what the server needs before anyone can sign in, and only
 it: `public_url`, `crew_domain`, `region`, `listen`, `tls`, `trusted_proxies`,
-`hosted_ui` and `auth.dev_login`. The portal shows these read-only.
+`hosted_ui`, `connect` and `auth.dev_login`. The portal shows these read-only.
 
 Everything else is a **section** an admin edits in the portal, kept in the
 database (`settings` table, one JSON document per section):
