@@ -315,11 +315,16 @@ _OWNER_CONFIG_IMPORTS = {
         "kiro_crew.config.resolution",
         "kiro_crew.config.sections_defaults",
     },
+    "kiro_crew.config.sections_white_label": {
+        "kiro_crew.config.fields",
+        "kiro_crew.config.sections_defaults",
+    },
     "kiro_crew.config.sections_dashboard": {
         "kiro_crew.config.fields",
         "kiro_crew.config.sections_limits",
         "kiro_crew.config.sections_shared_crew",
         "kiro_crew.config.sections_tailnet",
+        "kiro_crew.config.sections_white_label",
     },
     "kiro_crew.config.sections_dashboard_hosts": {"kiro_crew.config.sections_dashboard"},
     "kiro_crew.config.sections_slack": {

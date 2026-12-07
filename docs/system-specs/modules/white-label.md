@@ -1,0 +1,167 @@
+# White label (Branding)
+
+Owner: `kiro_crew.white_label` and `config.sections_white_label` (the
+`dashboard.white_label` section).
+
+Branding is the white-label half of **Crew Anywhere**, the umbrella name for bringing a
+hosted Kiro Crew into other organisations' consoles: Branding renames and re-themes a
+hosted dashboard, and Embedding (a separate spec) lets another console embed parts
+of it. Code and config keep descriptive names: `dashboard.white_label`,
+`kiro_crew/white_label/`.
+
+## 1. Purpose and boundaries
+
+An operator who hosts a Crew for other people can show it under their own product
+name, logo, favicon and colour, lock the theme, hide navigation entries they do not
+offer, and point the support links at their own help desk.
+
+`hidden_surfaces` is **cosmetic, not a security control**. It hides entries from the
+rail, the command palette and direct navigation in the dashboard; every route behind
+a hidden surface still answers whoever its own checks admit. What a person may do is
+decided by governance profiles ([governance](governance.md)) and each route's own
+gate, never by this list.
+
+## 2. Config (`dashboard.white_label`)
+
+`config/sections_white_label.py` owns the DTO, `white_label_config_from` (the
+lenient load-time parser) and `validate_white_label_patch` (the strict owner-write
+validator). Both apply the same per-field rules (`_check_field`); the parser reads a
+value that breaks its rule as the field's default and logs one warning naming
+`dashboard.white_label.<field>`, so a hand edit can only fall back to the stock
+look.
+
+| Field | Type | Default | Rule |
+|---|---|---|---|
+| `product_name` | str | `""` | Stripped, at most `PRODUCT_NAME_MAX` (40) code points, no control or format characters. Empty keeps Kiro Crew. |
+| `short_name` | str | `""` | Same rule, at most `SHORT_NAME_MAX` (16). The manifest's `short_name`; empty falls back to `product_name`. |
+| `logo` | str | `""` | The stored asset's file name (`ASSET_FILE_RE`, kind `logo`). Written only by the upload route. |
+| `favicon` | str | `""` | Same, kind `favicon`. |
+| `theme_color` | str | `""` | `#rrggbb`, stored lower-case. |
+| `lock_theme` | bool | `false` | Theme lock (section 5). |
+| `hidden_surfaces` | list[str] | `[]` | Nav ids matching `HIDDEN_SURFACE_RE`, at most `HIDDEN_SURFACES_MAX` (64), duplicates dropped. Cosmetic. |
+| `support_url` | str | `""` | An absolute `https` URL, at most 2048 characters, no whitespace, no userinfo, a valid port. |
+| `show_powered_by` | bool | `true` | While `product_name` is set, the About panel and sign-in screen show a powered-by line. |
+
+Branding is **active** (`WhiteLabelConfig.active`) when `product_name`, `logo`,
+`favicon` or `theme_color` is set. No field is `restart=True`: every reader takes the
+live config.
+
+## 3. Routes
+
+Registered by `dashboard/routes/white_label.py` (`register`), after every other slice; handlers
+in `white_label/routes.py`. Every write runs through `update_config_locked` under
+both config locks (`run_config_write`), then one live-config cycle
+(`_hot_apply_after_write`, read through the `handlers.core` facade), so the next branding read and the next
+served shell see it. Labels in `dashboard/route_access.py`, all `unstable`.
+
+| Method | Route | Who | Action | What |
+|---|---|---|---|---|
+| `GET` | `/api/white-label` | owner | `white_label.read` | `{"config": {every field}, "assets": {"logo": {"url","bytes","content_type"} \| null, "favicon": ...}}`. An asset whose file is missing reads as `null`. |
+| `PUT` | `/api/white-label` | owner | `white_label.write` | A partial object of the editable fields (`WHITE_LABEL_EDITABLE_FIELDS`, not `logo`/`favicon`). The whole body is validated first: a refusal is 400 `{"error","field","code":"invalid_field"}` and writes nothing. Answers the GET shape. |
+| `PUT` | `/api/white-label/assets/{kind}` | owner | `white_label.write` | `{kind}` is `logo` or `favicon`: two literal routes each, so the public read's bypass and the LTS allowlist name exactly the routes that serve it. The raw body is the image. Answers the GET shape. |
+| `DELETE` | `/api/white-label/assets/{kind}` | owner | `white_label.write` | Clears the field and removes the stored files of that kind. |
+| `GET` | `/api/white-label/assets/{kind}` | anyone | `branding.asset.read` | The stored image (section 4). |
+
+The owner routes use `require_owner_dashboard_request`; a teammate, an app token and
+an internal caller are refused. A refused config write answers with its code:
+`config_unreadable` (500), `config_write_failed` (500), or the
+`ConfigWriteRefused` code such as `file_pending_review` (409).
+
+The public read is named `branding.asset.read`, outside `white_label.*`, because that
+area is owner administration and an embedded page must still be able to show the
+logo.
+
+`GET /api/dashboard/branding` (authenticated, `handlers/core.py`) carries
+`"white_label": {"active", "product_name", "short_name", "logo_url", "favicon_url",
+"theme_color", "lock_theme", "hidden_surfaces", "support_url", "show_powered_by"}`
+(`white_label.view.branding_payload`), where each `*_url` is
+`/api/white-label/assets/<kind>?v=<hash>` or `""`. Its `bot_name` falls back to
+`product_name` when `dashboard.bot_name` is unset, and to Kiro Crew after that.
+
+## 4. Assets
+
+`white_label/assets.py` stores uploads under `<data home>/white_label/`
+(`ASSET_DIR_NAME`).
+
+- **Sniffed, not trusted.** The format comes from the magic bytes (`sniff_format`):
+  PNG, JPEG, WebP or ICO. The request's `Content-Type` is ignored. SVG is refused
+  (415 `asset_svg_refused`): it is a document that can carry script, and the read is
+  unauthenticated. Anything else is 415 `asset_unsupported_type`, an empty body 415
+  `asset_empty`.
+- **Capped.** `MAX_ASSET_BYTES` is 1 MiB. A larger `Content-Length` is refused before
+  reading, and the body read stops one chunk past the cap (413 `asset_too_large`).
+- **Content-addressed.** The stored name is `<kind>-<sha256[:12]>.<ext>`, written with
+  `atomic_write` (fsync). The name is what the config records, and its hash is the
+  cache version. After the config points at the new file, the other files of that
+  kind are removed (`remove_other_assets`, which touches only names this store
+  writes). A config write that fails removes the new file unless the config already
+  named it.
+- **Served as what it is.** `read_asset` reads at most the cap plus one byte and
+  serves the file only when its bytes still sniff as the format its name records.
+  The response carries `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+  default-src 'none'; sandbox`, an `ETag` of the hash (with a 304 for a matching
+  `If-None-Match`), and `Cache-Control: public, max-age=31536000, immutable` when the
+  request's `?v=` equals the stored hash, else `no-cache`.
+- **Perimeter.** The two asset paths are method-scoped token-auth bypasses for `GET`
+  and `HEAD` only (`token_auth_paths.WHITE_LABEL_ASSET_PATHS`,
+  [dashboard-token-auth](dashboard-token-auth.md)), and are on the LTS gate's
+  closed-gate allowlist, so the sign-in screen can show them. `PUT` and `DELETE` on
+  the same paths stay on the token gate.
+- **Sandbox.** `white_label` is a `READONLY`, precreated, no-follow directory leaf for
+  every OS sandbox and is on `_WRITE_PROTECTED_HOME_PATHS` for the file-edit tool
+  ([security](security.md)). It holds no credential, but the gateway shows these
+  files to every visitor before sign-in, so an agent must not be able to replace
+  them; nothing in a sandbox needs to write them.
+
+## 5. Pre-boot patching
+
+The browser draws the tab title, favicon and toolbar colour, and installs the app,
+before the dashboard holds a token, so these cannot wait for the branding read.
+`white_label/shell.py` patches the static files the gateway serves while Branding is
+active:
+
+- **`index.html`** (`handlers/core.index`, through `branded_index_html`): `<title>`
+  becomes `product_name`; the `theme-color` meta takes `theme_color`; the
+  `<link rel="icon">` points at the favicon (else the logo) with its Content-Type;
+  the `apple-touch-icon` points at the logo; and `<meta name="kirocrew-product-name"
+  content="...">` is injected before `</head>` when `product_name` is set. Every
+  value is HTML-escaped. A tag the shell lacks is inserted before `</head>`. The
+  favicon href keeps the base path the build gave the stock icon, so a sub-path
+  mount keeps working.
+- **`manifest.json`** (`handlers/core.pwa_file`, through `branded_manifest`): `name`,
+  `short_name` and `theme_color` are replaced, Kiro Crew in the description and
+  screenshot labels is renamed, and an uploaded logo (else favicon) becomes the only
+  icon at a path relative to the manifest; the screenshots, which show the stock
+  icon, are dropped with it. Served as `application/manifest+json`.
+- **`/logo.png` and `/favicon.ico`** (`handlers/core.logo`): a configured
+  `dashboard.avatar` wins, then the Branding logo (for `/favicon.ico`, the Branding
+  favicon first, then the logo), then the stock image.
+
+While Branding is inactive, or the config cannot be read, the shell and manifest are
+served byte for byte as built. The patch is operator configuration that is public by
+design (the class of `/api/theme/boot`), identical for every caller, so the shell
+stays request-independent (`test_served_shell_is_auth_independent`). The last result
+per document is memoised against the input string and the config.
+
+## 6. Theme lock
+
+While `lock_theme` is on, `PUT /api/config/theme` refuses 409
+`{"error", "code": "theme_locked"}` a body that would change `mode`,
+`schedule_light`, `schedule_dark` or `color` from what is stored
+(`handlers/core._theme_lock_refuses`). A body re-sending the stored values, and the
+language, translucent-panels, onboarding and acknowledgement keys the same route
+carries, still write. The owner unlocks through `PUT /api/white-label`.
+
+## 7. Tests
+
+`test/test_white_label_config.py` (parser and validator), `test_white_label_assets.py`
+(sniffing, cap, SVG, storage), `test_white_label_shell.py` (shell and manifest patch,
+stock byte identity, escaping, base path), `test_white_label_routes.py` (the routes
+over HTTP, the branding read, the theme lock, the logo precedence, the served shell
+and manifest, the auth bypass, the LTS allowlist and the sandbox leaf).
+
+## Frontend
+
+To be filled in by the frontend change: how `main.tsx` reads the
+`kirocrew-product-name` meta, `useBranding().whiteLabel`, hidden-surface filtering,
+the theme-lock UI and the Settings > Branding panel.

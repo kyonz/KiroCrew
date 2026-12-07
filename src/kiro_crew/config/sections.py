@@ -534,6 +534,22 @@ from kiro_crew.config.sections_telemetry import (  # noqa: F401
     TelemetryConfig,
     WakaTimeConfig,
 )
+from kiro_crew.config.sections_white_label import (  # noqa: F401
+    ASSET_FILE_RE,
+    HIDDEN_SURFACE_RE,
+    HIDDEN_SURFACES_MAX,
+    PRODUCT_NAME_MAX,
+    SHORT_NAME_MAX,
+    SUPPORT_URL_MAX,
+    THEME_COLOR_RE,
+    WHITE_LABEL_ASSET_KINDS,
+    WHITE_LABEL_EDITABLE_FIELDS,
+    WhiteLabelConfig,
+    WhiteLabelFieldError,
+    validate_white_label_patch,
+    white_label_config_from,
+    white_label_to_dict,
+)
 from kiro_crew.config.service_sections import (  # noqa: F401
     DEFAULT_MAX_PARALLEL_STEPS,
     DEFAULT_RUNTIME_CEILING_SECS,
@@ -598,6 +614,7 @@ _OWNERS = (
     "kiro_crew.config.sections_limits",
     "kiro_crew.config.sections_tailnet",
     "kiro_crew.config.sections_shared_crew",
+    "kiro_crew.config.sections_white_label",
     "kiro_crew.config.sections_dashboard",
     "kiro_crew.config.sections_dashboard_hosts",
     "kiro_crew.config.sections_slack",
@@ -627,4 +644,14 @@ if TYPE_CHECKING:  # the owner-defined names this module serves, for type checke
     from kiro_crew.config.sections_stt import (  # noqa: F401
         _LAST_WARNED_TRANSCRIBE_LANGUAGES,
         _LAST_WARNED_TRANSCRIBE_VOCABULARY,
+    )
+    from kiro_crew.config.sections_white_label import (  # noqa: F401
+        _check_asset,
+        _check_bool,
+        _check_field,
+        _check_hidden_surfaces,
+        _check_name,
+        _check_support_url,
+        _check_theme_color,
+        _has_control_chars,
     )
