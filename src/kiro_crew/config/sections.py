@@ -338,6 +338,17 @@ from kiro_crew.config.sections_defaults import (  # noqa: F401
     SectionReader,
     _report_clamp,
 )
+from kiro_crew.config.sections_embedding import (  # noqa: F401
+    EMBED_TOKEN_TTL_BOUNDS,
+    EMBEDDING_FIELDS,
+    EmbeddingConfig,
+    EmbeddingConfigError,
+    _components_from,
+    _origins_from,
+    embedding_config_dict,
+    embedding_config_from,
+    validate_embedding_update,
+)
 from kiro_crew.config.sections_limits import (  # noqa: F401
     _DEFAULT_CHAT_TURN_TIMEOUT_SECS,
     _WARNED_RESOURCE_LIMIT_KEYS,
@@ -613,6 +624,7 @@ _OWNERS = (
     "kiro_crew.config.sections_session",
     "kiro_crew.config.sections_limits",
     "kiro_crew.config.sections_tailnet",
+    "kiro_crew.config.sections_embedding",
     "kiro_crew.config.sections_shared_crew",
     "kiro_crew.config.sections_white_label",
     "kiro_crew.config.sections_dashboard",

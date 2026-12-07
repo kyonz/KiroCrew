@@ -455,6 +455,12 @@ _CREW_HIDDEN_LEAVES: tuple[str, ...] = (
     # ``isdir`` guard would otherwise skip the mask and let an agent read the key or
     # plant an endpoint.
     "web-push",
+    # Crew Anywhere host keys (``embedding/hosts.py``): ``hosts.json`` holds each host
+    # key's hash, and a key mints embed sessions as the owner. Owned by the gateway
+    # and the owner's CLI alone; no in-sandbox reader. Masked as a whole DIRECTORY so
+    # the store's lock and ``atomic_write`` temp are covered at every name, and in
+    # ``_CREW_PRECREATE_HIDDEN_DIR_LEAVES`` because the store is written on first use.
+    "embedding",
     # The mediated-secret request directory: per Custom secret, the exact https origin
     # the agent may reach with it, owner-signed. Read ONLY by the host gateway and the
     # owner CLI; the sandboxed tool forwards over loopback and never touches it.

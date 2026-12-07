@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import overload
 
 from kiro_crew.config.fields import _meta
+from kiro_crew.config.sections_embedding import EmbeddingConfig
 from kiro_crew.config.sections_limits import (
     CHAT_ENTRY_CACHE_BYTES_DEFAULT,
     CHAT_ENTRY_CACHE_ENTRIES_DEFAULT,
@@ -301,6 +302,13 @@ class DashboardConfig:
             "Rename and re-theme this dashboard: product name, logo, favicon, theme "
             "colour, theme lock, hidden navigation entries and support link. Edit it "
             "in Settings > Branding.",
+        ),
+    )
+    embedding: EmbeddingConfig = field(
+        default_factory=EmbeddingConfig,
+        metadata=_meta(
+            "Embedding",
+            "Let other consoles frame dashboard components with an embed token.",
         ),
     )
     restore_sessions: bool = field(

@@ -594,6 +594,9 @@ def main() -> None:
     from kiro_crew.connected_computers.cli import register_parser as register_connected_computer
 
     register_connected_computer(sub)
+    from kiro_crew.embedding.cli import register_parser as register_embed
+
+    register_embed(sub)
     cli_parser_admin.register_pod_parser(sub)
     cli_parser_gateway.register_update_parser(sub)
     cli_parser_gateway.register_stop_parser(sub)
@@ -1353,6 +1356,10 @@ def main() -> None:
         from kiro_crew.cli_server import _token
 
         _token(args)
+    elif args.command == "embed":
+        from kiro_crew.embedding.cli import run as embed_cmd
+
+        sys.exit(embed_cmd(args))
     elif args.command == "connected-computer":
         from kiro_crew.connected_computers.cli import run as connected_computer_cmd
 

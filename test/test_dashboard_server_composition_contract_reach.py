@@ -813,7 +813,8 @@ _DASHBOARD_BOOT = tuple("""
     setup_secrets_routes setup_whatsapp_routes setup_link_meta_routes bind_address_for
     _reserve_dashboard_port subprocess_executor init_hooks_system safe_context_call
     current_context _register_dist_static_routes _dist_file_handler _dist_file_handler
-    _dist_file_handler _dist_file_handler _dist_file_handler discover_app_window_entries
+    _dist_file_handler _dist_file_handler _dist_file_handler _dist_file_handler
+    discover_app_window_entries
     register_app_window_paths _install_asset_cache_control_finalizer
     tailnet_effective_allowed_logins tailnet_identity_unknown degraded_config_files
     build_allowed_origins build_allowed_origins _make_host_validation_middleware
@@ -1221,7 +1222,7 @@ def test_the_build_routes_register_every_prefix_then_the_vendor_preflight(tmp_pa
     app = web.Application()
     server._register_dist_static_routes(app, tmp_path / "dist")
     rows = [(m, p) for m, p, _ in _routes(app)]
-    prefixes = ("assets", "sprites", "fonts", "vendor", "app-assets")
+    prefixes = ("assets", "sprites", "fonts", "vendor", "app-assets", "embed-sdk")
     assert rows == [
         (method, f"/{prefix}/{{tail}}") for prefix in prefixes for method in ("HEAD", "GET")
     ] + [("OPTIONS", "/vendor/{tail}")]

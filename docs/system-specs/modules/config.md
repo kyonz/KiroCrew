@@ -1896,6 +1896,16 @@ its rule as the field's default with one warning, and the owner write route
 field. `logo` and `favicon` are written only by the asset upload route. No field is
 `restart=True`. Rules, routes and readers: [white-label.md](white-label.md).
 
+## Embedding (`dashboard.embedding`)
+
+`config/sections_embedding.py` owns the section. The loader (`embedding_config_from`)
+is lenient and fail-narrow: `enabled` turns on only for a literal `true`, an invalid
+origin or unknown component is dropped, a wrong-typed value reads as its default and
+`token_ttl_seconds` is clamped to `EMBED_TOKEN_TTL_BOUNDS`. The owner route
+`PUT /api/embedding` validates strictly (`validate_embedding_update`) and writes
+nothing on any invalid field. Every reader takes the live config, so no field needs
+a restart. Fields and meanings: [embedding.md](embedding.md) section 2.
+
 ## Connected computers (`dashboard.feature_previews.connected_computers`)
 
 A feature preview in `FEATURE_PREVIEW_FLAGS` (`config/sections_dashboard.py`) that,

@@ -431,4 +431,22 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # and an embedded page must still be able to show the logo.
     ("GET", "/api/white-label/assets/logo"): RouteAccess("branding.asset.read", UNSTABLE),
     ("GET", "/api/white-label/assets/favicon"): RouteAccess("branding.asset.read", UNSTABLE),
+    # Crew Anywhere embedding (embedding/routes.py). Any authenticated caller, an
+    # embedded session included; reads the live config and the caller's own claims.
+    ("GET", "/api/embed/catalog"): RouteAccess("embed.catalog.read", UNSTABLE),
+    ("GET", "/api/embed/context"): RouteAccess("embed.context.read", UNSTABLE),
+    # The host owner's dashboard session, or a host backend's key in the bearer
+    # (verified by the handler); never an embedded session (embedding/scope.py).
+    ("POST", "/api/embed/tokens"): RouteAccess("embed.tokens.mint", UNSTABLE),
+    # Host owner only; never a teammate or an embedded session. POST returns the
+    # new key once; DELETE ends the host's key and every session it minted.
+    ("GET", "/api/embed/hosts"): RouteAccess("embed.hosts.read", UNSTABLE),
+    ("POST", "/api/embed/hosts"): RouteAccess("embed.hosts.write", UNSTABLE),
+    ("DELETE", "/api/embed/hosts/{id}"): RouteAccess("embed.hosts.write", UNSTABLE),
+    # Host owner only: the dashboard.embedding section, written through the locked
+    # config writer.
+    ("GET", "/api/embedding"): RouteAccess("embedding.read", UNSTABLE),
+    ("PUT", "/api/embedding"): RouteAccess("embedding.write", UNSTABLE),
+    # Public: the embed SDK's static build files (server_runtime/static_assets.py).
+    ("GET", "/embed-sdk/{tail}"): RouteAccess("embed.sdk.read", UNSTABLE),
 }
