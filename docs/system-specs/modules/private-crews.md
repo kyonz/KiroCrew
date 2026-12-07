@@ -102,7 +102,7 @@ person's Kiro account:
 
 | `run_as` | What the launch delivers | Who may choose it |
 |---|---|---|
-| `owner` | The owner's own Kiro API key as `KIRO_API_KEY`, when they stored one (`PUT /api/v1/me/kiro-key`). Without one, nothing: the owner signs in inside the Crew's dashboard the first time, and that sign-in stays on the Crew's volume. On a team Crew every teammate's work then runs on the owner's account. | The Crew's owner only, for the kinds in `run_as.owner.kinds`. An admin cannot put a Crew onto someone else's credential. |
+| `owner` | On a personal Crew, the owner's own Kiro API key as `KIRO_API_KEY`, when they stored one (`PUT /api/v1/me/kiro-key`). On a team Crew never the key (`run_as.delivers_owner_key`), see below. Otherwise nothing: the owner signs in inside the Crew's dashboard the first time, and that sign-in stays on the Crew's volume. On a team Crew every teammate's work then runs on the owner's account. | The Crew's owner only, for the kinds in `run_as.owner.kinds`. An admin cannot put a Crew onto someone else's credential. |
 | `service:<id>` | The service account's `env`, every value a secret reference resolved at that moment. | The creator, the owner or an admin, for the kinds the account lists; when it names `groups`, only a member of one of them (admins always may). |
 
 The creator chooses at `POST /api/v1/crews` (`run_as`, else the server's
@@ -142,6 +142,32 @@ A member's own key is write-only: sealed (`secret_box`, context
 open) in `member_credentials`, read back only as `{set, hint, updated_at}`, set
 and removed only from a browser session (an API token cannot point the person's
 Crews at another account), each an audit row without the value.
+
+**What a Crew's agent can read.** `KIRO_API_KEY` and a service account's
+`env` reach the Crew gateway's environment, and the Kiro harness keeps them for
+the agent's own process (`client_start._resolve_spawn_env(kiro_api_key=True)`),
+whose commands can then print them: the engine signs in from its environment,
+and no host-auth path yet hands it a key the agent's commands cannot see. So:
+
+- A team Crew on its owner never gets the owner's stored key, since every
+  teammate who can chat in the Crew could read a durable credential of the
+  owner's that outlives their access. The owner signs in inside the Crew
+  instead; that sign-in lives in the harness's own store under the Crew's
+  home, one of the credential homes the agent sandbox masks
+  ([security](security.md)), and the owner can sign it out. `GET
+  /api/v1/run-as` answers `owner_key_delivered` per kind, and the portal's New
+  Crew dialog, change dialog and *Keys* card say the key stays with personal
+  Crews. A personal Crew cannot be shared, so only its owner reads the key there.
+- A service account's `env` is readable by everyone who can work in a Crew on
+  it, teammates outside its `groups` included: `groups` limits who may choose
+  the account, not who reads it. Give an account allowed for team Crews only a
+  credential the organization accepts every such teammate holding, and rotate
+  it when a person leaves. The portal's `groups` field says so.
+
+Moving the key out of the agent's reach (delivering it into the Crew's
+sandbox-hidden vault and signing the engine in through the host-auth callback,
+or a short-lived Crew-scoped token minted by the server) would let team Crews
+use the owner's key again; until then the key stays with personal Crews.
 
 A launch fails, the Crew `failed` with the reason and no retry until someone
 starts it again, when the owner's account is disabled, the owner kind is no
@@ -358,7 +384,7 @@ Every backend starts the same thing: a container or VM that runs
 | `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS` | the server's `embedding.allowed_origins`, space-separated; always set, empty when none |
 | `KIROCREW_PRIVATE_CREWS_RUN_AS` | `owner:<member id>` or `service:<id>`: whose identity the Crew runs on (not a secret) |
 | `KIROCREW_PRIVATE_CREWS_OWNER` | the owner's member id, which is their relay user ID: the one person who may sign the Crew's agent harness in (not a secret) |
-| identity (secret half only) | `KIRO_API_KEY` from the owner's stored key, or the service account's `env`; it wins over a profile variable of the same name |
+| identity (secret half only) | `KIRO_API_KEY` from the owner's stored key (personal Crews only), or the service account's `env`; it wins over a profile variable of the same name |
 
 A profile's `env` is added to that table; its secret references are resolved
 only at delivery, and a profile cannot override a contract variable. A backend
@@ -490,7 +516,7 @@ nested one for clients written to the dashboard's error contract.
 | `POST /api/v1/crews` | member | create (`name`, `kind`, `profile_id`, `run_as`) |
 | `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename or change `run_as` (`{crew, restart_needed}`), delete |
 | `POST /api/v1/crews/{id}/restart` | owner, admin | stop the sandbox and start it again with the Crew's current settings |
-| `GET /api/v1/run-as` | member | per kind, the `run_as` choices the caller may make for a Crew of their own and the default; whether they stored a Kiro key |
+| `GET /api/v1/run-as` | member | per kind, the `run_as` choices the caller may make for a Crew of their own, the default and `owner_key_delivered`; whether they stored a Kiro key |
 | `GET /api/v1/me/kiro-key`, `PUT`/`DELETE` (session only) | member | the caller's own Kiro API key: `{set, hint, updated_at}`, store or replace, remove |
 | `POST /api/v1/crews/{id}/start`, `/stop` | owner, admin, teammate (start only) | set `desired` |
 | `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew; embedded with `embed_origin` |

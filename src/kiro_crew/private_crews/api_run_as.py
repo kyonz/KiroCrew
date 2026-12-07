@@ -1,8 +1,10 @@
 """``/api/v1/run-as`` and ``/api/v1/me/kiro-key``: what a Crew can run on, and the caller's key.
 
 ``GET /api/v1/run-as`` lists, per Crew kind, the choices the caller may make for
-a Crew of their own and the server's default, plus whether the caller has
-stored a Kiro API key, so the New Crew dialog can say what ``owner`` will mean.
+a Crew of their own, the server's default and whether a Crew of that kind on its
+owner gets the owner's stored key (``owner_key_delivered``: never on a team Crew,
+where teammates could read it), plus whether the caller has stored a Kiro API
+key, so the New Crew dialog can say what ``owner`` will mean.
 A Crew's ``run_as`` itself is set through ``POST``/``PATCH /api/v1/crews``
 (:mod:`.api_crews`) under the rules of :mod:`.run_as`.
 
@@ -53,6 +55,7 @@ async def run_as_choices(request: web.Request) -> web.Response:
         kind: {
             "default": config.default_for(kind),
             "choices": [c.to_public() for c in run_as_rules.choices_for(config, member, kind)],
+            "owner_key_delivered": run_as_rules.delivers_owner_key(kind),
         }
         for kind in CREW_KINDS
     }
@@ -109,6 +112,12 @@ ROUTES: list[Route] = [
                         "properties": {
                             "default": {"type": "string"},
                             "choices": {"type": "array", "items": ref("RunAsChoice")},
+                            "owner_key_delivered": {
+                                "type": "boolean",
+                                "description": "Whether a Crew of this kind on its owner"
+                                " gets the owner's stored Kiro API key; never a team Crew,"
+                                " where teammates could read it.",
+                            },
                         },
                     },
                 },
@@ -131,7 +140,8 @@ ROUTES: list[Route] = [
         set_kiro_key,
         "setKiroKey",
         "Store or replace the caller's Kiro API key (sealed; never answered back)",
-        description="Crews that run on their owner use it from their next start.",
+        description="Personal Crews that run on their owner use it from their next start;"
+        " a team Crew never gets it, since teammates could read it there.",
         tag="account",
         body=KIRO_KEY_BODY,
         session_only=True,

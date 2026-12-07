@@ -2,15 +2,20 @@
 
 A Crew's ``run_as`` is one of:
 
-* ``owner``: the Crew runs on its owner. With a Kiro API key the owner stored
-  (``PUT /api/v1/me/kiro-key``, sealed in ``member_credentials`` under the
-  context ``member-kiro-key:<member id>``) the launch delivers it as
-  ``KIRO_API_KEY``; without one the owner signs in inside the Crew's own
-  dashboard, and that sign-in stays on the Crew's volume. On a team Crew every
-  teammate's work then runs on the owner's account.
+* ``owner``: the Crew runs on its owner. A personal Crew gets the Kiro API key
+  the owner stored (``PUT /api/v1/me/kiro-key``, sealed in
+  ``member_credentials`` under the context ``member-kiro-key:<member id>``) as
+  ``KIRO_API_KEY``. A team Crew never gets it (:func:`delivers_owner_key`): the
+  key reaches the agent's environment, where every teammate's commands could
+  read a durable credential of the owner's, so the owner signs in inside the
+  Crew's own dashboard instead, as they do without a stored key. That sign-in
+  stays on the Crew's volume in a store the agent sandbox masks. On a team Crew
+  every teammate's work then runs on the owner's account.
 * ``service:<id>``: one of the server's ``run_as.service_accounts``, an identity
   the organization owns; the launch delivers its environment, every value a
-  secret reference resolved at that moment.
+  secret reference resolved at that moment. Everyone who can work in a Crew on
+  it can read that environment through the agent: ``groups`` limits who may
+  choose the account, not who reads it.
 
 Who may choose (:func:`check_choice`): the creator at creation, later the
 Crew's owner or an admin. ``owner`` only by the owner themselves, so an admin
@@ -42,7 +47,7 @@ from kiro_crew.private_crews.config import (
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.secret_box import SecretBox, SecretBoxError
-from kiro_crew.private_crews.store import Crew, Member, Store
+from kiro_crew.private_crews.store import KIND_PERSONAL, Crew, Member, Store
 from kiro_crew.private_crews.store_credentials import KIRO_API_KEY_KIND
 
 ENV_KIRO_API_KEY = "KIRO_API_KEY"
@@ -58,6 +63,15 @@ class RunAsRefused(Exception):
         super().__init__(message)
         self.status = status
         self.code = code
+
+
+def delivers_owner_key(kind: str) -> bool:
+    """Whether a ``kind`` Crew on its owner gets the owner's stored Kiro API key.
+
+    Only a personal Crew, which no one but its owner works in: the key lands in the
+    agent's environment, so on a team Crew any teammate could read it.
+    """
+    return kind == KIND_PERSONAL
 
 
 def member_key_context(member_id: str) -> str:
@@ -205,6 +219,8 @@ def identity_env(ctx: ServerContext, crew: Crew) -> dict[str, str]:
                 f"this server no longer lets {crew.kind} Crews run on their owner's account;"
                 " choose a service account"
             )
+        if not delivers_owner_key(crew.kind):
+            return {}
         stored = ctx.store.member_credential(owner.id, KIRO_API_KEY_KIND)
         if stored is None:
             return {}

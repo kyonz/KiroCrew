@@ -308,6 +308,8 @@ async def test_choices_list_what_the_caller_may_pick_per_kind(tmp_path: Path) ->
     }
     assert team["choices"][1]["description"] == "For the platform team"
     assert [c["value"] for c in body["kinds"]["personal"]["choices"]] == ["owner"]
+    assert body["kinds"]["personal"]["owner_key_delivered"] is True
+    assert team["owner_key_delivered"] is False
 
 
 @pytest.mark.asyncio
@@ -457,6 +459,26 @@ async def test_an_owner_crew_carries_the_owners_key_in_the_secrets_only(tmp_path
 
 
 @pytest.mark.asyncio
+async def test_a_team_crew_on_its_owner_never_carries_the_owners_key(tmp_path: Path) -> None:
+    """Every teammate's agent could read the key in a team Crew's environment."""
+    ctx, orch, backend = _launching(tmp_path)
+    ada = add_member(ctx, "ada@corp.example")
+    rules.store_member_key(ctx, ada, OWNER_KEY)
+    crew = ctx.store.create_crew(
+        name="t", kind="team", owner_id=ada.id, profile_id="std", max_per_owner=5
+    )
+    assert crew.run_as == "owner"
+    crew = await _launch(ctx, orch, crew)
+    assert crew.state == "starting"
+    [launch] = backend.launches
+    assert launch.env[base.ENV_RUN_AS] == f"owner:{ada.id}"
+    assert "KIRO_API_KEY" not in backend.secrets[0]
+    assert OWNER_KEY not in str(backend.secrets) and OWNER_KEY not in repr(launch)
+    assert rules.identity_env(ctx, crew) == {}
+    assert rules.launch_problem(ctx, crew) == ""
+
+
+@pytest.mark.asyncio
 async def test_an_owner_crew_without_a_key_starts_for_an_interactive_sign_in(
     tmp_path: Path,
 ) -> None:
@@ -526,8 +548,11 @@ async def test_an_identity_that_cannot_be_used_fails_the_crew_at_once(
             other.seal(OWNER_KEY, rules.member_key_context(ada.id)),
             "",
         )
+    # The owner's stored key reaches only a personal Crew, so a key that does not
+    # open fails one of those.
+    kind = "personal" if case == "sealed" else "team"
     crew = ctx.store.create_crew(
-        name="t", kind="team", owner_id=ada.id, profile_id="std", max_per_owner=5, run_as=run_as
+        name="t", kind=kind, owner_id=ada.id, profile_id="std", max_per_owner=5, run_as=run_as
     )
     crew = await _launch(ctx, orch, crew)
     assert crew.state == "failed" and detail in crew.state_detail

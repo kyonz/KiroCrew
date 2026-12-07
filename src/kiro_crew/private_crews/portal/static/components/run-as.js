@@ -32,6 +32,7 @@ function explain(choice, { kind, kiroKey, ownedByCaller, ownerName }) {
   if (choice.mode !== 'owner') return choice.description || t('runas.service_body');
   if (!ownedByCaller) return t('runas.owner_only', { name: ownerName || t('common.unknown') });
   const who = kind === 'team' ? t('runas.owner_team') : t('runas.owner_personal');
+  if (kind === 'team') return `${who} ${t('runas.owner_team_sign_in')}`;
   const key = kiroKey && kiroKey.set ? t('runas.owner_with_key', { hint: kiroKey.hint ? `••••${kiroKey.hint}` : '••••' }) : t('runas.owner_no_key');
   return `${who} ${key}`;
 }

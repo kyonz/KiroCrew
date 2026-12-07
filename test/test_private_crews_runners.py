@@ -145,10 +145,10 @@ class World:
         assert status == 200, body
         return body["runner_id"], body["runner_token"]
 
-    def crew(self, profile: str = "std", run_as: str = "owner") -> Crew:
+    def crew(self, profile: str = "std", run_as: str = "owner", kind: str = "team") -> Crew:
         crew = self.store.create_crew(
             name="c",
-            kind="team",
+            kind=kind,
             owner_id=self.owner.id,
             profile_id=profile,
             max_per_owner=50,
@@ -436,7 +436,7 @@ async def test_the_identity_travels_in_the_claimed_secrets_only(
 ) -> None:
     async with World(tmp_path) as world:
         run_as_rules.store_member_key(world.ctx, world.owner, OWNER_KEY)
-        crew = world.crew(run_as=run_as)
+        crew = world.crew(run_as=run_as, kind="personal" if run_as == "owner" else "team")
         payload, answer = await _claim_start(world, crew)
         marker = f"owner:{world.owner.id}" if run_as == "owner" else run_as
         assert payload["env"][base.ENV_RUN_AS] == marker
