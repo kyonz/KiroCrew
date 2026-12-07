@@ -161,7 +161,7 @@ describe('dependency direction', () => {
     'approvals.ts': ['attention.ts', 'retiredIds.ts'],
     'chatStream.ts': ['attention.ts', 'browserEvents.ts'],
     'composerCards.ts': ['attention.ts', 'retiredIds.ts'],
-    'connection.ts': ['crewRestart.ts', 'gatewayConnectivity.ts', 'relayClose.ts'],
+    'connection.ts': ['gatewayConnectivity.ts', 'relayClose.ts'],
     'foldWatch.ts': ['serverState.ts'],
     'reconnectCatchUp.ts': ['bundleReload.ts', 'gatewayConnectivity.ts', 'serverState.ts'],
     'serverState.ts': ['browserEvents.ts'],

@@ -10,7 +10,9 @@ import { useSyncExternalStore } from 'react'
  *  gateway with no drain to report, so the phase is forgotten whenever a socket
  *  opens (`clearCrewRestart`); a Crew still draining sends it again on that
  *  socket. Kept outside the Redux store: the shell banner and the offline cause
- *  are its only readers. */
+ *  are its only readers. It sits outside hooks/websocket/ so the banner reads it
+ *  directly: that directory is reached only through the useWebSocket facade,
+ *  which the shell's tests replace with a mock. */
 export type CrewRestartPhase = 'draining' | 'restarting'
 export type CrewRestartReason = 'restart' | 'stop'
 export interface CrewRestart { phase: CrewRestartPhase; reason: CrewRestartReason }

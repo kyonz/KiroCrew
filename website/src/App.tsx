@@ -910,7 +910,6 @@ export default function App() {
         <span role="status" className="sr-only" data-testid="relay-pane-gateway-status">{gatewayStatusAnnounce}</span>
       ) : <ShellHeader shell={shell} />}
 
-      <CrewRestartBanner />
       {agentSwitchNotice && <AgentSwitchNoticeBanner notice={agentSwitchNotice} />}
 
       {/* Report a Problem — mounted by the nav rail's "Report issue" link. */}
@@ -987,6 +986,10 @@ export default function App() {
           }
           : { gridArea: 'content' }}
       >
+        {/* Across the top of the content column, above the reconnecting cover,
+            so it reads through the restart's offline gap. A direct child of the
+            shell grid would be auto-placed into the rail's column instead. */}
+        <CrewRestartBanner />
         <div className={`relative flex min-h-0 min-w-0 flex-1 ${terminalPosition === 'right' ? 'flex-row' : 'flex-col'}`}>
         {/* Mounted for the page's life in a relay Crew window, so its live
             region exists before the drop; the host view joins it on a drop. */}

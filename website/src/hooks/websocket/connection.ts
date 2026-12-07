@@ -9,7 +9,7 @@ import { chunkScopeCapability } from '../../lib/chunkScopeCapability'
 import { TAB_ID } from '../../api/tabId'
 import { paneLog } from '../../lib/paneLog'
 import { jittered, provedHealthy } from '../../utils/reconnectBackoff'
-import { clearCrewRestart, crewRestartNow } from './crewRestart'
+import { clearCrewRestart, crewRestartNow } from '../../utils/crewRestart'
 import { CLOSE_CREW_NOT_CONNECTED, QUIET_RECONNECT_GRACE_MS, classifyClose, isQuietClose, nextOfflineCause, type SocketCloseKind } from './relayClose'
 
 /** The fold-watch capability this bundle declares on `/api/ws` (see

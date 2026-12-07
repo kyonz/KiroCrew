@@ -1,5 +1,5 @@
 import { useAppSelector } from '../store'
-import { useCrewRestart, type CrewRestart } from '../hooks/useWebSocket'
+import { useCrewRestart, type CrewRestart } from '../utils/crewRestart'
 import type { OfflineCause } from '../store/dashboardSlice'
 import { i18nT } from '../i18n/t'
 import StatusNotice from './StatusNotice'
@@ -24,5 +24,5 @@ export default function CrewRestartBanner() {
   const offlineCause = useAppSelector(s => (s.dashboard.connected ? null : s.dashboard.offlineCause))
   const message = crewRestartCopy(restart, offlineCause)
   if (!message) return null
-  return <StatusNotice testId="crew-restart-banner" tone="info" message={message} className="mx-3 mt-2" />
+  return <StatusNotice testId="crew-restart-banner" tone="info" message={message} className="mx-3 mt-2 shrink-0" />
 }

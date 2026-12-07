@@ -694,7 +694,7 @@ reconciler. During it:
 Every dashboard tab of a draining Crew gets the tier-0 `crew_restart` frame
 (`{phase, reason, remaining_seconds}`; `phase` `draining` or `restarting`,
 sent again to a socket that connects meanwhile), and the shell shows
-`CrewRestartBanner`: "This Crew is restarting. Your work in progress will finish
+`CrewRestartBanner` across the top of its content column: "This Crew is restarting. Your work in progress will finish
 first." (or "is stopping") while it drains, then "Restarting… back in a moment"
 through the gap. The Crew list's `restarting` field (true while a Crew wanted
 running is draining or held) shows the card as "Finishing current work", then

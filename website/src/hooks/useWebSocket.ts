@@ -49,7 +49,7 @@ import { appWatchedSlots, noteAppSlotChanged, noteAppSlotFrame, onAppWatchedSlot
 import { catchupSlots, createChunkWatch, type ChunkWatch } from './websocket/chunkWatch'
 import { SilenceWatchdog, type SilenceWatchdogHost } from '../utils/socketSilenceWatchdog'
 import { decodeFrame } from './websocket/frames'
-import { applyCrewRestartFrame } from './websocket/crewRestart'
+import { applyCrewRestartFrame } from '../utils/crewRestart'
 import { useStreamBuffers } from './websocket/streamBuffers'
 import { useVoicePlayback } from './websocket/voicePlayback'
 import { useRowDeliveryWatchdog } from './websocket/rowDeliveryWatchdog'
@@ -133,9 +133,6 @@ export {
 } from './websocket/slotProjection'
 
 export { ROW_STALL_MS, ROW_STALL_TICK_MS } from './websocket/rowDeliveryWatchdog'
-// A hosted Crew's drain phase is module state the shell banner reads, so it has
-// one home and is reached through this facade.
-export { applyCrewRestartFrame, clearCrewRestart, crewRestartNow, useCrewRestart, type CrewRestart } from './websocket/crewRestart'
 export { RECONNECT_HEALTHY_MS } from '../utils/reconnectBackoff'
 export { RECONNECT_SNAPSHOT_WAIT_MS } from './websocket/reconnectCatchUp'
 
