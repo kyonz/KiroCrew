@@ -20,7 +20,7 @@ import type { DashboardState } from './dashboard/state'
 /** A dashboard socket that the Kiro relay ended for a reason a reconnect cannot
  *  fix on its own: its token could not be renewed (`session_ended`), or the
  *  relay refused it with a code from its own block (`refused`). */
-export type OfflineCause = 'session_ended' | 'refused' | 'remote_off'
+export type OfflineCause = 'session_ended' | 'refused' | 'remote_off' | 'restarting'
 export { selectFoldersHoldingSessions, selectMateThreadsHidingSessions, selectPersonSlots } from './personSlots'
 
 /** The user-owned per-session flags the session menu toggles: the two mutes

@@ -69,13 +69,14 @@ export function offlineCover(s: {
 }
 
 /** The offline wording: the Kiro relay's reason when it gave one (a Crew opened
- *  through Kiro Mobile or the desktop app), otherwise the generic reconnecting.
+ *  through Kiro Mobile or the desktop app, or a hosted Crew restarting), otherwise the generic reconnecting.
  *  In a relay Crew window the generic case is the same word the desktop's Crew
  *  switcher shows for that Crew. */
 export function offlineReason(cause: OfflineCause | null, relayCrewWindow: boolean = isRelayCrewWindow()): string {
   if (cause === 'session_ended') return i18nT('app.relay_session_ended')
   if (cause === 'refused') return i18nT('app.relay_access_refused')
   if (cause === 'remote_off') return i18nT('app.relay_remote_control_off')
+  if (cause === 'restarting') return i18nT('app.crew_restarting')
   if (relayCrewWindow) return i18nT('app.relay_crew_reconnecting')
   return i18nT('app.gateway_offline_reconnecting')
 }

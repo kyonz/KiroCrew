@@ -381,7 +381,12 @@
     "relay_remote_control_off": "O acesso remoto a esta Crew está desativado",
     "relay_remote_control_off_detail": "O proprietário da Crew desativou o acesso remoto. Só ele pode reativá-lo, no computador da Crew.",
     "relay_remote_control_off_waits": "Esta página se reconecta sozinha assim que ele for reativado.",
-    "terminal_owner_only": "Só o dono da Crew pode usar o terminal."
+    "terminal_owner_only": "Só o dono da Crew pode usar o terminal.",
+    "crew_restart_draining": "Esta Crew está reiniciando. Seu trabalho em andamento termina primeiro.",
+    "crew_stop_draining": "Esta Crew está parando. Seu trabalho em andamento termina primeiro.",
+    "crew_restarting": "Reiniciando… volta em um instante",
+    "crew_stopping": "Esta Crew está parando",
+    "crew_restarting_send_refused": "esta Crew está reiniciando, então envie de novo quando ela voltar"
   },
   "appSdk": {
     "chatSession": {
@@ -23247,8 +23252,10 @@
       "start": "Iniciar",
       "start_and_open": "Iniciar e abrir",
       "state_connecting": "Conectando",
+      "state_draining": "Concluindo o trabalho atual",
       "state_failed": "Falhou",
       "state_provisioning": "Preparando",
+      "state_restarting": "Reiniciando",
       "state_running": "Em execução",
       "state_starting": "Iniciando",
       "state_stopped": "Parado",

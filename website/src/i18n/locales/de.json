@@ -364,7 +364,12 @@
     "relay_remote_control_off": "Der Fernzugriff auf diese Crew ist ausgeschaltet",
     "relay_remote_control_off_detail": "Der Besitzer der Crew hat den Fernzugriff ausgeschaltet. Nur er kann ihn wieder einschalten, am Computer der Crew.",
     "relay_remote_control_off_waits": "Diese Seite verbindet sich von selbst neu, sobald er wieder eingeschaltet ist.",
-    "terminal_owner_only": "Nur der Besitzer der Crew kann das Terminal nutzen."
+    "terminal_owner_only": "Nur der Besitzer der Crew kann das Terminal nutzen.",
+    "crew_restart_draining": "Diese Crew wird neu gestartet. Deine laufende Arbeit wird zuerst abgeschlossen.",
+    "crew_stop_draining": "Diese Crew wird gestoppt. Deine laufende Arbeit wird zuerst abgeschlossen.",
+    "crew_restarting": "Wird neu gestartet… gleich wieder da",
+    "crew_stopping": "Diese Crew wird gestoppt",
+    "crew_restarting_send_refused": "diese Crew wird neu gestartet, sende sie erneut, sobald sie wieder da ist"
   },
   "appSdk": {
     "chatSession": {
@@ -22742,8 +22747,10 @@
       "start": "Hochfahren",
       "start_and_open": "Starten und öffnen",
       "state_connecting": "Verbindung wird hergestellt",
+      "state_draining": "Laufende Arbeit wird abgeschlossen",
       "state_failed": "Fehlgeschlagen",
       "state_provisioning": "Wird vorbereitet",
+      "state_restarting": "Wird neu gestartet",
       "state_running": "Läuft",
       "state_starting": "Startet",
       "state_stopped": "Gestoppt",

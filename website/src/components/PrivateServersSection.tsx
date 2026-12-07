@@ -52,6 +52,7 @@ export function privateCrewState(crew: Pick<PrivateServerCrew, 'state' | 'connec
         : { label: i18nT('privateCrews.crew.state_connecting'), variant: 'warn', face: 'working' }
     case 'provisioning': return { label: i18nT('privateCrews.crew.state_provisioning'), variant: 'aim', face: 'working' }
     case 'starting': return { label: i18nT('privateCrews.crew.state_starting'), variant: 'aim', face: 'working' }
+    case 'draining': return { label: i18nT('privateCrews.crew.state_draining'), variant: 'aim', face: 'working' }
     case 'stopping': return { label: i18nT('privateCrews.crew.state_stopping'), variant: 'aim', face: 'working' }
     case 'failed': return { label: i18nT('privateCrews.crew.state_failed'), variant: 'err', face: 'error' }
     default: return { label: i18nT('privateCrews.crew.state_stopped'), variant: 'muted', face: 'idle' }

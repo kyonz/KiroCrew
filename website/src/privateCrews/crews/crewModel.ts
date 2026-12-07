@@ -34,7 +34,7 @@ export function crewPermissions(crew: Pick<Crew, 'access' | 'kind'>): CrewPermis
   }
 }
 
-export const TRANSITIONAL: ReadonlySet<CrewState> = new Set(['provisioning', 'starting', 'stopping'])
+export const TRANSITIONAL: ReadonlySet<CrewState> = new Set(['provisioning', 'starting', 'draining', 'stopping'])
 
 /** The ghost's face for a Crew's state: at work while it moves, upset when it failed. */
 export function avatarState(state: CrewState): AvatarFaceState {

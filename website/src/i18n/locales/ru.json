@@ -398,7 +398,12 @@
     "relay_remote_control_off": "Удалённый доступ к этой Crew отключён",
     "relay_remote_control_off_detail": "Владелец Crew отключил удалённый доступ. Включить его снова может только он, на компьютере Crew.",
     "relay_remote_control_off_waits": "Эта страница переподключится сама, как только доступ снова включат.",
-    "terminal_owner_only": "Пользоваться терминалом может только владелец Crew."
+    "terminal_owner_only": "Пользоваться терминалом может только владелец Crew.",
+    "crew_restart_draining": "Эта Crew перезапускается. Текущая работа сначала завершится.",
+    "crew_stop_draining": "Эта Crew останавливается. Текущая работа сначала завершится.",
+    "crew_restarting": "Перезапуск… скоро вернётся",
+    "crew_stopping": "Эта Crew останавливается",
+    "crew_restarting_send_refused": "эта Crew перезапускается, отправьте его снова, когда она вернётся"
   },
   "appSdk": {
     "chatSession": {
@@ -23752,8 +23757,10 @@
       "start": "Включить",
       "start_and_open": "Запустить и открыть",
       "state_connecting": "Подключение",
+      "state_draining": "Завершается текущая работа",
       "state_failed": "Не удалось",
       "state_provisioning": "Подготовка",
+      "state_restarting": "Перезапуск",
       "state_running": "Выполняется",
       "state_starting": "Запуск",
       "state_stopped": "Остановлено",

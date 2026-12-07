@@ -364,7 +364,12 @@
     "relay_remote_control_off": "এই Crew-এর রিমোট অ্যাক্সেস বন্ধ আছে",
     "relay_remote_control_off_detail": "Crew-এর মালিক রিমোট অ্যাক্সেস বন্ধ করেছেন। শুধু তিনিই Crew-এর কম্পিউটার থেকে এটি আবার চালু করতে পারেন।",
     "relay_remote_control_off_waits": "আবার চালু হলে এই পেজটি নিজে থেকেই আবার সংযুক্ত হবে।",
-    "terminal_owner_only": "শুধু Crew-এর মালিক টার্মিনাল ব্যবহার করতে পারেন।"
+    "terminal_owner_only": "শুধু Crew-এর মালিক টার্মিনাল ব্যবহার করতে পারেন।",
+    "crew_restart_draining": "এই Crew রিস্টার্ট হচ্ছে। আপনার চলমান কাজ আগে শেষ হবে।",
+    "crew_stop_draining": "এই Crew বন্ধ হচ্ছে। আপনার চলমান কাজ আগে শেষ হবে।",
+    "crew_restarting": "রিস্টার্ট হচ্ছে… একটু পরেই ফিরবে",
+    "crew_stopping": "এই Crew বন্ধ হচ্ছে",
+    "crew_restarting_send_refused": "এই Crew রিস্টার্ট হচ্ছে, তাই এটি ফিরে এলে আবার পাঠান"
   },
   "appSdk": {
     "chatSession": {
@@ -22742,8 +22747,10 @@
       "start": "চালু করো",
       "start_and_open": "চালু করে খুলুন",
       "state_connecting": "সংযোগ করা হচ্ছে",
+      "state_draining": "বর্তমান কাজ শেষ হচ্ছে",
       "state_failed": "ব্যর্থ",
       "state_provisioning": "প্রস্তুত হচ্ছে",
+      "state_restarting": "রিস্টার্ট হচ্ছে",
       "state_running": "চলছে",
       "state_starting": "চালু হচ্ছে",
       "state_stopped": "থামানো হয়েছে",

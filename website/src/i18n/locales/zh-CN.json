@@ -347,7 +347,12 @@
     "relay_remote_control_off": "此 Crew 的远程访问已关闭",
     "relay_remote_control_off_detail": "Crew 的所有者关闭了远程访问。只有所有者能在 Crew 所在的电脑上重新开启。",
     "relay_remote_control_off_waits": "重新开启后，此页面会自动重新连接。",
-    "terminal_owner_only": "只有 Crew 所有者可以使用终端。"
+    "terminal_owner_only": "只有 Crew 所有者可以使用终端。",
+    "crew_restart_draining": "此 Crew 正在重启。正在进行的工作会先完成。",
+    "crew_stop_draining": "此 Crew 正在停止。正在进行的工作会先完成。",
+    "crew_restarting": "正在重启…马上回来",
+    "crew_stopping": "此 Crew 正在停止",
+    "crew_restarting_send_refused": "此 Crew 正在重启，请在它恢复后重新发送"
   },
   "appSdk": {
     "chatSession": {
@@ -22237,8 +22242,10 @@
       "start": "Start",
       "start_and_open": "启动并打开",
       "state_connecting": "正在连接",
+      "state_draining": "正在完成当前工作",
       "state_failed": "失败",
       "state_provisioning": "准备中",
+      "state_restarting": "正在重启",
       "state_running": "运行中",
       "state_starting": "启动中",
       "state_stopped": "已停止",

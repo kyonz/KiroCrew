@@ -6,7 +6,7 @@
  */
 
 export type CrewKind = 'personal' | 'team'
-export type CrewState = 'stopped' | 'provisioning' | 'starting' | 'running' | 'stopping' | 'failed'
+export type CrewState = 'stopped' | 'provisioning' | 'starting' | 'running' | 'draining' | 'stopping' | 'failed'
 export type CrewAccess = 'owner' | 'teammate' | 'admin'
 export type MemberRole = 'member' | 'admin'
 export type MemberStatus = 'active' | 'disabled'
@@ -63,6 +63,8 @@ export interface Crew {
   state: CrewState
   state_detail: string
   connected: boolean
+  /** Wanted running and being restarted: draining, then stopped and started again. */
+  restarting?: boolean
   url: string
   access: CrewAccess
   can_open?: boolean

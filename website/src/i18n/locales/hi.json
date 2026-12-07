@@ -364,7 +364,12 @@
     "relay_remote_control_off": "इस Crew का रिमोट एक्सेस बंद है",
     "relay_remote_control_off_detail": "Crew के मालिक ने रिमोट एक्सेस बंद कर दिया है। केवल वही इसे Crew के कंप्यूटर से फिर से चालू कर सकते हैं।",
     "relay_remote_control_off_waits": "इसके फिर से चालू होते ही यह पेज अपने आप फिर से कनेक्ट हो जाएगा।",
-    "terminal_owner_only": "टर्मिनल सिर्फ़ Crew के मालिक इस्तेमाल कर सकते हैं।"
+    "terminal_owner_only": "टर्मिनल सिर्फ़ Crew के मालिक इस्तेमाल कर सकते हैं।",
+    "crew_restart_draining": "यह Crew रीस्टार्ट हो रहा है। तुम्हारा चल रहा काम पहले पूरा होगा।",
+    "crew_stop_draining": "यह Crew बंद हो रहा है। तुम्हारा चल रहा काम पहले पूरा होगा।",
+    "crew_restarting": "रीस्टार्ट हो रहा है… बस एक पल में वापस",
+    "crew_stopping": "यह Crew बंद हो रहा है",
+    "crew_restarting_send_refused": "यह Crew रीस्टार्ट हो रहा है, इसलिए इसके वापस आने पर फिर से भेजो"
   },
   "appSdk": {
     "chatSession": {
@@ -22742,8 +22747,10 @@
       "start": "चालू करो",
       "start_and_open": "शुरू करें और खोलें",
       "state_connecting": "कनेक्ट हो रहा है",
+      "state_draining": "मौजूदा काम पूरा हो रहा है",
       "state_failed": "विफल",
       "state_provisioning": "तैयारी हो रही है",
+      "state_restarting": "रीस्टार्ट हो रहा है",
       "state_running": "चल रहा है",
       "state_starting": "शुरू हो रहा है",
       "state_stopped": "रोका गया",

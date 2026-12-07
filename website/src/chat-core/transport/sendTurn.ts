@@ -1,4 +1,5 @@
 import { api } from '../../api/client'
+import { i18nT } from '../../i18n/t'
 import type { LaunchOrigin, SendRaceFields } from '../../api/client/chat'
 import { noteUserChat } from '../../api/membersQuery'
 import { queryClient } from '../../api/queryClient'
@@ -78,6 +79,18 @@ export type SendReceiptStatus =
  * per app.
  */
 export const SEND_REFUSED = 'send-refused'
+
+/** The refusal code a hosted Crew answers while it drains before a restart
+ *  (`kiro_crew/hosted_drain.py`), and the relay while it holds for the new
+ *  Crew (`private_crews/relay/restarts.py`). */
+export const CREW_RESTARTING_CODE = 'crew_restarting'
+
+/** Why the server refused a send, in the reader's language where the code says
+ *  more than the server's English sentence. */
+export function refusalReason(body: SendReceiptBody): string | undefined {
+  if ((body as { code?: unknown }).code === CREW_RESTARTING_CODE) return i18nT('app.crew_restarting_send_refused') as string
+  return typeof body.error === 'string' ? body.error : undefined
+}
 
 export interface SendReceipt {
   status: SendReceiptStatus
@@ -334,7 +347,7 @@ export async function sendTurn(opts: SendTurnOptions): Promise<SendReceipt> {
     )
     answered()
     const { body, outcome } = await readSendReceipt(r)
-    if (outcome === 'refused') return { status: 'refused', body, reason: typeof body.error === 'string' ? body.error : undefined }
+    if (outcome === 'refused') return { status: 'refused', body, reason: refusalReason(body) }
     // readSendReceipt deliberately converts an unreadable accepted body into
     // `unknown`, including an AbortError raised while response.json() is still
     // consuming a stalled body. Preserve the deadline signal here: callers

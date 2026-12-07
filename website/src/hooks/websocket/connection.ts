@@ -9,6 +9,7 @@ import { chunkScopeCapability } from '../../lib/chunkScopeCapability'
 import { TAB_ID } from '../../api/tabId'
 import { paneLog } from '../../lib/paneLog'
 import { jittered, provedHealthy } from '../../utils/reconnectBackoff'
+import { clearCrewRestart, crewRestartNow } from './crewRestart'
 import { CLOSE_CREW_NOT_CONNECTED, QUIET_RECONNECT_GRACE_MS, classifyClose, isQuietClose, nextOfflineCause, type SocketCloseKind } from './relayClose'
 
 /** The fold-watch capability this bundle declares on `/api/ws` (see
@@ -178,6 +179,9 @@ export function useSocketConnection(): SocketConnection {
     noteOpen() {
       openedAtRef.current = Date.now()
       endQuiet(quietRef)
+      // A Crew still draining says so again on this socket; one that came back
+      // after a restart has nothing to say.
+      clearCrewRestart()
       // While a frame is awaited the open proves nothing, so the outage's
       // reason stays until `noteFrame`.
       if (!awaitingFrameRef.current) {
@@ -233,7 +237,7 @@ export function useSocketConnection(): SocketConnection {
         return
       }
 
-      causeRef.current = nextOfflineCause(causeRef.current, kind, code, failedQuiet?.kind === 'token_renewal')
+      causeRef.current = nextOfflineCause(causeRef.current, kind, code, failedQuiet?.kind === 'token_renewal', crewRestartNow() !== null)
       markGatewayDisconnected(dispatch, causeRef.current)
       // Remote Control off: the relay accepts the next upgrade and closes it
       // 4404, so only a frame from the host ends this outage and its reason.

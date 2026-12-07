@@ -347,7 +347,12 @@
     "relay_remote_control_off": "この Crew へのリモートアクセスはオフです",
     "relay_remote_control_off_detail": "Crew のオーナーがリモートアクセスをオフにしました。オンに戻せるのはオーナーだけで、Crew のコンピューターから操作します。",
     "relay_remote_control_off_waits": "オンに戻ると、このページは自動的に再接続します。",
-    "terminal_owner_only": "ターミナルを使えるのは Crew のオーナーだけです。"
+    "terminal_owner_only": "ターミナルを使えるのは Crew のオーナーだけです。",
+    "crew_restart_draining": "この Crew を再起動しています。進行中の作業が先に完了します。",
+    "crew_stop_draining": "この Crew を停止しています。進行中の作業が先に完了します。",
+    "crew_restarting": "再起動中…まもなく戻ります",
+    "crew_stopping": "この Crew を停止しています",
+    "crew_restarting_send_refused": "この Crew は再起動中です。戻ったらもう一度送信してください"
   },
   "appSdk": {
     "chatSession": {
@@ -22237,8 +22242,10 @@
       "start": "開始",
       "start_and_open": "起動して開く",
       "state_connecting": "接続中",
+      "state_draining": "現在の作業を完了しています",
       "state_failed": "失敗",
       "state_provisioning": "準備中",
+      "state_restarting": "再起動中",
       "state_running": "実行中",
       "state_starting": "起動中",
       "state_stopped": "停止しました",

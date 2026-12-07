@@ -47,12 +47,18 @@ const STATE_LABEL: Record<CrewState, string> = {
   provisioning: 'privateCrews.crew.state_provisioning',
   starting: 'privateCrews.crew.state_starting',
   running: 'privateCrews.crew.state_running',
+  draining: 'privateCrews.crew.state_draining',
   stopping: 'privateCrews.crew.state_stopping',
   failed: 'privateCrews.crew.state_failed',
 }
 
-export function CrewStateBadge({ crew }: { crew: Pick<Crew, 'state' | 'connected'> }) {
+export function CrewStateBadge({ crew }: { crew: Pick<Crew, 'state' | 'connected' | 'restarting'> }) {
   const { state } = crew
+  // A restart reads as one step: "Finishing current work" while it drains, then
+  // "Restarting" through the stop and the start, until the new Crew answers.
+  if (crew.restarting && state !== 'draining' && state !== 'failed' && !isUp(crew)) {
+    return <Badge variant="aim" data-testid="crew-state">{i18nT('privateCrews.crew.state_restarting')}</Badge>
+  }
   if (state === 'running' && !crew.connected) {
     return <Badge variant="warn" data-testid="crew-state">{i18nT('privateCrews.crew.state_connecting')}</Badge>
   }

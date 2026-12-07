@@ -7,6 +7,7 @@ import { setUpdateProgress } from './store/dashboardSlice'
 import './surfaces/builtins'
 import { surfaceLabel } from './surfaces/registry'
 import AgentSwitchNoticeBanner from './components/AgentSwitchNoticeBanner'
+import CrewRestartBanner from './components/CrewRestartBanner'
 import { GuideProvider } from './guide/GuideContext'
 import { metricColor } from './utils/metricColor'
 import { railWidthFor } from './hooks/useRailWidth'
@@ -909,6 +910,7 @@ export default function App() {
         <span role="status" className="sr-only" data-testid="relay-pane-gateway-status">{gatewayStatusAnnounce}</span>
       ) : <ShellHeader shell={shell} />}
 
+      <CrewRestartBanner />
       {agentSwitchNotice && <AgentSwitchNoticeBanner notice={agentSwitchNotice} />}
 
       {/* Report a Problem — mounted by the nav rail's "Report issue" link. */}
