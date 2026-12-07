@@ -216,9 +216,11 @@ class RunnerBackend:
                 runner = None
             if runner is None:
                 labels = ", ".join(profile.settings.get("labels") or ()) or "any"
+                isolation = profile.settings.get("isolation") or "container"
                 return SandboxReport(
                     SANDBOX_PROVISIONING,
-                    f"waiting for an online runner with room and the labels: {labels}",
+                    f"waiting for an online {isolation}-isolation runner with room"
+                    f" and the labels: {labels}",
                 )
         latest = _latest(self.ctx.store.work_for_crew(crew.id, limit=5))
         if latest is not None and latest.action == ACTION_START and latest.state in _PENDING:

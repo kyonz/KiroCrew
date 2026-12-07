@@ -286,6 +286,15 @@ two differ.
 - `--accent-subtle` / `--accent-glow`: the brand colour at the stock palettes'
   alphas (dark .2 / .35, light .12 / .18).
 - `--ring`: `--accent`.
+- `--accent-text`: the brand colour as text, mixed toward white (dark) or black
+  (light) until it reads at WCAG 4.5:1 on the rail (`#2c2a31`, `#f0f0f0`); the
+  stock Kiro palettes print accent text in a literal tint, which they keep as
+  the fallback when no brand colour is set.
+- `--nav-active-fg` / `--nav-active-bg` / `--nav-active-border`: the selected
+  nav row (`.nav-active`, `styles/chat-transcript.css`) in the brand colour:
+  `--accent-text`, and the colour at alpha .22 / .34 (dark) or .14 / .26
+  (light). Unbranded, `.nav-active` falls back to the stock literals, so the
+  default look does not change.
 
 It is painted by one `<style id="kc-brand-accent">`, whose selectors outrank
 every theme palette, skip the High Contrast theme so the Contrast setting still

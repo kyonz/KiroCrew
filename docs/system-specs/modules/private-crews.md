@@ -71,6 +71,7 @@ what keeps the namespaces apart; existing member ids do not change.
 | `role` | `member` or `admin`. Admins manage runners, sandbox profiles' use, members and the audit log; they do not see into another member's Crew unless it is shared with them. |
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
 | `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A share to a group admits whoever holds it from the same provider now (see [Shares](#shares)). |
+| `last_seen_at` | When the member last signed in, by any way (a provider, a local account's password, first-boot setup); `null` until then. |
 
 A member's email is **verified** (`members.email_verified`, refreshed at each
 sign-in) when an OpenID Connect provider said `email_verified`, when it came in a
@@ -79,9 +80,7 @@ sign-in. Only a verified email is matched (a share by email, `admin promote`),
 listed in the directory or a share's person (`api_crews.person`), found by a
 directory search, or sent to a Crew as `userEmail`: an unverified one is a label
 its holder chose, and matching it would let a person claim a colleague's address
-before the colleague first signs in. Members from before the column was added
-count as verified only for local and developer accounts, until their next
-sign-in.
+before the colleague first signs in.
 
 The first sign-in creates the member when the provider's `allowed_domains` (the
 email's domain, from a verified email only) and `allowed_groups` admit them; an
@@ -280,10 +279,16 @@ directory's groups and a service account's `groups` entries are therefore
 `<provider>:<group>` (a provider id never holds `:`). The share API and the
 `run_as` config read a bare group name as the group of the only configured
 provider, and refuse it when there are several (`400 group_needs_provider`, a
-config error naming the entry). Schema step 6 rewrites each group share made
-before this into one share per provider whose members hold that group, each a
-share an admin can remove; a share whose group no member holds matches no one
-until it is shared again with its provider.
+config error naming the entry).
+
+A share by email to an address no member signs in with yet is kept **pending**
+(`grantee_type: email`): it grants nothing, and the first sign-in whose email the
+identity provider verified (`email_verified` for OIDC, a SAML assertion's email,
+the loopback dev sign-in) turns it into a share to that member
+(`Store.claim_email_shares`, audited `share.claim`). An unverified email claims
+nothing, and a pending share to the Crew's own owner is dropped. A local account
+is a member from the moment an admin creates it, so sharing to its email shares
+to it directly.
 
 Sharing a **session** is sharing its Crew plus a link that opens the session:
 `POST /api/v1/crews/{id}/open` with `path` set to the session's path returns the
@@ -410,7 +415,8 @@ lease against `/cps`, through this server to a Crew web server.
 ### Profiles
 
 `sandboxes.profiles` in the server config, each with `id`, `name`, `backend`
-(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template), resources,
+(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template; a `runner`
+profile with `isolation: process` needs none, since its runner runs `join` itself), resources,
 `env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
 references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
 `run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
@@ -650,7 +656,11 @@ by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
 `/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/admin/...`)
 with that page, the organization's `product_name` HTML-escaped into its
-`kirocrew-product-name` meta and its title, under the page's own
+`kirocrew-product-name` meta and its title, and its `accent_color`, `mascot`
+(`on`/`off`) and `logo_url` into the `kirocrew-brand-accent`,
+`kirocrew-mascot` and `kirocrew-logo` metas, so the boot screen and the first
+paint already wear the organization's colour, mark and ghost before the
+branding read lands, under the page's own
 Content-Security-Policy (`portal.page_policy`: scripts and connections
 same-origin with no inline script, inline styles allowed for the app's motion
 and overlay libraries, images from `data:`, `blob:` and the logo's `https`
@@ -661,13 +671,23 @@ logo. With no build on disk the page is a short plain notice saying to build
 the frontend; the API and the components work without it.
 
 The page is the dashboard's own components, not a copy: the shell is the
-dashboard's topbar, rail (`RailBrandToggle`, its nav rows and card classes) and
-phone drawer (`MobileNavGlyph`, `MOBILE_NAV_WIDTH`); the gate screens compose
+dashboard's rail (`RailBrandToggle`, its nav rows and card classes, the
+account row pinned at its foot as the dashboard's Account & Settings row) and,
+on a phone, its topbar and drawer (`MobileNavGlyph`, `MOBILE_NAV_WIDTH`);
+every page header leads with that page's own ghost (`CrewAvatar` over the
+avatar poses and tiles, `privateCrews/art.tsx`), with `StatCard` rows, the
+dashboard's empty-roster hero for an empty page and card-shaped skeletons while
+loading; with the mascot off the ghosts become the page's icon on an accent
+tile and the empty states the plain `EmptyState`; the gate screens compose
 `KasLoginGate`'s scrim, panel and `ShellAside`; pages use `PageHeader`, `Btn`,
 `SearchInput`, `PanelSectionHeader`, `EmptyState`, `ErrorNotice`,
 `ConfirmDialog`, `Modal`, `SegmentedControl`, `SimpleSelect`, `SecretField`,
 `CopyCommand`, `StatusNotice` and `Badge`; Settings is `SidePanelLayout` with
-`SettingsSection` and `SettingsCard`; Crew faces are `CrewAvatar`; the account
+`SettingsCard`, each tab under its own ghost header, a leave guard
+(`useSidePanelLeaveGuard` plus `beforeunload`) asking before unsaved edits are
+dropped, and dialogs that mark required fields and say under the field why a
+value was refused (a SAML or OIDC provider whose last test failed asks before
+it is kept); Crew faces are `CrewAvatar`; the account
 menu is the Radix dropdown the dashboard uses; toasts are
 `FileMenuResultToastFrame`. Every string is in the web app's catalog under
 `privateCrews.*`, data comes through React Query, dates through
@@ -681,6 +701,17 @@ browser; a link from before this page (`#/crews`, `#/tokens`,
 `#/admin/settings/<section>`, `#/open/<id>?path=`, `#/set-password?token=`) is
 moved onto today's path on load, so the one-time password link keeps its token
 in the fragment, out of the server's and a proxy's logs.
+
+Opening a Crew from the Crews page opens a new tab on the portal's own
+`/crews/<id>/open`, which holds the portal's themed loader while a stopped Crew
+starts and only then hands the tab to the Crew's one-time link. An
+administrator whose server is not ready yet sees a setup card on the Crews page
+instead of a welcome: sign-in providers, a sandbox profile, an online runner
+(when a profile uses runners) and a first Crew, each ticked from the server's
+own state and linking to where it is done; it leaves once every step is done
+or it is dismissed on that browser. The audit log reads each entry as a
+sentence with the names from the response's `labels`, keeps the raw action and
+ids on hover, and filters by actor and action category.
 
 **The components** are framework-free Web Components (ES modules, shadow DOM, no
 build step) under `portal/static/`. `/portal/<file>` serves them always, with
@@ -893,15 +924,23 @@ that both registers the routes and generates `openapi.json`):
   malformed), `component` (default `chat`) is where it lands and `components` the
   others it may reach; `component` or `components` without `embed_origin`, or
   `path` with it, is 400. The audit row names the origin and components.
-* Shares: `{shares:[{id, grantee_type, grantee, label, created_at}]}`; a share is
-  added with one of `member_id`, `email` or `group` (`<provider>:<group>`).
+* Shares: `{shares:[{id, grantee_type, grantee, label, member?, created_at}]}`,
+  `member` being `{id,name,email}` for a member share and `grantee_type` `email`
+  for a pending one; a share is added with one of `member_id`, `email` or `group`
+  (`<provider>:<group>`; an email no member signs in with is kept pending; 400 `invalid_email` when it
+  is not an address).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
   as `<provider>:<group>`.
 * Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
-* `POST /api/v1/admin/runners/registration-tokens` `{labels?}` → `{token, command,
-  expires_at}`, `command` being `kirocrew private-crews runner --server <public_url>
-  --token <token>`. `GET /api/v1/admin/audit?before=&limit=` → `{entries,
-  next_before}`. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
+* `POST /api/v1/admin/runners/registration-tokens` `{labels?, isolation?}` →
+  `{token, labels, isolation, command, expires_at}`, `command` being `kirocrew
+  private-crews runner --server <public_url> --token <token>` plus `--isolation
+  process` and `--labels <a,b>` when given, so the pasted runner reports the
+  isolation its profiles ask for (a runner that reports another isolation is never
+  picked, and a waiting Crew's `state_detail` names the isolation it waits for).
+  `GET /api/v1/admin/audit?before=&limit=&target=&actor=&action=` → `{entries,
+  next_before, labels}`, `action` a prefix such as `crew.` and `labels` the names
+  of the members, Crews and runners the page's ids name, keyed by id. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
   default_profile}`.
 * `GET /api/v1/run-as` → `{kinds: {personal|team: {default, choices:[{value,
   mode, name, description}]}}, kiro_key: {set, hint, updated_at}}`; the owner

@@ -51,7 +51,7 @@ export function SignInSection() {
   const addMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Btn primary data-testid="add-provider"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.signInSettings.add')}</Btn>
+        <Btn primary className="shrink-0 whitespace-nowrap" data-testid="add-provider"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.signInSettings.add')}</Btn>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => setDialog({ initial: { id: '', name: '' }, index: null })}>{i18nT('privateCrews.signInSettings.type_oidc')}</DropdownMenuItem>

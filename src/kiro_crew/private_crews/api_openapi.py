@@ -94,7 +94,7 @@ SHARE = _obj(
     {
         "id": _STR,
         "crew_id": _STR,
-        "grantee_type": {"type": "string", "enum": ["member", "group"]},
+        "grantee_type": {"type": "string", "enum": ["member", "group", "email"]},
         "grantee": _STR,
         "label": _STR,
         "member": ref("Person"),

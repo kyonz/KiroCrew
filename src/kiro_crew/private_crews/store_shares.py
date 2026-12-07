@@ -29,6 +29,7 @@ class ShareRecords:
 
     def add_share(self, crew_id: str, grantee_type: str, grantee: str, granted_by: str) -> Share:
         from kiro_crew.private_crews.store import (
+            GRANTEE_EMAIL,
             GRANTEE_GROUP,
             GRANTEE_MEMBER,
             KIND_TEAM,
@@ -36,8 +37,10 @@ class ShareRecords:
             _share,
         )
 
-        if grantee_type not in (GRANTEE_MEMBER, GRANTEE_GROUP):
-            raise StoreError("invalid_grantee", "a share names a member or a group")
+        if grantee_type not in (GRANTEE_MEMBER, GRANTEE_GROUP, GRANTEE_EMAIL):
+            raise StoreError("invalid_grantee", "a share names a member, a group or an email")
+        if grantee_type == GRANTEE_EMAIL:
+            grantee = grantee.strip().lower()
         with self._tx() as db:
             crew = db.execute("SELECT kind FROM crews WHERE id = ?", (crew_id,)).fetchone()
             if crew is None:
@@ -58,6 +61,44 @@ class ShareRecords:
             )
             row = db.execute("SELECT * FROM shares WHERE id = ?", (share_id,)).fetchone()
         return _share(row)
+
+    def claim_email_shares(self, member_id: str, email: str) -> list[str]:
+        """Turn the pending shares to ``email`` into shares to ``member_id``.
+
+        The caller passes an email the identity provider verified for this
+        sign-in, never one a person typed. Answers the ids of the Crews claimed;
+        a pending share to the Crew's own owner is dropped.
+        """
+        from kiro_crew.private_crews.store import GRANTEE_EMAIL, GRANTEE_MEMBER
+
+        address = email.strip().lower()
+        if not address:
+            return []
+        claimed: list[str] = []
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT s.*, c.owner_id FROM shares s JOIN crews c ON c.id = s.crew_id"
+                " WHERE s.grantee_type = ? AND s.grantee = ?",
+                (GRANTEE_EMAIL, address),
+            ).fetchall()
+            for row in rows:
+                if row["owner_id"] != member_id:
+                    db.execute(
+                        "INSERT OR IGNORE INTO shares"
+                        " (id, crew_id, grantee_type, grantee, granted_by, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            ids.new_share_id(),
+                            row["crew_id"],
+                            GRANTEE_MEMBER,
+                            member_id,
+                            row["granted_by"],
+                            row["created_at"],
+                        ),
+                    )
+                    claimed.append(row["crew_id"])
+                db.execute("DELETE FROM shares WHERE id = ?", (row["id"],))
+        return claimed
 
     def shares(self, crew_id: str) -> list[Share]:
         from kiro_crew.private_crews.store import _share

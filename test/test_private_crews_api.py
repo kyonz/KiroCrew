@@ -462,7 +462,7 @@ async def test_sharing_by_email_id_and_group_and_listing_labels(tmp_path: Path) 
     [
         ({}, 400, "invalid_request"),
         ({"email": "bob@corp.example", "group": "x"}, 400, "invalid_request"),
-        ({"email": "nobody@corp.example"}, 404, "member_not_found"),
+        ({"email": "not an email"}, 400, "invalid_email"),
         ({"member_id": "m-" + "a" * 26}, 404, "member_not_found"),
         ({"member_id": "not-an-id"}, 400, "invalid_request"),
         ({"email": "ada@corp.example"}, 400, "owner_share"),
@@ -476,6 +476,44 @@ async def test_share_refusals(tmp_path: Path, body: dict[str, Any], status: int,
         crew = await make_crew(ada)
         got, answer, _ = await ada.post(f"/api/v1/crews/{crew['id']}/shares", body)
     assert (got, answer["error"]["code"]) == (status, code)
+
+
+@pytest.mark.asyncio
+async def test_an_email_share_waits_for_the_first_verified_sign_in(tmp_path: Path) -> None:
+    async with env(tmp_path) as e:
+        ada = await e.person("ada@corp.example")
+        crew = await make_crew(ada)
+        base = f"/api/v1/crews/{crew['id']}/shares"
+        status, body, _ = await ada.post(base, {"email": "Nova@Corp.example"})
+        assert status == 201
+        assert body["share"]["grantee_type"] == "email"
+        assert body["share"]["grantee"] == "nova@corp.example"
+        # Pending, it admits nobody; another address's sign-in claims nothing.
+        other = await e.session_for(add_member(e.ctx, "someone@corp.example"))
+        status, _b, _h = await other.get(f"/api/v1/crews/{crew['id']}")
+        assert status == 404
+        nova = await e.person("nova@corp.example")
+        status, seen, _ = await nova.get(f"/api/v1/crews/{crew['id']}")
+        assert status == 200 and seen["crew"]["access"] == "teammate"
+        _s, listed, _h = await ada.get(base)
+    [share] = listed["shares"]
+    assert share["grantee_type"] == "member"
+    assert share["member"]["email"] == "nova@corp.example"
+    assert [x.action for x in e.ctx.store.audit_entries(action_prefix="share.")] == [
+        "share.claim",
+        "share.add",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_pending_share_to_the_owner_is_dropped_when_claimed(tmp_path: Path) -> None:
+    async with env(tmp_path) as e:
+        ada = await e.person("ada@corp.example")
+        crew = await make_crew(ada)
+        owner = e.member("ada@corp.example")
+        e.ctx.store.add_share(crew["id"], "email", "Ada@Corp.example", owner.id)
+        assert e.ctx.store.claim_email_shares(owner.id, "ada@corp.example") == []
+        assert e.ctx.store.shares(crew["id"]) == []
 
 
 @pytest.mark.asyncio
@@ -755,6 +793,15 @@ async def test_runner_registration_list_and_removal(tmp_path: Path) -> None:
         assert body["labels"] == ["eu-1", "gpu"]
         assert body["command"] == (
             f"kirocrew private-crews runner --server {PUBLIC_URL} --token {body['token']}"
+            " --labels eu-1,gpu"
+        )
+        status, process, _ = await admin.post(
+            "/api/v1/admin/runners/registration-tokens", {"isolation": "process"}
+        )
+        assert status == 201
+        assert process["command"] == (
+            f"kirocrew private-crews runner --server {PUBLIC_URL} --token {process['token']}"
+            " --isolation process"
         )
         runner, _secret = e.ctx.store.register_runner(
             body["token"], name="box-1", labels=(), capacity=2, info={}
@@ -794,7 +841,14 @@ async def test_the_audit_log_pages_newest_first_with_labels(tmp_path: Path) -> N
         assert all(x["id"] < page["next_before"] for x in rest["entries"])
         crew_id = page["entries"][0]["target"]
         _s, only, _h = await admin.get("/api/v1/admin/audit", params={"target": crew_id})
-    assert [x["target"] for x in only["entries"]] == [crew_id]
+        assert [x["target"] for x in only["entries"]] == [crew_id]
+        assert only["labels"][crew_id] == "C2"
+        _s, by_ada, _h = await admin.get(
+            "/api/v1/admin/audit", params={"actor": e.member("ada@corp.example").id}
+        )
+        assert {x["actor_label"] for x in by_ada["entries"]} == {"ada"}
+        _s, crews, _h = await admin.get("/api/v1/admin/audit", params={"action": "crew."})
+    assert [x["action"] for x in crews["entries"]] == ["crew.create"] * 3
 
 
 # -- the OpenAPI document --------------------------------------------------------------

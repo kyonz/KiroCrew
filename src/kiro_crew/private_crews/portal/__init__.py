@@ -168,10 +168,26 @@ def page_policy(ctx: ServerContext) -> str:
     )
 
 
-def render_page(template: str, product_name: str) -> str:
-    """``template`` with ``product_name`` written into its meta and its title."""
+def _set_meta(page: str, name: str, value: str) -> str:
+    pattern = re.compile(r'(<meta\s+name="' + re.escape(name) + r'"\s+content=")[^"]*(")')
+    escaped = html.escape(value, quote=True)
+    return pattern.sub(lambda m: m.group(1) + escaped + m.group(2), page, count=1)
+
+
+def render_page(
+    template: str, product_name: str, *, accent: str = "", mascot: bool = True, logo: str = ""
+) -> str:
+    """``template`` with the organization's branding written into its metas and title.
+
+    The accent, the mascot switch and the logo ride in the page so the boot
+    screen draws them before ``GET /api/v1/info`` answers: an organization that
+    turned the ghosts off never sees one flash on load.
+    """
     escaped = html.escape(product_name, quote=True)
     page = _PRODUCT_META.sub(lambda m: m.group(1) + escaped + m.group(2), template, count=1)
+    page = _set_meta(page, "kirocrew-brand-accent", accent)
+    page = _set_meta(page, "kirocrew-mascot", "on" if mascot else "off")
+    page = _set_meta(page, "kirocrew-logo", logo)
     return _TITLE.sub(lambda _m: f"<title>{escaped}</title>", page, count=1)
 
 
@@ -193,7 +209,14 @@ def _page_handler(
                 headers=headers,
             )
         template = entry.read_text(encoding="utf-8")
-        body = render_page(template, ctx.config.branding.product_name)
+        branding = ctx.config.branding
+        body = render_page(
+            template,
+            branding.product_name,
+            accent=branding.accent_color,
+            mascot=branding.mascot,
+            logo=branding.logo_url,
+        )
         return web.Response(text=body, content_type="text/html", charset="utf-8", headers=headers)
 
     return portal_page

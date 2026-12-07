@@ -237,13 +237,15 @@ html[data-font-family="mono"] [data-lexical-composer],html:not([data-font-family
 /* Kiro dark: accent FOREGROUND (icons, spinners, accent text) reads dull/blue as thin strokes at
    #8e48ff, so brighten the text-accent utility to Purple/300. Fills (bg-accent, e.g. buttons) are a
    separate utility and stay #8e48ff. More-specific rules (e.g. .nav-active .text-accent) still win. */
-[data-theme="kiro-dark"] .text-accent{color:#b07fff}
+[data-theme="kiro-dark"] .text-accent{color:var(--accent-text,#b07fff)}
 /* Kiro theme: selected nav item + session row = neutral surface (Prey/700) with purple text/icon,
    not a purple-tinted fill (Figma SessionTitle 2010:46988). Hover stays --bg-hover (Prey/750). */
-[data-theme="kiro-dark"] .nav-active,[data-theme="kiro-dark"] .session-row.session-active,[data-theme="kiro-dark"] .list-selected{background:#352f3d;color:#c19aff;border-color:#4a464f}
-[data-theme="kiro-dark"] .nav-active .text-accent{color:#c19aff}
-[data-theme="kiro-light"] .nav-active,[data-theme="kiro-light"] .session-row.session-active,[data-theme="kiro-light"] .list-selected{background:#d8d2e0;color:#723acc;border-color:#c4bcd0}
-[data-theme="kiro-light"] .nav-active .text-accent{color:#723acc}
+/* A white label's brand accent (whiteLabel/brandAccent.ts) sets the --nav-active-* and
+   --accent-text tokens; unbranded they are unset and these keep the stock Kiro literals. */
+[data-theme="kiro-dark"] .nav-active,[data-theme="kiro-dark"] .session-row.session-active,[data-theme="kiro-dark"] .list-selected{background:var(--nav-active-bg,#352f3d);color:var(--nav-active-fg,#c19aff);border-color:var(--nav-active-border,#4a464f)}
+[data-theme="kiro-dark"] .nav-active .text-accent{color:var(--nav-active-fg,#c19aff)}
+[data-theme="kiro-light"] .nav-active,[data-theme="kiro-light"] .session-row.session-active,[data-theme="kiro-light"] .list-selected{background:var(--nav-active-bg,#d8d2e0);color:var(--nav-active-fg,#723acc);border-color:var(--nav-active-border,#c4bcd0)}
+[data-theme="kiro-light"] .nav-active .text-accent{color:var(--nav-active-fg,#723acc)}
 /* Kiro light: the canvas is white and the app shell steps back. --bg is #ffffff so the chat
    transcript and every page read as the primary surface; the nav rail and the list cards (the
    sessions list and the Crew Members roster, both built from components/listShell) take --panel

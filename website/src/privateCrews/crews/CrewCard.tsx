@@ -72,6 +72,10 @@ export function CrewStateBadge({ crew }: { crew: Pick<Crew, 'state' | 'connected
   )
 }
 
+/** A phone finger's 44px target for the card's buttons; a pointer keeps the compact size. */
+const TAP = 'min-h-11 sm:min-h-0'
+const TAP_ICON = 'p-[14px] sm:p-[4px]'
+
 function Fact({ icon, label, value, title }: { icon: React.ReactNode; label: string; value: string; title?: string }) {
   return (
     <div className="min-w-0">
@@ -129,7 +133,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
         <Fact
           icon={<Activity className="lucide-inline" aria-hidden="true" />}
           label={i18nT('privateCrews.crew.activity')}
-          value={crew.last_activity_at ? ago(crew.last_activity_at) : i18nT('privateCrews.crew.never_active')}
+          value={up ? i18nT('privateCrews.crew.running_now') : crew.last_activity_at ? ago(crew.last_activity_at) : i18nT('privateCrews.crew.never_active')}
           title={when(crew.last_activity_at)}
         />
         <Fact
@@ -141,28 +145,30 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
           <Fact
             icon={<Share2 className="lucide-inline" aria-hidden="true" />}
             label={i18nT('privateCrews.crew.sharing')}
-            value={shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.not_shared')}
+            value={crew.access === 'teammate'
+              ? (ownerName ? i18nT('privateCrews.crew.shared_with_you_by', { name: ownerName }) : i18nT('privateCrews.crew.shared_with_you'))
+              : shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.not_shared')}
           />
         )}
         {crew.profile_id && (
-          <Fact icon={<Server className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.runs_on')} value={profileName || crew.profile_id} />
+          <Fact icon={<Server className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.sandbox')} value={profileName || crew.profile_id} />
         )}
       </div>
       <div className="mt-auto flex items-center gap-2 border-t border-border pt-3">
-        <Btn primary disabled={!can.open || busy !== null} busy={busy === 'open'} onClick={() => onAction('open')} data-testid="crew-open">
+        <Btn primary disabled={!can.open || busy !== null} busy={busy === 'open'} onClick={() => onAction('open')} data-testid="crew-open" className={TAP}>
           <ExternalLink className="lucide-inline" aria-hidden="true" />
-          {i18nT('privateCrews.crew.open')}
+          {stopped ? i18nT('privateCrews.crew.start_and_open') : i18nT('privateCrews.crew.open')}
         </Btn>
         {stopped ? (
           can.start && (
-            <Btn disabled={busy !== null} busy={busy === 'start'} onClick={() => onAction('start')} data-testid="crew-start">
+            <Btn className={TAP} disabled={busy !== null} busy={busy === 'start'} onClick={() => onAction('start')} data-testid="crew-start">
               <Play className="lucide-inline" aria-hidden="true" />
               {i18nT('privateCrews.crew.start')}
             </Btn>
           )
         ) : (
           can.stop && (
-            <Btn disabled={busy !== null || crew.state === 'stopping'} busy={busy === 'stop'} onClick={() => onAction('stop')} data-testid="crew-stop">
+            <Btn className={TAP} disabled={busy !== null || crew.state === 'stopping'} busy={busy === 'stop'} onClick={() => onAction('stop')} data-testid="crew-stop">
               <Square className="lucide-inline" aria-hidden="true" />
               {i18nT('privateCrews.crew.stop')}
             </Btn>
@@ -170,13 +176,13 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
         )}
         <span className="flex-1" />
         {can.share && (
-          <IconButton aria-label={i18nT('privateCrews.crew.share')} title={i18nT('privateCrews.crew.share')} onClick={() => onAction('share')} data-testid="crew-share">
+          <IconButton aria-label={i18nT('privateCrews.crew.share')} title={i18nT('privateCrews.crew.share')} onClick={() => onAction('share')} data-testid="crew-share" className={TAP_ICON}>
             <Share2 size={15} />
           </IconButton>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <IconButton aria-label={i18nT('privateCrews.crew.actions', { name: crew.name })} data-testid="crew-menu">
+            <IconButton aria-label={i18nT('privateCrews.crew.actions', { name: crew.name })} data-testid="crew-menu" className={TAP_ICON}>
               <MoreHorizontal size={15} />
             </IconButton>
           </DropdownMenuTrigger>

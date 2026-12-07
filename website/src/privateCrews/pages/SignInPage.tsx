@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import { ArrowRight, FlaskConical, LogIn } from 'lucide-react'
-import { LookingGhost } from '../../assets/onboarding/LookingGhost'
+import { OrgMark } from '../GhostLoader'
 import { Btn, Input } from '../../components/ui'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
@@ -79,7 +79,7 @@ export function SignInPage({ info }: { info: ServerInfo }) {
       }}
     >
       <GateHeading
-        mark={<LookingGhost size={64} />}
+        mark={<OrgMark size={64} />}
         eyebrow={i18nT('privateCrews.signIn.eyebrow')}
         title={i18nT('privateCrews.signIn.title')}
         hint={i18nT('privateCrews.signIn.hint')}

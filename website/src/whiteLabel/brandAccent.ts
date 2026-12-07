@@ -15,6 +15,13 @@
  * - `--accent-subtle` / `--accent-glow` are the brand colour at the alphas the
  *   stock palettes use (dark .2 / .35, light .12 / .18).
  * - `--ring` is `--accent`, which already clears 3:1 for a focus ring.
+ * - `--accent-text` is accent-coloured TEXT: the brand colour mixed toward
+ *   white (dark) or black (light) until it reads at WCAG 4.5:1, for the places
+ *   the stock Kiro palettes print accent text in a literal tint
+ *   (`styles/chat-transcript.css`), which fall back to those literals unbranded.
+ * - `--nav-active-bg` / `--nav-active-border` tint the selected nav row and
+ *   list row with the brand colour, and `--nav-active-fg` is `--accent-text`,
+ *   so a branded rail's active row is the brand's, not the stock lavender.
  * Every value is concrete: Tailwind wraps a token in its own `color-mix()` for
  * the `/40`-style utilities, and a nested `color-mix` does not survive that
  * (see `hooks/themeCss.ts`).
@@ -40,7 +47,7 @@
  *
  * Spec: docs/system-specs/modules/white-label.md ("Frontend").
  */
-import { deriveBrandAccent, type BrandAccentFamily, type BrandAccentMode } from './brandAccentCore'
+import { deriveBrandAccent, rgbContrast, type BrandAccentFamily, type BrandAccentMode } from './brandAccentCore'
 
 export {
   BRAND_ACCENT_MIN_CONTRAST,
@@ -59,8 +66,48 @@ const MODE_SELECTOR: Record<BrandAccentMode, string> = {
   light: `html[data-mode="light"]${NOT_HIGH_CONTRAST}`,
 }
 
-function block(mode: BrandAccentMode, family: BrandAccentFamily): string {
-  const body = Object.entries(family).map(([k, v]) => `${k}:${v}`).join(';')
+/** The backgrounds accent text sits on, per mode: the rail and its active row. */
+const TEXT_BACKGROUND: Record<BrandAccentMode, [number, number, number]> = {
+  dark: [0x2c, 0x2a, 0x31],
+  light: [0xf0, 0xf0, 0xf0],
+}
+const TEXT_MIN_CONTRAST = 4.5
+
+function hexRgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+function mix(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t)) as [number, number, number]
+}
+
+const toHex = (rgb: [number, number, number]) => `#${rgb.map(c => c.toString(16).padStart(2, '0')).join('')}`
+
+/** The brand colour as text: mixed toward white (dark) or black (light) until it reads at 4.5:1. */
+export function brandAccentText(color: string, mode: BrandAccentMode): string {
+  const brand = hexRgb(color)
+  const toward: [number, number, number] = mode === 'dark' ? [255, 255, 255] : [0, 0, 0]
+  for (let step = 0; step <= 20; step++) {
+    const next = mix(brand, toward, step / 20)
+    if (rgbContrast(next, TEXT_BACKGROUND[mode]) >= TEXT_MIN_CONTRAST) return toHex(next)
+  }
+  return toHex(toward)
+}
+
+function navTokens(color: string, mode: BrandAccentMode): Record<string, string> {
+  const [r, g, b] = hexRgb(color)
+  const text = brandAccentText(color, mode)
+  return {
+    '--accent-text': text,
+    '--nav-active-fg': text,
+    '--nav-active-bg': `rgba(${r},${g},${b},${mode === 'dark' ? 0.22 : 0.14})`,
+    '--nav-active-border': `rgba(${r},${g},${b},${mode === 'dark' ? 0.34 : 0.26})`,
+  }
+}
+
+function block(mode: BrandAccentMode, family: BrandAccentFamily, extra: Record<string, string> = {}): string {
+  const body = Object.entries({ ...family, ...extra }).map(([k, v]) => `${k}:${v}`).join(';')
   return `${MODE_SELECTOR[mode]}{${body}}`
 }
 
@@ -69,7 +116,8 @@ export function brandAccentCss(color: unknown): string | null {
   const dark = deriveBrandAccent(color, 'dark')
   const light = deriveBrandAccent(color, 'light')
   if (!dark || !light) return null
-  return `${block('dark', dark)}\n${block('light', light)}`
+  const hex = String(color)
+  return `${block('dark', dark, navTokens(hex, 'dark'))}\n${block('light', light, navTokens(hex, 'light'))}`
 }
 
 /**

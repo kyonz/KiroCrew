@@ -5,52 +5,49 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useNavigate } from 'react-router-dom'
 import { Ghost, Plus, X } from 'lucide-react'
 import { FirstRunConfetti } from '../../components/FirstRunConfetti'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { Btn, ContentSkeleton, EmptyState, FilteredEmpty, IconButton, PageHeader, PanelSectionHeader, SearchInput, SendBtn } from '../../components/ui'
+import { Btn, FilteredEmpty, IconButton, PanelSectionHeader, SearchInput } from '../../components/ui'
 import { copyToClipboard } from '../../utils/clipboard'
-import { safeGetItem, safeRemoveItem } from '../../utils/safeStorage'
+import { safeGetItem, safeRemoveItem, safeSetItem } from '../../utils/safeStorage'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
-import { settingsPath } from '../routes'
+import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../art'
 import type { Crew, Member } from '../types'
 import { CrewCard, type CrewAction } from '../crews/CrewCard'
 import { CreateCrewDialog, RenameCrewDialog, RunAsDialog } from '../crews/CrewDialogs'
 import { ShareDialog } from '../crews/ShareDialog'
 import { PopupBlocked, TRANSITIONAL, claimFirstRunning, crewLink, isUp, openCrewInBrowser } from '../crews/crewModel'
 import { FIRST_RUN_KEY } from './SetupPage'
+import { SETUP_DISMISSED_KEY, SetupChecklist, useSetupSteps } from './SetupChecklist'
 
 const GRID = 'grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]'
 
-interface CelebrationProps {
-  title: string
-  body: string
-  onDismiss: () => void
-  action?: { label: string; onClick: () => void }
-}
-
-function Celebration({ title, body, onDismiss, action }: CelebrationProps) {
+/**
+ * A Crew of the person's own came up for the first time: the dashboard's
+ * first-run ghost with its burst of confetti, centred so the burst has room
+ * on either side at any width.
+ */
+function Celebration({ title, body, onDismiss }: { title: string; body: string; onDismiss: () => void }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      className="relative mb-4 flex items-center gap-4 rounded-xl border border-accent-subtle bg-card p-4"
+      className="relative mb-5 flex flex-col items-center gap-2 rounded-xl border border-accent-subtle bg-card px-4 pb-4 pt-5 text-center"
       role="status"
       data-testid="crews-celebration"
     >
       <FirstRunConfetti />
-      <div className="min-w-0 flex-1">
-        <div className="text-base font-semibold text-text-strong">{title}</div>
-        <div className="mt-0.5 text-[13px] text-muted">{body}</div>
-      </div>
-      {action && <Btn primary onClick={action.onClick}>{action.label}</Btn>}
-      <IconButton aria-label={i18nT('privateCrews.common.dismiss')} onClick={onDismiss}><X size={14} /></IconButton>
+      <div className="text-base font-semibold text-text-strong">{title}</div>
+      <div className="text-[13px] text-muted">{body}</div>
+      <span className="absolute right-2 top-2">
+        <IconButton aria-label={i18nT('privateCrews.common.dismiss')} onClick={onDismiss}><X size={14} /></IconButton>
+      </span>
     </motion.div>
   )
 }
@@ -72,9 +69,17 @@ export function CrewsPage({ member }: { member: Member }) {
   const [busy, setBusy] = useState<{ id: string; action: CrewAction } | null>(null)
   const [actionError, setActionError] = useState('')
   const [welcome, setWelcome] = useState(() => safeGetItem(FIRST_RUN_KEY) === '1')
+  const [setupDismissed, setSetupDismissed] = useState(() => safeGetItem(SETUP_DISMISSED_KEY) === '1')
   const [celebrate, setCelebrate] = useState<Crew | null>(null)
-  const navigate = useNavigate()
-  const dismissWelcome = () => { safeRemoveItem(FIRST_RUN_KEY); setWelcome(false) }
+  const admin = member.role === 'admin'
+  const steps = useSetupSteps(crews.data?.length ?? 0, () => setCreating(true))
+  const showSetup = admin && !setupDismissed && steps !== null && steps.some(s => !s.done)
+  const dismissSetup = () => {
+    safeRemoveItem(FIRST_RUN_KEY)
+    safeSetItem(SETUP_DISMISSED_KEY, '1')
+    setWelcome(false)
+    setSetupDismissed(true)
+  }
   const wasUp = useRef(new Map<string, boolean>())
 
   // A Crew of the person's own coming up while the page watches: the first
@@ -123,7 +128,11 @@ export function CrewsPage({ member }: { member: Member }) {
       if (action === 'open') {
         const answer = await openCrewInBrowser(crew)
         if (answer) void refresh()
-      } else if (action === 'start') replace(await portalApi.startCrew(crew.id))
+      } else if (action === 'start') {
+        // The card says Starting the moment it is pressed; the answer replaces it.
+        replace({ ...crew, state: 'starting', state_detail: '' })
+        replace(await portalApi.startCrew(crew.id))
+      }
       else if (action === 'stop') replace(await portalApi.stopCrew(crew.id))
       else if (action === 'restart') replace(await portalApi.restartCrew(crew.id))
       else if (action === 'delete') {
@@ -132,6 +141,7 @@ export function CrewsPage({ member }: { member: Member }) {
         notify(i18nT('privateCrews.crew.deleted', { name: crew.name }))
       }
     } catch (err) {
+      if (action === 'start') replace(crew)
       if (err instanceof PopupBlocked) notify(i18nT('privateCrews.crew.popup_blocked'))
       else setActionError(errorText(err, i18nT('privateCrews.crew.action_failed', { name: crew.name })))
     } finally {
@@ -153,24 +163,39 @@ export function CrewsPage({ member }: { member: Member }) {
     if (ok) void run(crew, 'restart')
   }
 
+  const noProfiles = profiles.isSuccess && profiles.data.profiles.length === 0
+  const running = all.filter(isUp).length
+  const newCrew = (
+    <Btn
+      primary
+      onClick={() => setCreating(true)}
+      disabled={noProfiles}
+      title={noProfiles ? i18nT('privateCrews.crews.no_profiles') : undefined}
+      data-testid="new-crew"
+      className="shrink-0"
+    >
+      <Plus className="lucide-inline" aria-hidden="true" />
+      {i18nT('privateCrews.crews.new')}
+    </Btn>
+  )
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="crews-page">
-      <PageHeader title={i18nT('privateCrews.crews.title')} subtitle={i18nT('privateCrews.crews.subtitle')} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 sm:px-6">
+    // One scroller for the whole page, header included: the celebration's
+    // confetti then flies over the header instead of being cut at its edge.
+    <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="crews-page">
+      <PortalPageHeader
+        art={ART.crews}
+        icon={<Ghost />}
+        title={i18nT('privateCrews.crews.title')}
+        subtitle={i18nT('privateCrews.crews.subtitle')}
+        actions={newCrew}
+      />
+      <div className="px-4 md:px-6">
         <AnimatePresence>
-          {welcome && (
-            <Celebration
-              key="welcome"
-              title={i18nT('privateCrews.crews.welcome_title')}
-              body={i18nT('privateCrews.crews.welcome_body')}
-              onDismiss={dismissWelcome}
-              action={member.role === 'admin' ? {
-                label: i18nT('privateCrews.crews.welcome_action'),
-                onClick: () => { dismissWelcome(); navigate(settingsPath('sign_in')) },
-              } : undefined}
-            />
+          {showSetup && steps && (
+            <SetupChecklist key="setup" steps={steps} celebrate={welcome} onDismiss={dismissSetup} />
           )}
-          {celebrate && !welcome && (
+          {celebrate && !(showSetup && welcome) && (
             <Celebration
               key="first-running"
               title={i18nT('privateCrews.crews.first_up_title', { name: celebrate.name })}
@@ -179,36 +204,45 @@ export function CrewsPage({ member }: { member: Member }) {
             />
           )}
         </AnimatePresence>
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          {all.length > 0 && (
+        {all.length > 0 && (
+          <StatRow
+            stats={[
+              { label: i18nT('privateCrews.crews.stat_total'), value: all.length },
+              { label: i18nT('privateCrews.crews.stat_running'), value: running, tone: running ? 'ok' : undefined },
+              { label: i18nT('privateCrews.crews.stat_team'), value: all.filter(c => c.kind === 'team').length },
+              { label: i18nT('privateCrews.crews.stat_shared'), value: all.filter(c => c.access === 'teammate').length, accent: true },
+            ]}
+          />
+        )}
+        {all.length > 0 && (
+          <div className="mb-4 flex items-center gap-2">
             <SearchInput
-              className="w-[240px]"
+              className="min-w-0 flex-1 sm:max-w-[280px]"
               placeholder={i18nT('privateCrews.crews.filter')}
               aria-label={i18nT('privateCrews.crews.filter')}
               value={filter}
               onChange={e => setFilter(e.target.value)}
             />
-          )}
-          <span className="flex-1" />
-          <SendBtn onClick={() => setCreating(true)} data-testid="new-crew" className="shrink-0">
-            <Plus className="lucide-inline" aria-hidden="true" />
-            {i18nT('privateCrews.crews.new')}
-          </SendBtn>
-        </div>
-        <ErrorNotice message={actionError} onDismiss={() => setActionError('')} className="mb-3" askAgent />
-        {crews.isPending ? <ContentSkeleton rows={4} /> : crews.isError ? (
+          </div>
+        )}
+        {noProfiles && !admin && <ErrorNotice variant="inline" impact="partial" message={i18nT('privateCrews.crews.no_profiles')} className="mb-3" noHandoffReason="the portal runs no agent" />}
+        <ErrorNotice message={actionError} onDismiss={() => setActionError('')} className="mb-3" noHandoffReason="the portal runs no agent" />
+        {crews.isPending ? <CardSkeletons count={3} grid /> : crews.isError ? (
           <ErrorNotice
             message={errorText(crews.error, i18nT('privateCrews.crews.load_failed'))}
-            askAgent
+            noHandoffReason="the portal runs no agent"
             actions={<Btn onClick={() => { void crews.refetch() }}>{i18nT('privateCrews.common.retry')}</Btn>}
           />
         ) : all.length === 0 ? (
-          <EmptyState
-            icon={<Ghost size={28} />}
-            title={i18nT('privateCrews.crews.empty_title')}
-            subtitle={i18nT('privateCrews.crews.empty_body')}
-            action={<SendBtn onClick={() => setCreating(true)}><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.crews.new')}</SendBtn>}
-          />
+          showSetup ? null : (
+            <PortalEmpty
+              art={ART.crews}
+              icon={<Ghost size={28} />}
+              title={i18nT('privateCrews.crews.empty_title')}
+              body={i18nT('privateCrews.crews.empty_body')}
+              action={newCrew}
+            />
+          )
         ) : groups.length === 0 ? (
           <FilteredEmpty query={filter} onClear={() => setFilter('')} />
         ) : (

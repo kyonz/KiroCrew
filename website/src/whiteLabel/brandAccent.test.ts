@@ -7,6 +7,7 @@ import {
   applyBrandAccent,
   applyBrandAccentFromMeta,
   brandAccentCss,
+  brandAccentText,
   deriveBrandAccent,
   type BrandAccentMode,
 } from './brandAccent'
@@ -160,5 +161,23 @@ describe('applyBrandAccentFromMeta', () => {
     meta('red;}html{filter:invert(1)')
     expect(applyBrandAccentFromMeta()).toBe(false)
     expect(document.getElementById(BRAND_ACCENT_STYLE_ID)).toBeNull()
+  })
+})
+
+describe('brandAccentCss nav tokens', () => {
+  it('paints the active nav row and accent text from the brand colour, readable in each mode', () => {
+    const css = brandAccentCss('#0F766E')!
+    const [dark, light] = css.split('\n')
+    expect(dark).toContain('--nav-active-bg:rgba(15,118,110,0.22)')
+    expect(light).toContain('--nav-active-bg:rgba(15,118,110,0.14)')
+    expect(dark).toMatch(/--accent-text:#[0-9a-f]{6}/)
+    expect(dark).not.toContain('color-mix')
+  })
+
+  it('lightens accent text for dark mode and keeps a dark brand for light mode', () => {
+    expect(brandAccentText('#0f766e', 'light')).toBe('#0f766e')
+    const dark = brandAccentText('#0f766e', 'dark')
+    expect(dark).not.toBe('#0f766e')
+    expect(Number.parseInt(dark.slice(1, 3), 16)).toBeGreaterThan(0x0f)
   })
 })

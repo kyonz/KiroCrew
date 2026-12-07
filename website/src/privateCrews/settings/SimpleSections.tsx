@@ -4,7 +4,7 @@
  * JSON editor for a section this portal has no form for.
  */
 import { useEffect, useState } from 'react'
-import { SettingsCard, SettingsField, SettingsSection, SettingsToggle } from '../../components/settings'
+import { SettingsCard, SettingsField, SettingsToggle } from '../../components/settings'
 import { LookingGhost } from '../../assets/onboarding/LookingGhost'
 import { BrandingValueProvider } from '../../hooks/useBranding'
 import { STOCK_WHITE_LABEL } from '../../whiteLabel/whiteLabel'
@@ -15,7 +15,7 @@ import { i18nT } from '../../i18n/t'
 import { safeLogoUrl } from '../branding'
 import { deriveBrandAccent } from '../../whiteLabel/brandAccent'
 import { useTheme } from '../../hooks/useTheme'
-import { NumberField, SectionFrame, TextField } from './fields'
+import { NumberField, PortalSettingsSection, SectionFrame, TextField } from './fields'
 import { type Doc, str, useSectionEditor } from './useSectionEditor'
 
 const HEX = /^#[0-9a-fA-F]{6}$/
@@ -106,7 +106,7 @@ export function ServerSection({ bootstrap }: { bootstrap: Record<string, unknown
   const shown = BOOTSTRAP_KEYS.filter(k => bootstrap[k] !== undefined && bootstrap[k] !== null && bootstrap[k] !== '')
   return (
     <div className="pb-8" data-testid="settings-section">
-      <SettingsSection title={i18nT('privateCrews.settingsNav.server')} description={i18nT('privateCrews.serverSettings.body')}>
+      <PortalSettingsSection title={i18nT('privateCrews.settingsNav.server')} description={i18nT('privateCrews.serverSettings.body')}>
         <SettingsCard>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[minmax(140px,max-content)_minmax(0,1fr)]">
             {shown.map(k => (
@@ -118,7 +118,7 @@ export function ServerSection({ bootstrap }: { bootstrap: Record<string, unknown
           </dl>
         </SettingsCard>
         <p className="mt-2 px-4 text-[12px] text-muted">{i18nT('privateCrews.serverSettings.restart_hint')}</p>
-      </SettingsSection>
+      </PortalSettingsSection>
     </div>
   )
 }

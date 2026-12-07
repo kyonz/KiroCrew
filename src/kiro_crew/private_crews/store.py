@@ -101,6 +101,9 @@ DESIRED_STOPPED = "stopped"
 CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "failed")
 GRANTEE_MEMBER = "member"
 GRANTEE_GROUP = "group"
+#: A pending share to an email nobody signs in with yet; it grants nothing until
+#: :meth:`Store.claim_email_shares` turns it into a member share at a verified sign-in.
+GRANTEE_EMAIL = "email"
 WORK_STATES = ("queued", "claimed", "done", "failed")
 _LOST_DETAIL = "the runner took this work and never reported back"
 
@@ -761,6 +764,10 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
                 )
             row = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
         return _member(row)
+
+    def touch_member(self, member_id: str) -> None:
+        """Record that ``member_id`` signed in now, whichever way they did."""
+        self._run("UPDATE members SET last_seen_at = ? WHERE id = ?", (self.clock(), member_id))
 
     def member(self, member_id: str) -> Optional[Member]:
         row = self._one("SELECT * FROM members WHERE id = ?", (member_id,))
@@ -1522,8 +1529,15 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
         )
 
     def audit_entries(
-        self, *, before_id: int = 0, limit: int = 100, target: str = ""
+        self,
+        *,
+        before_id: int = 0,
+        limit: int = 100,
+        target: str = "",
+        actor: str = "",
+        action_prefix: str = "",
     ) -> list[AuditEntry]:
+        """A page of the audit log, newest first; ``action_prefix`` is e.g. ``"crew."``."""
         limit = max(1, min(limit, AUDIT_PAGE_MAX))
         clauses: list[str] = []
         args: list[Any] = []
@@ -1533,6 +1547,12 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
         if target:
             clauses.append("target = ?")
             args.append(target)
+        if actor:
+            clauses.append("actor = ?")
+            args.append(actor)
+        if action_prefix:
+            clauses.append("substr(action, 1, ?) = ?")
+            args.extend((len(action_prefix), action_prefix))
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = self._all(f"SELECT * FROM audit{where} ORDER BY id DESC LIMIT ?", (*args, limit))
         return [

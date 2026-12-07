@@ -190,7 +190,7 @@ def cmd_registration_token(args: argparse.Namespace) -> int:
         store.close()
     print("Run this on the machine that will run Crews (the token works once):")
     print()
-    print(f"  {runner_command(config.public_url, token)}")
+    print(f"  {runner_command(config.public_url, token, labels=labels)}")
     return 0
 
 

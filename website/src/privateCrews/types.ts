@@ -73,7 +73,8 @@ export interface Crew {
   last_activity_at: number | null
 }
 
-export interface Share { id: string; grantee_type: 'member' | 'email' | 'group'; grantee: string; label: string; created_at: number }
+/** A grant of a Crew; `member` names the person a member grant points at. An `email` grant waits for that address's first sign-in. */
+export interface Share { id: string; grantee_type: 'member' | 'email' | 'group'; grantee: string; label: string; created_at: number; member?: Person }
 
 export interface Directory { members: Person[]; groups: string[] }
 
