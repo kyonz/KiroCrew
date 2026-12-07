@@ -15,7 +15,11 @@ Every sandbox backend starts this with the launch environment of spec section 4
 4. writes the relay settings through the locked config writer:
    ``tunnel.relay_enabled``, ``tunnel.relay_lease_url`` (``<url>/cps``),
    ``tunnel.relay_lease_credential`` and ``tunnel.relay_lease_token_type``
-   (``API_KEY``);
+   (``API_KEY``); in the same write, the organization's branding from the
+   server's public ``/api/v1/info`` (``dashboard.white_label`` and its
+   ``managed_fields``) and the consoles the launch contract allows to embed the
+   Crew (``dashboard.embedding``), both from :mod:`.join_seed`, so an
+   organization's change reaches the Crew at its next start;
 5. runs ``kirocrew gateway`` in the foreground with ``KIROCREW_RELAY_LEASE_HOSTS``
    naming the server and, for a team Crew, ``KIROCREW_SHARED_CREW_PREVIEW=1``, and
    with the key taken out of its environment. On POSIX the gateway replaces this
@@ -38,6 +42,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
+from kiro_crew.private_crews.sandboxes import join_seed
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
@@ -126,12 +131,23 @@ def _first_run_config(environ: Mapping[str, str]) -> dict[str, Any]:
     return {"agent": agent}
 
 
-def write_config(launch: Launch, environ: Mapping[str, str]) -> None:
-    """Seed a first run, then set the relay settings, under the config lock."""
+def write_config(
+    launch: Launch,
+    environ: Mapping[str, str],
+    branding: Optional[join_seed.PreparedBranding] = None,
+) -> None:
+    """Seed a first run, then set the relay, branding and embedding, under the config lock.
+
+    *branding* ``None`` (the server's branding could not be read) leaves
+    ``dashboard.white_label`` as it is. A logo it stored that the config did not
+    take is removed; once it is taken, the logos it replaced are.
+    """
     from kiro_crew.config.loader import update_config_locked
 
     path = launch.home / "config.json"
     first_run = not path.exists()
+    origins = join_seed.embedding_origins(environ)
+    previous_logo = [""]
 
     def mutate(current: dict) -> dict:
         if first_run and not current:
@@ -147,9 +163,24 @@ def write_config(launch: Launch, environ: Mapping[str, str]) -> None:
                 "relay_lease_token_type": TOKEN_TYPE_API_KEY,
             }
         )
+        if branding is not None:
+            previous_logo[0] = join_seed.apply_branding(current, branding)
+        if origins is not None:
+            join_seed.apply_embedding(current, origins)
         return current
 
-    update_config_locked(path, mutate=mutate)
+    logo = branding.logo if branding is not None else None
+    if logo is None:
+        update_config_locked(path, mutate=mutate)
+        return
+    from kiro_crew.white_label import assets
+
+    try:
+        update_config_locked(path, mutate=mutate)
+    except BaseException:
+        assets.remove_other_assets("logo", keep=previous_logo[0])
+        raise
+    assets.remove_other_assets("logo", keep=logo)
 
 
 def gateway_env(launch: Launch, environ: Mapping[str, str]) -> dict[str, str]:
@@ -205,6 +236,7 @@ def main(
     *,
     environ: Optional[Mapping[str, str]] = None,
     exec_: Callable[[list[str], dict[str, str]], int] = _exec,
+    fetch: join_seed.Fetch = join_seed.http_get,
 ) -> int:
     args = build_parser().parse_args(argv)
     extra = [a for a in args.gateway_args if a != "--"]
@@ -219,7 +251,7 @@ def main(
     os.environ.pop(ENV_KEY, None)
     try:
         store_key(launch)
-        write_config(launch, env_in)
+        write_config(launch, env_in, join_seed.prepare_branding(launch.url, fetch))
     except Exception as exc:  # noqa: BLE001 - reported by kind; the key never prints
         print(
             f"kirocrew private-crews join: could not prepare the data home ({type(exc).__name__})",

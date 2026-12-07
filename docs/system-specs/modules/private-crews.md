@@ -235,10 +235,41 @@ first run it seeds `agent.sandbox: auto`, plus the unsandboxed opt-in only when
 `KIROCREW_ALLOW_UNSANDBOXED=1`. It then sets `tunnel.relay_enabled`,
 `tunnel.relay_lease_url` (`<public_url>/cps`), `tunnel.relay_lease_credential`
 (that `secret://` reference) and `tunnel.relay_lease_token_type` (`API_KEY`)
-through the locked config writer, and runs `kirocrew gateway` in the foreground
+through the locked config writer, and in the same write seeds the organization's
+branding and embedding (below). It then runs `kirocrew gateway` in the foreground
 with the key removed from its environment, `KIROCREW_RELAY_LEASE_HOSTS` naming
 the server and, for a team Crew, `KIROCREW_SHARED_CREW_PREVIEW=1`. It never prints
 the key.
+
+What `join` seeds on every start (`sandboxes.join_seed`), each from the
+least-privileged place that carries it:
+
+* **Branding**, from the public `GET /api/v1/info` (cosmetic fields only, bounded
+  read, no redirects, 10 s). It maps onto `dashboard.white_label`: `product_name`
+  (the stock name becomes no name), `short_name`, `accent_color` → `theme_color`,
+  `lock_theme`, `hidden_surfaces`, `support_url`, `show_powered_by`, and the logo,
+  fetched from `logo_url` (a path on the server, or `https://`) and stored through
+  the white-label asset store (`write_asset`: sniffed, capped, never SVG). A field
+  the answer leaves out (an older server) is neither written nor managed; a value
+  the Crew's own rule refuses is skipped with a warning. Every field written is
+  listed in `managed_fields`: **the organization's value wins**, the owner routes
+  refuse it with 409 `white_label_managed`, and Settings > Branding shows it
+  read-only ([white-label](white-label.md)). A server that cannot be read leaves
+  the Crew's branding untouched; a logo that cannot be fetched or is refused
+  keeps the stored one.
+* **Embedding**, from `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS`, never from `info`:
+  which consoles may frame a Crew is an access decision, so it travels only in
+  the launch contract to the organization's own sandbox. `join` sets
+  `dashboard.embedding.enabled` and `allowed_origins` to exactly that list (off
+  when it is empty) and leaves `components` and `allow_theme_overrides` to the
+  owner. Each origin is re-checked with the Crew's own rule
+  (`kiro_crew.embedding.origins`), so a bad value can only narrow. This is the
+  least-privilege choice: the Crew allows framing by no origin the organization
+  did not list, an origin the owner added by hand does not survive a restart, and
+  without the variable (an older server) the section is left as it was.
+
+Both are read on every start, so a rename or a removed console reaches every
+hosted Crew at its next restart, and neither stops a Crew from starting.
 
 | Backend | Module | How a Crew runs |
 |---|---|---|
@@ -360,13 +391,13 @@ and `show_powered_by`, each validated with the Crew's own white-label rule
 accepts. Every key is optional and an older file reads as before. The portal
 uses them too: the logo, a support link in the sidebar and on the sign-in page,
 and a "powered by" credit when `show_powered_by` is on and the product is
-renamed.
+renamed. `join` carries them to every hosted Crew (section 4).
 
 `embedding.allowed_origins` lists the consoles that may embed this server's
 Crews, validated by `kiro_crew.embedding.origins` (the Crew's own rule: scheme,
 host and port only, `https` unless loopback). It feeds the portal's
 `frame-ancestors`, the embedded `open`, the viewer leg's revocation check, and
-the launch contract.
+the launch contract, so a hosted Crew allows exactly these origins.
 
 ### Assembly (`private_crews.server`)
 
