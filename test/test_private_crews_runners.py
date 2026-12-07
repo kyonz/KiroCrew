@@ -15,6 +15,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from kiro_crew.private_crews import run_as as run_as_rules
 from kiro_crew.private_crews.config import parse_config
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes import base
@@ -33,6 +34,8 @@ pytestmark = pytest.mark.asyncio
 
 ISSUER = "https://crews.example.com"
 MODEL_SECRET = "model-secret-value-123"
+BOT_KEY = "runner-bot-kiro-key-456"
+OWNER_KEY = "runner-owner-kiro-key-789"
 
 
 class Clock:
@@ -64,6 +67,11 @@ def _config(tmp_path: Path) -> Any:
                         "runner": {"labels": ["gpu"]},
                     },
                     {"id": "any", "backend": "runner", "image": "ghcr.io/example/crew:1"},
+                ]
+            },
+            "run_as": {
+                "service_accounts": [
+                    {"id": "bot", "name": "Bot", "env": {"KIRO_API_KEY": "env:PC_TEST_RUNNER_BOT"}}
                 ]
             },
         },
@@ -137,9 +145,14 @@ class World:
         assert status == 200, body
         return body["runner_id"], body["runner_token"]
 
-    def crew(self, profile: str = "std") -> Crew:
+    def crew(self, profile: str = "std", run_as: str = "owner") -> Crew:
         crew = self.store.create_crew(
-            name="c", kind="team", owner_id=self.owner.id, profile_id=profile, max_per_owner=50
+            name="c",
+            kind="team",
+            owner_id=self.owner.id,
+            profile_id=profile,
+            max_per_owner=50,
+            run_as=run_as,
         )
         return self.store.update_crew(crew.id, desired="running")
 
@@ -147,13 +160,17 @@ class World:
         async def never() -> str:
             raise AssertionError("the runner backend must not mint a key")
 
+        async def never_identity() -> dict[str, str]:
+            raise AssertionError("the runner backend must not resolve an identity")
+
         profile = self.ctx.config.profile(crew.profile_id)
-        return LaunchSpec.build(self.ctx.config, crew, profile, never)
+        return LaunchSpec.build(self.ctx.config, crew, profile, never, never_identity)
 
 
 @pytest.fixture(autouse=True)
 def _model_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PC_TEST_RUNNER_SECRET", MODEL_SECRET)
+    monkeypatch.setenv("PC_TEST_RUNNER_BOT", BOT_KEY)
 
 
 async def test_a_registration_token_registers_one_runner_and_is_audited(tmp_path: Path) -> None:
@@ -398,3 +415,53 @@ async def test_an_offline_runner_holds_its_crews_and_destroy_queues_a_delete(
         await world.backend.destroy(crew, profile)
         assert world.store.work_for_crew(crew.id)[0].action == "delete"
         del runner_id
+
+
+async def _claim_start(world: World, crew: Crew) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The queued payload and the claimed poll answer of one ``start``."""
+    _, token = await world.register("a", ["gpu"])
+    report = await world.backend.ensure_running(
+        crew, world.ctx.config.profile("std"), world.launch(crew)
+    )
+    world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+    payload = world.store.work_for_crew(crew.id)[0].payload
+    status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+    assert status == 200
+    return payload, answer
+
+
+@pytest.mark.parametrize("run_as, expected", [("owner", OWNER_KEY), ("service:bot", BOT_KEY)])
+async def test_the_identity_travels_in_the_claimed_secrets_only(
+    tmp_path: Path, run_as: str, expected: str
+) -> None:
+    async with World(tmp_path) as world:
+        run_as_rules.store_member_key(world.ctx, world.owner, OWNER_KEY)
+        crew = world.crew(run_as=run_as)
+        payload, answer = await _claim_start(world, crew)
+        marker = f"owner:{world.owner.id}" if run_as == "owner" else run_as
+        assert payload["env"][base.ENV_RUN_AS] == marker
+        assert "KIRO_API_KEY" not in payload["env"] and expected not in str(payload)
+        (item,) = answer["work"]
+        assert item["secrets"]["KIRO_API_KEY"] == expected
+        assert item["payload"]["env"][base.ENV_RUN_AS] == marker
+        world.store._db.execute("PRAGMA wal_checkpoint(FULL)")
+        raw = b"".join(p.read_bytes() for p in tmp_path.glob("state.db*"))
+        assert expected.encode() not in raw
+
+
+async def test_an_identity_that_cannot_be_resolved_fails_the_work_without_a_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PC_TEST_RUNNER_BOT")
+    async with World(tmp_path) as world:
+        crew = world.crew(run_as="service:bot")
+        _payload, answer = await _claim_start(world, crew)
+        assert answer["work"] == []
+        (work,) = world.store.work_for_crew(crew.id)
+        assert work.state == "failed"
+        assert "service account Bot" in work.result["detail"]
+        assert "PC_TEST_RUNNER_BOT" in work.result["detail"]
+        assert world.store._one("SELECT 1 FROM crew_keys WHERE crew_id = ?", (crew.id,)) is None
+        placed = world.store.crew(crew.id)
+        report = await world.backend.status(placed, world.ctx.config.profile("std"))
+        assert report.state == base.SANDBOX_FAILED and "Bot" in report.detail

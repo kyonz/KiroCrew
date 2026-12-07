@@ -226,14 +226,46 @@ export class ApiClient extends EventTarget {
     return unwrapCrew(await this.request('GET', `/api/v1/crews/${enc(id)}`));
   }
 
-  async createCrew({ name, kind, profile_id }) {
+  async createCrew({ name, kind, profile_id, run_as }) {
     const body = { name, kind };
     if (profile_id) body.profile_id = profile_id;
+    if (run_as) body.run_as = run_as;
     return unwrapCrew(await this.request('POST', '/api/v1/crews', { body }));
   }
 
   async renameCrew(id, name) {
     return unwrapCrew(await this.request('PATCH', `/api/v1/crews/${enc(id)}`, { body: { name } }));
+  }
+
+  /** `{crew, restart_needed}`: the change applies at the Crew's next start. */
+  async setCrewRunAs(id, runAs) {
+    const answer = await this.request('PATCH', `/api/v1/crews/${enc(id)}`, { body: { run_as: runAs } });
+    return { crew: unwrapCrew(answer), restart_needed: Boolean(answer.restart_needed) };
+  }
+
+  async restartCrew(id) {
+    return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/restart`));
+  }
+
+  /** `{kinds: {personal|team: {default, choices}}, kiro_key: {set, hint}}`. */
+  async runAsChoices() {
+    const answer = await this.request('GET', '/api/v1/run-as');
+    return { kinds: answer.kinds || {}, kiro_key: answer.kiro_key || { set: false } };
+  }
+
+  // -- the caller's own Kiro API key ------------------------------------------
+
+  /** `{set, hint, updated_at}`; the key itself is never answered back. */
+  async kiroKey() {
+    return this.request('GET', '/api/v1/me/kiro-key');
+  }
+
+  async setKiroKey(key) {
+    return this.request('PUT', '/api/v1/me/kiro-key', { body: { key } });
+  }
+
+  async removeKiroKey() {
+    await this.request('DELETE', '/api/v1/me/kiro-key');
   }
 
   async deleteCrew(id) {

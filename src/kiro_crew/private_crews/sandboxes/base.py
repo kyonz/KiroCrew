@@ -11,7 +11,8 @@ Two rules every backend keeps:
 
 * **The crew key is minted at delivery.** :class:`LaunchSpec` carries the public
   part of the environment and a :meth:`LaunchSpec.secrets` call that rotates the
-  key (and resolves the profile's secret references) at the moment the backend
+  key (and resolves the profile's secret references and the identity the Crew
+  runs on, :mod:`~kiro_crew.private_crews.run_as`) at the moment the backend
   hands them to the sandbox, so no key is ever stored in plain text, and a key
   minted for a launch that never happened stops nothing that runs.
 * **Only names this server minted are touched.** A sandbox is named
@@ -26,7 +27,14 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Mapping, Optional, Protocol, runtime_checkable
 from urllib.parse import urlsplit
 
-from kiro_crew.private_crews.config import ConfigError, SandboxProfile, ServerConfig, resolve_secret
+from kiro_crew.private_crews.config import (
+    _SECRET_REF_RE,
+    RUN_AS_OWNER,
+    ConfigError,
+    SandboxProfile,
+    ServerConfig,
+    resolve_secret,
+)
 from kiro_crew.private_crews.ids import CREW_ID_RE
 from kiro_crew.private_crews.store import KIND_TEAM, Crew
 from kiro_crew.relay_client.protocol import is_loopback_host
@@ -43,6 +51,9 @@ ENV_HOME = "KIROCREW_HOME"
 #: none). In the launch contract rather than the public ``/api/v1/info``: who may
 #: embed is an access decision, delivered only to the organization's own sandboxes.
 ENV_EMBED_ORIGINS = "KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS"
+#: Whose identity the Crew runs on: ``owner:<member id>`` or ``service:<id>``. Not a
+#: secret; ``join`` compares it with the last launch's to drop a stale sign-in.
+ENV_RUN_AS = "KIROCREW_PRIVATE_CREWS_RUN_AS"
 
 #: The Crew image's own user and home (``deploy/private-crews/Dockerfile.crew``):
 #: the persistent volume is mounted at the home, so the data home, kiro-cli's
@@ -91,7 +102,9 @@ SANDBOX_DOWN = (SANDBOX_MISSING, SANDBOX_STOPPED)
 DETAIL_MAX_CHARS = 300
 
 _NAME_RE = re.compile(r"kc-[a-z2-7]{20}")
-_SECRET_REF_RE = re.compile(r"(env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:/.{1,1023})")
+
+#: The identity half of a launch's secrets, resolved at delivery.
+IdentityResolver = Callable[[], Awaitable[Mapping[str, str]]]
 
 
 class SandboxError(Exception):
@@ -143,7 +156,15 @@ def checked_name(name: str) -> str:
 
 
 def is_secret_reference(value: str) -> bool:
+    """Whether ``value`` is an ``env:``, ``file:`` or ``vault:`` reference (the config's grammar)."""
     return bool(_SECRET_REF_RE.fullmatch(value))
+
+
+def run_as_marker(crew: Crew) -> str:
+    """:data:`ENV_RUN_AS` for ``crew``: the owner's member id, or the service account."""
+    if crew.run_as == RUN_AS_OWNER:
+        return f"{RUN_AS_OWNER}:{crew.owner_id}"
+    return crew.run_as
 
 
 def launch_env(
@@ -176,6 +197,7 @@ def launch_env(
     env[ENV_KIND] = crew.kind
     env[ENV_HOME] = data_home
     env[ENV_EMBED_ORIGINS] = " ".join(config.embedding.allowed_origins)
+    env[ENV_RUN_AS] = run_as_marker(crew)
     if host and not is_loopback_host(host):
         env[ENV_LEASE_HOSTS] = host
     if crew.kind == KIND_TEAM:
@@ -192,9 +214,16 @@ def public_launch_env(
     return launch_env(config, crew, "", profile, data_home=data_home)
 
 
-def secret_launch_env(profile: SandboxProfile, crew_key: str) -> dict[str, str]:
-    """The secret part alone: the crew key and every resolved profile reference."""
+def secret_launch_env(
+    profile: SandboxProfile, crew_key: str, identity: Mapping[str, str]
+) -> dict[str, str]:
+    """The secret part alone: the crew key, every resolved profile reference and the identity.
+
+    ``identity`` is what :func:`~kiro_crew.private_crews.run_as.identity_env`
+    resolved for the Crew; it wins over a profile variable of the same name.
+    """
     env = {k: resolve_secret(v) for k, v in profile.env.items() if is_secret_reference(v)}
+    env.update(identity)
     env[ENV_KEY] = crew_key
     return env
 
@@ -202,17 +231,25 @@ def secret_launch_env(profile: SandboxProfile, crew_key: str) -> dict[str, str]:
 class _Secrets:
     """The secret half of a launch, minted on first use; ``repr`` never shows it."""
 
-    def __init__(self, mint: Callable[[], Awaitable[str]], profile: SandboxProfile) -> None:
+    def __init__(
+        self,
+        mint: Callable[[], Awaitable[str]],
+        profile: SandboxProfile,
+        identity: IdentityResolver,
+    ) -> None:
         self._mint = mint
         self._profile = profile
+        self._identity = identity
 
     def __repr__(self) -> str:
         return "<launch secrets>"
 
     async def __call__(self) -> dict[str, str]:
+        # The identity first: one that cannot be resolved leaves the key unrotated.
+        identity = await self._identity()
         key = await self._mint()
         try:
-            return secret_launch_env(self._profile, key)
+            return secret_launch_env(self._profile, key, identity)
         except ConfigError as exc:
             raise SandboxError(str(exc)) from None
 
@@ -224,8 +261,8 @@ class LaunchSpec:
     ``env`` is the public part of the launch environment, with ``KIROCREW_HOME``
     set for a container image (a backend whose sandbox has another home builds its
     own with :func:`public_launch_env`). :meth:`secrets` mints the crew key and
-    resolves the profile's secret references; call it at the moment of delivery,
-    once per launch.
+    resolves the profile's secret references and the Crew's identity; call it at
+    the moment of delivery, once per launch.
     """
 
     crew_id: str
@@ -247,6 +284,7 @@ class LaunchSpec:
         crew: Crew,
         profile: SandboxProfile,
         mint_key: Callable[[], Awaitable[str]],
+        identity: IdentityResolver,
     ) -> "LaunchSpec":
         return cls(
             crew_id=crew.id,
@@ -256,7 +294,7 @@ class LaunchSpec:
             memory=profile.memory,
             disk=profile.disk,
             env=public_launch_env(config, crew, profile, data_home=CONTAINER_DATA_HOME),
-            _secrets=_Secrets(mint_key, profile),
+            _secrets=_Secrets(mint_key, profile, identity),
         )
 
 

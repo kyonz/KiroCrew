@@ -112,6 +112,12 @@ SECTIONS: tuple[SettingsSection, ...] = (
         component="kc-settings-sandboxes",
     ),
     SettingsSection("limits", root="limits", component="kc-settings-limits"),
+    SettingsSection(
+        "run_as",
+        root="run_as",
+        secret_paths=(("service_accounts", "*", "env", "*"),),
+        component="kc-settings-run-as",
+    ),
 )
 SECTIONS_BY_ID = {s.id: s for s in SECTIONS}
 

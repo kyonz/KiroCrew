@@ -152,8 +152,11 @@ class Server:
         async def never() -> str:
             raise AssertionError("not minted here")
 
+        async def no_identity() -> dict[str, str]:
+            raise AssertionError("not resolved here")
+
         report = await self.backend.ensure_running(
-            crew, profile, LaunchSpec.build(self.ctx.config, crew, profile, never)
+            crew, profile, LaunchSpec.build(self.ctx.config, crew, profile, never, no_identity)
         )
         return self.store.update_crew(crew.id, sandbox=report.sandbox_ref)
 

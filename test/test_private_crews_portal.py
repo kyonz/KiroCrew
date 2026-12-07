@@ -254,6 +254,8 @@ def test_every_element_the_entry_points_register_has_a_module() -> None:
         "kc-looking-ghost",
         "kc-ghost-confetti",
         "kc-ghost-loader",
+        "kc-kiro-key",
+        "kc-settings-run-as",
     } <= names
     assert "kc-portal" not in names and "kc-ghost-splash" not in names
     entry = (STATIC / "portal.js").read_text(encoding="utf-8")
@@ -312,3 +314,16 @@ def test_every_pose_the_portal_names_has_its_file() -> None:
         assert (STATIC / "assets/avatar-poses" / f"{name}.svg").is_file(), name
     for name in bodies:
         assert (STATIC / "assets/ghost-poses" / f"{name}.svg").is_file(), name
+
+
+def test_the_run_as_pieces_speak_only_through_the_catalog() -> None:
+    # The New Crew choice, the card line and the change dialog share run-as.js; a
+    # person's own key is <kc-kiro-key>. The key is only ever sent, never shown.
+    for name in ("run-as.js", "kiro-key.js", "settings-run-as.js"):
+        text = (STATIC / "components" / name).read_text(encoding="utf-8")
+        assert "t('runas." in text or "t('kirokey." in text or "t('settings.run_as." in text
+    api = (STATIC / "api.js").read_text(encoding="utf-8")
+    for call in ("/api/v1/run-as", "/api/v1/me/kiro-key", "/restart"):
+        assert call in api
+    key = (STATIC / "components" / "kiro-key.js").read_text(encoding="utf-8")
+    assert "type: 'password'" in key

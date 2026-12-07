@@ -9,6 +9,7 @@ import { actionsMenu, menuStyles } from './menu.js';
 import { statePill, TRANSITIONAL } from './status.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
+import { changeRunAs, isOwnerRunAs, runAsText } from './run-as.js';
 
 /** What `access` lets the caller do with `crew`. */
 export function crewPermissions(crew) {
@@ -20,6 +21,7 @@ export function crewPermissions(crew) {
     stop: manage,
     share: manage && crew.kind === 'team',
     rename: manage,
+    runAs: manage,
     delete: manage,
   };
 }
@@ -90,6 +92,11 @@ export class KcCrewCard extends KcElement {
     .facts { display: flex; flex-wrap: wrap; gap: var(--_s1) var(--_s4); color: var(--_muted); font-size: 0.86em; margin-top: auto; }
     .fact { display: inline-flex; align-items: center; gap: 6px; }
     .fact .icon { width: 14px; height: 14px; }
+    .run-as { display: flex; align-items: center; gap: var(--_s2); min-width: 0; color: var(--_muted); font-size: 0.86em; }
+    .run-as .icon { width: 14px; height: 14px; flex: none; }
+    .run-as .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .run-as .link { flex: none; border: 0; padding: 0 2px; background: none; color: var(--_accent-text); font: inherit; font-weight: 500; cursor: pointer; border-radius: var(--_radius-sm); }
+    .run-as .link:hover { text-decoration: underline; }
     .actions { display: flex; align-items: center; gap: var(--_s2); padding-top: var(--_s4); border-top: 1px solid var(--_border); }
     .actions .spacer { flex: 1; }
     @container (max-width: 300px) { .actions .btn span { display: none; } }
@@ -173,6 +180,7 @@ export class KcCrewCard extends KcElement {
     }
     const [trigger, menu] = actionsMenu(t('crew.actions', { name: crew.name }), [
       can.rename && { label: t('crew.rename'), icon: 'pencil', onSelect: () => this.rename(), part: 'rename' },
+      can.runAs && { label: t('runas.change'), icon: 'key', onSelect: () => this.changeRunAs(), part: 'run-as' },
       { label: t('crew.copy_link'), icon: 'link', onSelect: () => this.copyLink(), part: 'copy-link' },
       can.delete && '-',
       can.delete && { label: t('crew.delete'), icon: 'trash', danger: true, onSelect: () => this.destroy(), part: 'delete' },
@@ -222,6 +230,7 @@ export class KcCrewCard extends KcElement {
         ),
         h('div', { class: 'status', part: 'status', attrs: { role: 'status' } }, statePill(state, Boolean(crew.connected))),
         detail ? h('p', { class: ['detail', state === 'failed' && 'failed'], part: 'state-detail', text: detail }) : null,
+        this.runAsLine(crew, can),
         h('div', { class: 'facts', part: 'facts' }, facts),
         h('div', { class: 'actions', part: 'actions' }, actions),
       ),
@@ -254,6 +263,24 @@ export class KcCrewCard extends KcElement {
       el.addEventListener('kc-crew-first-running', () => this.notify(t('ghosts.first_crew', { name: this._crew.name })));
     }
     return el;
+  }
+
+  /** "Runs on …": whose Kiro account the Crew's agents use, with Change for its managers. */
+  runAsLine(crew, can) {
+    const text = runAsText(crew);
+    return h(
+      'div',
+      { class: 'run-as', part: 'run-as' },
+      icon(isOwnerRunAs(crew.run_as) ? 'user' : 'key'),
+      h('span', { class: 'what', text, title: text }),
+      can.runAs
+        ? h('button', { type: 'button', class: 'link', part: 'run-as-change', text: t('runas.change_short'), attrs: { 'aria-label': t('runas.change'), 'data-focus-key': 'run-as' }, on: { click: () => this.changeRunAs() } })
+        : null,
+    );
+  }
+
+  changeRunAs() {
+    changeRunAs(this, this._crew, (crew) => this.changed(crew));
   }
 
   async open(busyButton) {

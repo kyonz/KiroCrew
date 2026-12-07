@@ -176,6 +176,10 @@ def _crew(kind: str = "team") -> Crew:
     )
 
 
+async def _no_identity() -> dict[str, str]:
+    return {}
+
+
 async def _mint() -> str:
     return CREW_KEY
 
@@ -200,7 +204,7 @@ async def test_start_creates_claim_secret_and_a_locked_down_pod(world) -> None:
     kube, backend, config, profile = world
     crew = _crew()
     name = base.sandbox_name(crew.id)
-    launch = LaunchSpec.build(config, crew, profile, _mint)
+    launch = LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     report = await backend.ensure_running(crew, profile, launch)
     assert report.state == base.SANDBOX_PROVISIONING
     assert report.sandbox_ref == {"backend": "kubernetes", "namespace": "crews", "name": name}
@@ -241,7 +245,7 @@ async def test_start_creates_claim_secret_and_a_locked_down_pod(world) -> None:
     # A second start while the pod exists creates nothing.
     before = len(kube.objects)
     again = await backend.ensure_running(
-        crew, profile, LaunchSpec.build(config, crew, profile, _mint)
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     assert again.state == base.SANDBOX_PROVISIONING and len(kube.objects) == before
     assert not any(r["method"] == "POST" for r in kube.requests[-2:])
@@ -253,7 +257,9 @@ async def test_status_reads_the_pod_and_a_failed_pod_is_replaced(world) -> None:
     crew = _crew()
     name = base.sandbox_name(crew.id)
     assert (await backend.status(crew, profile)).state == base.SANDBOX_MISSING
-    await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
     pod = kube.pod(name)
     assert pod is not None
 
@@ -298,14 +304,16 @@ async def test_status_reads_the_pod_and_a_failed_pod_is_replaced(world) -> None:
 
     old_uid = pod["metadata"]["uid"]
     replaced = await backend.ensure_running(
-        crew, profile, LaunchSpec.build(config, crew, profile, _mint)
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     assert replaced.state == base.SANDBOX_PROVISIONING
     assert "ImagePullBackOff" in replaced.detail
     assert kube.pod(name) is None
     assert ("persistentvolumeclaims", f"{name}-data") in kube.objects
     # The next pass creates a fresh pod.
-    await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
     fresh = kube.pod(name)
     assert fresh is not None and fresh["metadata"]["uid"] != old_uid
 
@@ -315,7 +323,9 @@ async def test_stop_keeps_the_claim_and_destroy_removes_everything(world) -> Non
     kube, backend, config, profile = world
     crew = _crew()
     name = base.sandbox_name(crew.id)
-    await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
 
     stopping = await backend.ensure_stopped(crew, profile)
     assert stopping.state == base.SANDBOX_STOPPING
@@ -325,7 +335,9 @@ async def test_stop_keeps_the_claim_and_destroy_removes_everything(world) -> Non
     assert (await backend.ensure_stopped(crew, profile)).state == base.SANDBOX_STOPPED
     assert (await backend.status(crew, profile)).state == base.SANDBOX_STOPPED
 
-    await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
     await backend.destroy(crew, profile)
     assert kube.objects == {}
     assert (await backend.status(crew, profile)).state == base.SANDBOX_MISSING
@@ -342,7 +354,9 @@ async def test_an_object_this_server_did_not_create_is_never_touched(world) -> N
         "status": {"phase": "Running"},
     }
     with pytest.raises(SandboxError, match="did not create"):
-        await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+        await backend.ensure_running(
+            crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+        )
     with pytest.raises(SandboxError):
         await backend.destroy(crew, profile)
     assert ("pods", name) in kube.objects

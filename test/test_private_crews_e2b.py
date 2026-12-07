@@ -242,6 +242,10 @@ def _crew(kind: str = "personal") -> Crew:
     )
 
 
+async def _no_identity() -> dict[str, str]:
+    return {}
+
+
 async def _mint() -> str:
     return CREW_KEY
 
@@ -259,7 +263,7 @@ async def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 async def _start(backend: E2BBackend, config: Any, profile: Any, crew: Crew) -> Crew:
     report = await backend.ensure_running(
-        crew, profile, LaunchSpec.build(config, crew, profile, _mint)
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     assert report.sandbox_ref is not None
     return dataclasses.replace(crew, sandbox=report.sandbox_ref)
@@ -270,7 +274,7 @@ async def test_start_creates_a_sandbox_and_starts_join_with_the_secrets(world) -
     fake, backend, config, profile = world
     crew = _crew(kind="team")
     report = await backend.ensure_running(
-        crew, profile, LaunchSpec.build(config, crew, profile, _mint)
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     assert report.state == base.SANDBOX_STARTING
     ref = report.sandbox_ref
@@ -319,7 +323,7 @@ async def test_stop_pauses_and_start_resumes_without_a_new_sandbox(world) -> Non
     assert (await backend.ensure_stopped(crew, profile)).state == base.SANDBOX_STOPPED
 
     resumed = await backend.ensure_running(
-        crew, profile, LaunchSpec.build(config, crew, profile, _mint)
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     assert resumed.state == base.SANDBOX_STARTING and resumed.detail == "resumed"
     assert fake.sandboxes["sbx1"]["state"] == "running"
@@ -348,12 +352,14 @@ async def test_an_unrecorded_sandbox_of_the_crew_is_adopted_not_duplicated(world
     crew = _crew()
     fake.envd_error = "no such file: kirocrew"
     with pytest.raises(E2BApiError, match="no such file"):
-        await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+        await backend.ensure_running(
+            crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+        )
     assert list(fake.sandboxes) == ["sbx1"]
     # The record was never written; the next start finds the sandbox by metadata.
     fake.envd_error = ""
     report = await backend.ensure_running(
-        crew, profile, LaunchSpec.build(config, crew, profile, _mint)
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     assert report.state == base.SANDBOX_STARTING
     assert report.sandbox_ref is not None and report.sandbox_ref["sandbox_id"] == "sbx1"
@@ -375,7 +381,9 @@ async def test_a_refused_create_reads_as_the_api_message(world) -> None:
     fake.create_error = (400, "template kirocrew-crew not found")
     crew = _crew()
     with pytest.raises(E2BApiError) as caught:
-        await backend.ensure_running(crew, profile, LaunchSpec.build(config, crew, profile, _mint))
+        await backend.ensure_running(
+            crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+        )
     assert "400" in str(caught.value) and "template kirocrew-crew not found" in str(caught.value)
     assert API_KEY not in str(caught.value)
     assert fake.starts == []

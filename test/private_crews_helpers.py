@@ -93,6 +93,12 @@ class FakeOrchestrator:
         assert updated is not None
         return updated
 
+    async def restart(self, crew: Crew, *, actor: str) -> Crew:
+        self.calls.append(("restart", crew.id, actor))
+        updated = self.ctx.store.update_crew(crew.id, desired="running", state="stopping")
+        assert updated is not None
+        return updated
+
     async def stop(self, crew: Crew, *, actor: str) -> Crew:
         self.calls.append(("stop", crew.id, actor))
         updated = self.ctx.store.update_crew(crew.id, desired="stopped")

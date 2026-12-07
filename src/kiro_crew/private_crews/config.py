@@ -66,6 +66,13 @@ _SECRET_REF_RE = re.compile(
 VAULT_PREFIX = "vault:"
 #: Environment names a profile may not set: the launch contract owns them.
 RESERVED_ENV_PREFIXES = ("KIROCREW_PRIVATE_CREWS_", "KIROCREW_RELAY_", "KIROCREW_HOME")
+#: The identity a Crew runs on. It comes from the Crew's ``run_as`` choice (its
+#: owner's own key, or a service account's environment), never from a profile,
+#: which every Crew on it would share whoever it belongs to.
+IDENTITY_ENV_NAMES = ("KIRO_API_KEY",)
+CREW_KINDS = ("personal", "team")
+RUN_AS_OWNER = "owner"
+RUN_AS_SERVICE_PREFIX = "service:"
 
 
 class ConfigError(ValueError):
@@ -222,6 +229,46 @@ class SandboxProfile:
 
 
 @dataclass(frozen=True)
+class ServiceAccount:
+    """A Kiro identity the organization owns, that Crews may run on instead of their owner's.
+
+    ``env`` maps variable names to secret references only; ``kinds`` limits the
+    Crew kinds that may use it and ``groups``, when set, the members who may
+    choose it (admins always may).
+    """
+
+    id: str
+    name: str
+    description: str = ""
+    env: Mapping[str, str] = field(default_factory=dict, repr=False)
+    kinds: tuple[str, ...] = CREW_KINDS
+    groups: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RunAsConfig:
+    """Whose Kiro identity a Crew runs on (read by :mod:`.config_run_as`).
+
+    A Crew's ``run_as`` is ``owner`` (its owner's own key or sign-in) or
+    ``service:<id>`` (one of :attr:`service_accounts`). ``owner_kinds`` are the
+    Crew kinds that may run on their owner; ``defaults`` the choice a new Crew of
+    each kind takes when its creator names none.
+    """
+
+    owner_kinds: tuple[str, ...] = CREW_KINDS
+    defaults: Mapping[str, str] = field(
+        default_factory=lambda: {kind: RUN_AS_OWNER for kind in CREW_KINDS}
+    )
+    service_accounts: tuple[ServiceAccount, ...] = ()
+
+    def service(self, service_id: str) -> Optional[ServiceAccount]:
+        return next((s for s in self.service_accounts if s.id == service_id), None)
+
+    def default_for(self, kind: str) -> str:
+        return self.defaults.get(kind, RUN_AS_OWNER)
+
+
+@dataclass(frozen=True)
 class Branding:
     """The organization's look, for the portal and for every Crew it hosts.
 
@@ -274,6 +321,7 @@ class ServerConfig:
     profiles: tuple[SandboxProfile, ...] = ()
     default_profile: str = ""
     crews_per_member: int = DEFAULT_CREWS_PER_MEMBER
+    run_as: RunAsConfig = RunAsConfig()
     #: The decoded document this config was read from, for merging saved settings.
     source: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -513,6 +561,11 @@ def _env(raw: object, name: str) -> dict[str, str]:
             raise ConfigError(f"{name} has an invalid variable name")
         if key.startswith(RESERVED_ENV_PREFIXES):
             raise ConfigError(f"{name}.{key} is set by the server and cannot be overridden")
+        if key in IDENTITY_ENV_NAMES:
+            raise ConfigError(
+                f"{name}.{key} is the identity a Crew runs on: set it on a service account"
+                " under run_as.service_accounts, or let each owner store their own key"
+            )
         if not isinstance(value, str) or len(value) > 4096 or "\x00" in value:
             raise ConfigError(f"{name}.{key} must be a string")
         out[key] = _vault_ref(value, f"{name}.{key}") if _SECRET_REF_RE.fullmatch(value) else value
@@ -705,6 +758,7 @@ _TOP_KEYS = (
     "auth",
     "sandboxes",
     "limits",
+    "run_as",
 )
 
 
@@ -763,6 +817,9 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     limits = _obj(data.get("limits"), "limits")
     _known(limits, "limits", ("crews_per_member",))
     host = urlsplit(public_url).hostname or ""
+    from kiro_crew.private_crews.config_run_as import run_as_config
+
+    run_as = run_as_config(data.get("run_as"))
     return ServerConfig(
         home=home,
         public_url=public_url,
@@ -782,6 +839,7 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         crews_per_member=_int(
             limits, "crews_per_member", "limits", DEFAULT_CREWS_PER_MEMBER, 1, MAX_CREWS_PER_MEMBER
         ),
+        run_as=run_as,
         source=copy.deepcopy(data),
     )
 

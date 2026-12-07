@@ -7,7 +7,11 @@ Who may do what (spec section 5):
 * a **teammate** (a member a team Crew is shared with, directly or through a
   group: ``Store.can_open``) reads it, starts it and opens it;
 * only someone who can open a Crew gets an ``open`` link: an admin manages any
-  Crew but sees into one only when it is shared with them.
+  Crew but sees into one only when it is shared with them;
+* what a Crew runs on (``run_as``) is chosen by its creator and changed by the
+  owner or an admin under the rules of :mod:`~kiro_crew.private_crews.run_as`;
+  a change applies at the next start, so the answer says ``restart_needed`` when
+  the sandbox is up, and ``POST .../restart`` relaunches it.
 
 An ``open`` that names an ``embed_origin`` (one of the server's
 ``embedding.allowed_origins``) and a ``component`` from the embed catalogue
@@ -17,7 +21,8 @@ through its ticket to the viewer session, so that console may frame it.
 A Crew the caller has no access to answers 404, never 403, so the API does not
 confirm that an id exists. Each Crew object carries the caller's ``access``
 (``owner``, ``admin`` or ``teammate``), ``can_open``, ``connected``, ``url`` and
-``owner``; ``share_count`` is included for the owner and admins. ``look`` is the
+``owner``, and ``run_as_label`` names what it runs on (the owner, or the service
+account); ``share_count`` is included for the owner and admins. ``look`` is the
 ghost face the portal draws for the Crew: the dashboard's name-seeded default
 icon (``crew_avatar_seed``), so a name gets the same pose and tile there and here.
 """
@@ -33,6 +38,7 @@ from kiro_crew.crew_avatar_seed import default_icon_avatar
 from kiro_crew.embedding.catalog import COMPONENT_IDS, component_path
 from kiro_crew.embedding.origins import OriginError, normalize_origin
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews import run_as as run_as_rules
 from kiro_crew.private_crews.api_common import (
     ApiError,
     call,
@@ -65,6 +71,8 @@ ACCESS_OWNER = "owner"
 ACCESS_ADMIN = "admin"
 ACCESS_TEAMMATE = "teammate"
 _MANAGERS = (ACCESS_OWNER, ACCESS_ADMIN)
+#: Crew states in which the sandbox already has its launch environment.
+_UP_STATES = ("provisioning", "starting", "running")
 
 NAME_SCHEMA: dict[str, Any] = {
     "type": "string",
@@ -72,6 +80,15 @@ NAME_SCHEMA: dict[str, Any] = {
     "maxLength": 64,
     "x-trim": True,
     "description": "1 to 64 characters, no control characters.",
+}
+RUN_AS_SCHEMA: dict[str, Any] = {
+    "type": "string",
+    "pattern": r"owner|service:[a-z0-9][a-z0-9_-]{0,62}",
+    "description": (
+        "Whose Kiro identity the Crew runs on: owner (the owner's own key or sign-in) or "
+        "service:<id>, one of GET /api/v1/run-as's choices. The server's default for the "
+        "kind when left out."
+    ),
 }
 CREATE_CREW_BODY: dict[str, Any] = {
     "type": "object",
@@ -85,13 +102,14 @@ CREATE_CREW_BODY: dict[str, Any] = {
             "maxLength": 63,
             "description": "A sandbox profile id; the server's default when left out.",
         },
+        "run_as": RUN_AS_SCHEMA,
     },
 }
 UPDATE_CREW_BODY: dict[str, Any] = {
     "type": "object",
-    "required": ["name"],
     "additionalProperties": False,
-    "properties": {"name": NAME_SCHEMA},
+    "description": "At least one of name or run_as.",
+    "properties": {"name": NAME_SCHEMA, "run_as": RUN_AS_SCHEMA},
 }
 OPEN_CREW_BODY: dict[str, Any] = {
     "type": "object",
@@ -165,12 +183,14 @@ def _crew_view_sync(
     ctx: ServerContext, member: Member, crew: Crew, access: str, can_open: bool
 ) -> dict[str, Any]:
     view = crew.to_public()
+    owner = ctx.store.member(crew.owner_id)
     view.update(
         access=access,
         can_open=can_open,
         url=ctx.config.crew_url(crew.endpoint_id),
-        owner=person(ctx.store.member(crew.owner_id), crew.owner_id),
+        owner=person(owner, crew.owner_id),
         look=crew_look(crew.name),
+        run_as_label=run_as_rules.label_for(ctx.config, crew, owner),
     )
     if access in _MANAGERS:
         view["share_count"] = len(ctx.store.shares(crew.id))
@@ -235,6 +255,14 @@ async def list_crews(request: web.Request) -> web.Response:
     return json_ok({"crews": [_with_hub(ctx, v) for v in views]})
 
 
+def checked_run_as(ctx: ServerContext, actor: Member, owner_id: str, kind: str, value: str) -> str:
+    """``value`` if ``actor`` may choose it for the Crew; the API's refusal otherwise."""
+    try:
+        return run_as_rules.check_choice(ctx.config.run_as, actor, owner_id, kind, value)
+    except run_as_rules.RunAsRefused as exc:
+        raise ApiError(exc.status, exc.code, str(exc)) from None
+
+
 async def create_crew(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
@@ -242,16 +270,30 @@ async def create_crew(request: web.Request) -> web.Response:
     profile_id = body.get("profile_id") or ctx.config.default_profile
     if not profile_id or ctx.config.profile(profile_id) is None:
         raise ApiError(400, "invalid_profile", "Choose one of the server's sandbox profiles.")
+    kind = body["kind"]
+    run_as = checked_run_as(
+        ctx, member, member.id, kind, body.get("run_as") or ctx.config.run_as.default_for(kind)
+    )
     crew = await call(
         ctx,
         ctx.store.create_crew,
         name=body["name"],
-        kind=body["kind"],
+        kind=kind,
         owner_id=member.id,
         profile_id=profile_id,
         max_per_owner=ctx.config.crews_per_member,
+        run_as=run_as,
     )
-    await call(ctx, ctx.audit, member, "crew.create", crew.id, kind=crew.kind, profile=profile_id)
+    await call(
+        ctx,
+        ctx.audit,
+        member,
+        "crew.create",
+        crew.id,
+        kind=crew.kind,
+        profile=profile_id,
+        run_as=run_as,
+    )
     return json_ok({"crew": await crew_view(ctx, member, crew)}, created=True)
 
 
@@ -266,11 +308,27 @@ async def update_crew(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     body = await read_body(request, UPDATE_CREW_BODY)
-    updated = await call(ctx, ctx.store.update_crew, crew.id, name=body["name"])
+    if not body:
+        raise ApiError(400, "invalid_request", "Name at least one of name or run_as.")
+    fields: dict[str, Any] = {}
+    if "name" in body:
+        fields["name"] = body["name"]
+    run_as = body.get("run_as")
+    if run_as is not None and run_as != crew.run_as:
+        fields["run_as"] = checked_run_as(ctx, member, crew.owner_id, crew.kind, run_as)
+    updated = await call(ctx, ctx.store.update_crew, crew.id, **fields) if fields else crew
     if updated is None:
         raise not_found()
-    await call(ctx, ctx.audit, member, "crew.rename", crew.id)
-    return json_ok({"crew": await crew_view(ctx, member, updated)})
+    if "name" in fields:
+        await call(ctx, ctx.audit, member, "crew.rename", crew.id)
+    if "run_as" in fields:
+        await call(ctx, ctx.audit, member, "crew.run_as", crew.id, before=crew.run_as, after=run_as)
+    return json_ok(
+        {
+            "crew": await crew_view(ctx, member, updated),
+            "restart_needed": "run_as" in fields and updated.state in _UP_STATES,
+        }
+    )
 
 
 async def delete_crew(request: web.Request) -> web.Response:
@@ -304,6 +362,18 @@ async def start_crew(request: web.Request) -> web.Response:
     member = member_of(request)
     crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
     await call(ctx, ctx.audit, member, "crew.start", crew.id)
+    return json_ok({"crew": await crew_view(ctx, member, crew)})
+
+
+async def restart_crew(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    member = member_of(request)
+    if ctx.orchestrator is not None:
+        crew = await ctx.orchestrator.restart(crew, actor=member.id)
+    else:
+        crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
+        await call(ctx, ctx.audit, member, "crew.restart", crew.id)
     return json_ok({"crew": await crew_view(ctx, member, crew)})
 
 

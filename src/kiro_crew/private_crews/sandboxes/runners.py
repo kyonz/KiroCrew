@@ -14,7 +14,8 @@ runner whose labels include every label the profile asks for, seen within
 :data:`ONLINE_SECONDS`, with room under its capacity.
 
 The work queue never holds a secret. A ``start`` carries the public launch
-environment; the crew key is minted, and the profile's secret references
+environment; the crew key is minted, and the profile's secret references and
+the Crew's identity (:func:`~kiro_crew.private_crews.run_as.identity_env`)
 resolved, only when the runner claims the work, and travel in that one poll
 answer (``secrets``) alone.
 """
@@ -29,6 +30,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.private_crews import run_as as run_as_identity
 from kiro_crew.private_crews.config import ConfigError, SandboxProfile
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes.base import (
@@ -40,6 +42,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_STOPPED,
     SANDBOX_STOPPING,
     LaunchSpec,
+    SandboxError,
     SandboxReport,
     sandbox_name,
     secret_launch_env,
@@ -520,9 +523,16 @@ class RunnerApi:
                 {"detail": "the sandbox profile no longer exists"},
             )
             return None
+        try:
+            identity = await run_as_identity.resolve_identity(self.ctx, crew)
+        except SandboxError as exc:
+            await store.call(
+                store.finish_work, runner.id, work.id, False, {"detail": short_detail(exc)}
+            )
+            return None
         key = await store.call(store.rotate_crew_key, crew.id)
         try:
-            item["secrets"] = secret_launch_env(profile, key)
+            item["secrets"] = secret_launch_env(profile, key, identity)
         except ConfigError as exc:
             with contextlib.suppress(Exception):
                 await store.call(store.revoke_crew_key, crew.id)

@@ -1,0 +1,244 @@
+"""Whose Kiro identity a Crew runs on: who may choose it, and what a launch hands over.
+
+A Crew's ``run_as`` is one of:
+
+* ``owner``: the Crew runs on its owner. With a Kiro API key the owner stored
+  (``PUT /api/v1/me/kiro-key``, sealed in ``member_credentials`` under the
+  context ``member-kiro-key:<member id>``) the launch delivers it as
+  ``KIRO_API_KEY``; without one the owner signs in inside the Crew's own
+  dashboard, and that sign-in stays on the Crew's volume. On a team Crew every
+  teammate's work then runs on the owner's account.
+* ``service:<id>``: one of the server's ``run_as.service_accounts``, an identity
+  the organization owns; the launch delivers its environment, every value a
+  secret reference resolved at that moment.
+
+Who may choose (:func:`check_choice`): the creator at creation, later the
+Crew's owner or an admin. ``owner`` only by the owner themselves, so an admin
+cannot put a Crew onto someone else's credential; a service account only for
+the Crew kinds it lists, and, when it names ``groups``, only by a member of one
+of them (admins always may). A change applies at the Crew's next start.
+
+What a launch hands over (:func:`identity_env`) is part of the launch's secret
+half only, the one place both delivery paths (a backend calling
+``LaunchSpec.secrets`` and a runner claiming a ``start``) take it from, so it
+never sits in a runner's work queue or a stored sandbox reference. A launch
+whose identity cannot be resolved fails with a detail the owner reads.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from kiro_crew.private_crews.config import (
+    RUN_AS_OWNER,
+    RUN_AS_SERVICE_PREFIX,
+    ConfigError,
+    RunAsConfig,
+    ServerConfig,
+    ServiceAccount,
+    resolve_secret,
+)
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.secret_box import SecretBox, SecretBoxError
+from kiro_crew.private_crews.store import Crew, Member, Store
+from kiro_crew.private_crews.store_credentials import KIRO_API_KEY_KIND
+
+ENV_KIRO_API_KEY = "KIRO_API_KEY"
+MODE_OWNER = "owner"
+MODE_SERVICE = "service"
+_BOX_KEY = "private_crews.run_as.box"
+
+
+class RunAsRefused(Exception):
+    """A choice the caller may not make; ``code`` and ``status`` are the API's."""
+
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def member_key_context(member_id: str) -> str:
+    """The sealing context of ``member_id``'s Kiro API key: a copy in another row never opens."""
+    return f"member-kiro-key:{member_id}"
+
+
+def service_id_of(value: str) -> str:
+    """The service account id ``value`` names, or ``""`` for ``owner`` and anything else."""
+    return value[len(RUN_AS_SERVICE_PREFIX) :] if value.startswith(RUN_AS_SERVICE_PREFIX) else ""
+
+
+def mode_of(value: str) -> str:
+    return MODE_OWNER if value == RUN_AS_OWNER else MODE_SERVICE
+
+
+# -- choosing -------------------------------------------------------------------------
+
+
+def _in_groups(member: Member, account: ServiceAccount) -> bool:
+    return not account.groups or member.is_admin or bool(set(member.groups) & set(account.groups))
+
+
+def check_choice(config: RunAsConfig, actor: Member, owner_id: str, kind: str, value: str) -> str:
+    """``value`` if ``actor`` may put a ``kind`` Crew owned by ``owner_id`` on it."""
+    if value == RUN_AS_OWNER:
+        if kind not in config.owner_kinds:
+            raise RunAsRefused(
+                400,
+                "run_as_not_allowed",
+                f"On this server {kind} Crews cannot run on their owner's Kiro account.",
+            )
+        if actor.id != owner_id:
+            raise RunAsRefused(
+                403,
+                "run_as_owner_only",
+                "Only the Crew's owner can put it on their own Kiro account.",
+            )
+        return value
+    account = config.service(service_id_of(value))
+    if account is None:
+        raise RunAsRefused(
+            400, "unknown_service_account", "Choose owner or one of the server's service accounts."
+        )
+    if kind not in account.kinds:
+        raise RunAsRefused(
+            400, "run_as_not_allowed", f"{account.name} is not available for {kind} Crews."
+        )
+    if not _in_groups(actor, account):
+        raise RunAsRefused(
+            403, "run_as_not_allowed", f"{account.name} is limited to groups you are not in."
+        )
+    return value
+
+
+@dataclass(frozen=True)
+class Choice:
+    value: str
+    mode: str
+    name: str
+    description: str = ""
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "value": self.value,
+            "mode": self.mode,
+            "name": self.name,
+            "description": self.description,
+        }
+
+
+def choices_for(config: RunAsConfig, member: Member, kind: str) -> list[Choice]:
+    """What ``member`` may choose for a ``kind`` Crew of their own, owner first."""
+    out: list[Choice] = []
+    if kind in config.owner_kinds:
+        out.append(Choice(RUN_AS_OWNER, MODE_OWNER, member.label))
+    for account in config.service_accounts:
+        if kind in account.kinds and _in_groups(member, account):
+            out.append(
+                Choice(
+                    RUN_AS_SERVICE_PREFIX + account.id,
+                    MODE_SERVICE,
+                    account.name,
+                    account.description,
+                )
+            )
+    return out
+
+
+def label_for(config: ServerConfig, crew: Crew, owner: Optional[Member]) -> str:
+    """The name a person reads for what ``crew`` runs on."""
+    if crew.run_as == RUN_AS_OWNER:
+        return owner.label if owner is not None else crew.owner_id
+    account = config.run_as.service(service_id_of(crew.run_as))
+    return account.name if account is not None else service_id_of(crew.run_as)
+
+
+# -- the owner's own key --------------------------------------------------------------
+
+
+def box_of(ctx: ServerContext) -> SecretBox:
+    """The server's secret box: the settings service's, or one opened for this context."""
+    from kiro_crew.private_crews.settings import EXTRA_KEY
+
+    settings = ctx.extras.get(EXTRA_KEY)
+    box = getattr(settings, "box", None)
+    if isinstance(box, SecretBox):
+        return box
+    cached = ctx.extras.get(_BOX_KEY)
+    if not isinstance(cached, SecretBox):
+        cached = ctx.extras[_BOX_KEY] = SecretBox.for_home(ctx.config.home)
+    return cached
+
+
+def store_member_key(ctx: ServerContext, member: Member, key: str) -> dict[str, Any]:
+    """Seal and keep ``member``'s Kiro API key; its public facts."""
+    from kiro_crew.private_crews.settings import secret_hint
+
+    sealed = box_of(ctx).seal(key, member_key_context(member.id))
+    stored = ctx.store.set_member_credential(member.id, KIRO_API_KEY_KIND, sealed, secret_hint(key))
+    return stored.to_public()
+
+
+def member_key_view(store: Store, member_id: str) -> dict[str, Any]:
+    stored = store.member_credential(member_id, KIRO_API_KEY_KIND)
+    return stored.to_public() if stored else {"set": False, "hint": None, "updated_at": None}
+
+
+# -- launching ------------------------------------------------------------------------
+
+
+def identity_env(ctx: ServerContext, crew: Crew) -> dict[str, str]:
+    """The environment that makes ``crew`` run as its ``run_as``; blocking.
+
+    Raises :class:`SandboxError` with the detail the Crew's owner sees when the
+    identity cannot be used now.
+    """
+    config = ctx.config.run_as
+    if crew.run_as == RUN_AS_OWNER:
+        owner = ctx.store.member(crew.owner_id)
+        if owner is None or not owner.is_active:
+            raise SandboxError("the Crew runs on its owner's account, which is disabled")
+        if crew.kind not in config.owner_kinds:
+            raise SandboxError(
+                f"this server no longer lets {crew.kind} Crews run on their owner's account;"
+                " choose a service account"
+            )
+        stored = ctx.store.member_credential(owner.id, KIRO_API_KEY_KIND)
+        if stored is None:
+            return {}
+        try:
+            return {ENV_KIRO_API_KEY: box_of(ctx).open(stored.sealed, member_key_context(owner.id))}
+        except SecretBoxError:
+            raise SandboxError(
+                "the owner's stored Kiro API key does not open with this server's key;"
+                " the owner must store it again"
+            ) from None
+    account_id = service_id_of(crew.run_as)
+    account = config.service(account_id)
+    if account is None:
+        raise SandboxError(f"the service account {account_id!r} no longer exists")
+    if crew.kind not in account.kinds:
+        raise SandboxError(f"the service account {account.name} no longer allows {crew.kind} Crews")
+    env: dict[str, str] = {}
+    for name, reference in account.env.items():
+        try:
+            env[name] = resolve_secret(reference)
+        except ConfigError as exc:
+            raise SandboxError(f"the service account {account.name}: {exc}") from None
+    return env
+
+
+def launch_problem(ctx: ServerContext, crew: Crew) -> str:
+    """Why ``crew`` cannot launch on its identity now, or ``""``; blocking."""
+    try:
+        identity_env(ctx, crew)
+    except SandboxError as exc:
+        return str(exc)
+    return ""
+
+
+async def resolve_identity(ctx: ServerContext, crew: Crew) -> dict[str, str]:
+    """:func:`identity_env` off the event loop."""
+    return await ctx.store.call(identity_env, ctx, crew)

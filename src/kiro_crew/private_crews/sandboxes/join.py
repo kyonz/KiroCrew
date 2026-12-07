@@ -9,18 +9,23 @@ Every sandbox backend starts this with the launch environment of spec section 4
    The vault is a sandbox-hidden leaf of the data home, so the agent the Crew runs
    cannot read the key that leases its relay endpoint, where a plain file in the
    data home would be readable to it;
-3. on a first run (no ``config.json`` yet) seeds the agent sandbox posture the
+3. settles the Kiro identity the Crew runs on (:mod:`.join_identity`): a stored
+   Kiro Crew sign-in is removed when the Crew runs on a service account, or its
+   run-as changed since the last start, so the launch's ``KIRO_API_KEY`` is the
+   one that signs in;
+4. on a first run (no ``config.json`` yet) seeds the agent sandbox posture the
    container image's own entrypoint seeds (``agent.sandbox: auto``, plus the
    unsandboxed opt-in only when ``KIROCREW_ALLOW_UNSANDBOXED=1`` says so);
-4. writes the relay settings through the locked config writer:
+5. writes the relay settings through the locked config writer:
    ``tunnel.relay_enabled``, ``tunnel.relay_lease_url`` (``<url>/cps``),
    ``tunnel.relay_lease_credential`` and ``tunnel.relay_lease_token_type``
    (``API_KEY``); in the same write, the organization's branding from the
    server's public ``/api/v1/info`` (``dashboard.white_label`` and its
    ``managed_fields``) and the consoles the launch contract allows to embed the
    Crew (``dashboard.embedding``), both from :mod:`.join_seed`, so an
-   organization's change reaches the Crew at its next start;
-5. runs ``kirocrew gateway`` in the foreground with ``KIROCREW_RELAY_LEASE_HOSTS``
+   organization's change reaches the Crew at its next start; and, when the
+   launch carries ``KIRO_API_KEY``, ``agent.kas_api_key_sign_in``;
+6. runs ``kirocrew gateway`` in the foreground with ``KIROCREW_RELAY_LEASE_HOSTS``
    naming the server and, for a team Crew, ``KIROCREW_SHARED_CREW_PREVIEW=1``, and
    with the key taken out of its environment. On POSIX the gateway replaces this
    process (under ``tini`` when this process is a container's PID 1, so the
@@ -42,7 +47,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
-from kiro_crew.private_crews.sandboxes import join_seed
+from kiro_crew.private_crews.sandboxes import join_identity, join_seed
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
@@ -167,6 +172,7 @@ def write_config(
             previous_logo[0] = join_seed.apply_branding(current, branding)
         if origins is not None:
             join_seed.apply_embedding(current, origins)
+        join_identity.apply_api_key_flag(current, environ)
         return current
 
     logo = branding.logo if branding is not None else None
@@ -237,6 +243,7 @@ def main(
     environ: Optional[Mapping[str, str]] = None,
     exec_: Callable[[list[str], dict[str, str]], int] = _exec,
     fetch: join_seed.Fetch = join_seed.http_get,
+    sign_out: Callable[[], bool] = join_identity.sign_out_stored,
 ) -> int:
     args = build_parser().parse_args(argv)
     extra = [a for a in args.gateway_args if a != "--"]
@@ -251,6 +258,7 @@ def main(
     os.environ.pop(ENV_KEY, None)
     try:
         store_key(launch)
+        join_identity.settle_sign_in(launch.home, env_in, sign_out=sign_out)
         write_config(launch, env_in, join_seed.prepare_branding(launch.url, fetch))
     except Exception as exc:  # noqa: BLE001 - reported by kind; the key never prints
         print(

@@ -73,7 +73,7 @@ def test_a_version_one_database_takes_the_new_step_and_keeps_its_rows(home: Path
         tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
         assert {"settings", "vault", "local_accounts", "password_links"} <= tables
         version = store._one("SELECT value FROM meta WHERE key = 'schema'")
-        assert version is not None and version["value"] == str(SCHEMA_VERSION) == "2"
+        assert version is not None and version["value"] == str(SCHEMA_VERSION)
     finally:
         store.close()
 

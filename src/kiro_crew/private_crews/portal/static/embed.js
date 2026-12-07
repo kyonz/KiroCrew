@@ -15,6 +15,7 @@ import { KcCrewList } from './components/crew-list.js';
 import { KcCrewCreate } from './components/crew-create.js';
 import { KcShareDialog } from './components/share-dialog.js';
 import { KcTokenList } from './components/token-list.js';
+import { KcKiroKey } from './components/kiro-key.js';
 import { KcAdminMembers } from './components/admin-members.js';
 import { KcAdminRunners } from './components/admin-runners.js';
 import { KcAuditLog } from './components/audit-log.js';
@@ -26,15 +27,16 @@ import { KcSettingsSignIn } from './components/settings-sign-in.js';
 import { KcSettingsUsers } from './components/settings-users.js';
 import { KcSettingsSandboxes } from './components/settings-sandboxes.js';
 import { KcSettingsBranding, KcSettingsJson, KcSettingsLimits } from './components/settings-simple.js';
+import { KcSettingsRunAs } from './components/settings-run-as.js';
 import { KcCrewAvatar } from './components/crew-avatar.js';
 import { KcGhostConfetti, KcGhostLoader, KcLookingGhost } from './components/ghost-elements.js';
 
 export { ApiClient, ApiError, client, configure } from './api.js';
 export { setStrings, setProductName, t } from './strings.js';
 export { KcElement } from './components/base.js';
-export { KcStatus, KcCrewCard, KcCrewList, KcCrewCreate, KcShareDialog, KcTokenList, KcAdminMembers, KcAdminRunners, KcAuditLog, KcSignIn };
+export { KcStatus, KcCrewCard, KcCrewList, KcCrewCreate, KcShareDialog, KcTokenList, KcKiroKey, KcAdminMembers, KcAdminRunners, KcAuditLog, KcSignIn };
 export { KcCrewAvatar, KcLookingGhost, KcGhostConfetti, KcGhostLoader };
-export { KcSetup, KcSetPassword, KcAdminSettings, KcSettingsSignIn, KcSettingsUsers, KcSettingsSandboxes, KcSettingsBranding, KcSettingsLimits, KcSettingsJson };
+export { KcSetup, KcSetPassword, KcAdminSettings, KcSettingsSignIn, KcSettingsUsers, KcSettingsSandboxes, KcSettingsBranding, KcSettingsLimits, KcSettingsRunAs, KcSettingsJson };
 
 export const elements = {
   'kc-status': KcStatus,
@@ -43,6 +45,7 @@ export const elements = {
   'kc-crew-create': KcCrewCreate,
   'kc-share-dialog': KcShareDialog,
   'kc-token-list': KcTokenList,
+  'kc-kiro-key': KcKiroKey,
   'kc-admin-members': KcAdminMembers,
   'kc-admin-runners': KcAdminRunners,
   'kc-audit-log': KcAuditLog,
@@ -57,6 +60,7 @@ export const elements = {
   'kc-settings-sandboxes': KcSettingsSandboxes,
   'kc-settings-branding': KcSettingsBranding,
   'kc-settings-limits': KcSettingsLimits,
+  'kc-settings-run-as': KcSettingsRunAs,
   'kc-settings-json': KcSettingsJson,
   // The ghost mascot's pieces (ghost-art.js has the art and the branding switch).
   'kc-crew-avatar': KcCrewAvatar,

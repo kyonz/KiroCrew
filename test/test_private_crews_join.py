@@ -19,12 +19,13 @@ from typing import Any, Optional
 
 import pytest
 
-from kiro_crew.private_crews.sandboxes import join
+from kiro_crew.private_crews.sandboxes import join, join_identity
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
     ENV_KIND,
     ENV_LEASE_HOSTS,
+    ENV_RUN_AS,
     ENV_SHARED_CREW_PREVIEW,
     ENV_URL,
 )
@@ -218,3 +219,103 @@ def test_gateway_args_pass_through(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert code == 0
     [(argv, _env)] = recorder.calls
     assert argv[-2:] == ["--port", "8470"]
+
+
+# -- the identity the Crew runs on --------------------------------------------------------
+
+
+class SignOut:
+    def __init__(self, had: bool = True, error: Optional[Exception] = None) -> None:
+        self.calls = 0
+        self.had = had
+        self.error = error
+
+    def __call__(self) -> bool:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.had
+
+
+def _join(
+    monkeypatch: pytest.MonkeyPatch, environ: dict[str, str], sign_out: SignOut
+) -> tuple[int, Recorder]:
+    monkeypatch.setenv(ENV_HOME, environ[ENV_HOME])
+    monkeypatch.delenv(ENV_KEY, raising=False)
+    recorder = Recorder()
+    code = join.main([], environ=environ, exec_=recorder, fetch=_offline, sign_out=sign_out)
+    return code, recorder
+
+
+def test_a_launch_with_a_kiro_key_turns_on_api_key_sign_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "crew"
+    environ = {**_environ(home, _key()), "KIRO_API_KEY": "kiro-key-value", ENV_RUN_AS: "owner:m-a"}
+    code, recorder = _join(monkeypatch, environ, SignOut())
+    assert code == 0
+    raw = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    assert raw["agent"]["kas_api_key_sign_in"] is True
+    [(_argv, env)] = recorder.calls
+    assert env["KIRO_API_KEY"] == "kiro-key-value"
+    assert "kiro-key-value" not in (home / "config.json").read_text(encoding="utf-8")
+
+
+def test_a_launch_without_a_key_leaves_the_flag_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "crew"
+    code, _ = _join(monkeypatch, {**_environ(home, _key()), ENV_RUN_AS: "owner:m-a"}, SignOut())
+    assert code == 0
+    raw = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    assert "kas_api_key_sign_in" not in raw["agent"]
+
+
+def test_the_stored_sign_in_goes_on_a_service_account_and_on_a_change_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "crew"
+
+    def start(run_as: str) -> int:
+        sign_out = SignOut()
+        code, _ = _join(monkeypatch, {**_environ(home, _key()), ENV_RUN_AS: run_as}, sign_out)
+        assert code == 0
+        assert (home / join_identity.RUN_AS_FILE).read_text(encoding="utf-8").strip() == run_as
+        return sign_out.calls
+
+    assert start("owner:m-a") == 0  # the first start on the owner keeps their sign-in
+    assert start("owner:m-a") == 0  # and so does every start on the same owner
+    assert start("service:bot") == 1  # a service account never inherits one
+    assert start("service:bot") == 1  # on every start, not only the first
+    assert start("owner:m-a") == 1  # moving back drops the account's
+    assert start("owner:m-a") == 0
+
+
+def test_an_older_server_changes_nothing_about_the_sign_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "crew"
+    sign_out = SignOut()
+    code, _ = _join(monkeypatch, _environ(home, _key()), sign_out)
+    assert code == 0 and sign_out.calls == 0
+    assert not (home / join_identity.RUN_AS_FILE).exists()
+
+
+def test_a_failed_sign_out_stops_the_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "crew"
+    environ = {**_environ(home, _key()), ENV_RUN_AS: "service:bot"}
+    code, recorder = _join(monkeypatch, environ, SignOut(error=OSError("vault locked")))
+    assert code == 1 and recorder.calls == []
+    assert not (home / join_identity.RUN_AS_FILE).exists()
+    assert "could not prepare" in capsys.readouterr().err
+
+
+def test_signing_out_an_empty_vault_reports_nothing_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "crew"
+    home.mkdir()
+    monkeypatch.setenv(ENV_HOME, str(home))
+    assert join_identity.sign_out_stored() is False

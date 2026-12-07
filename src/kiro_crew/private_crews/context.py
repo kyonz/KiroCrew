@@ -54,6 +54,10 @@ class Orchestrator(Protocol):
         """Set ``desired`` running and wake the reconciler; the updated Crew."""
         ...
 
+    async def restart(self, crew: Crew, *, actor: str) -> Crew:
+        """Stop the Crew's sandbox and start it again with what the Crew is set to now."""
+        ...
+
     async def stop(self, crew: Crew, *, actor: str) -> Crew:
         """Set ``desired`` stopped and wake the reconciler; the updated Crew."""
         ...

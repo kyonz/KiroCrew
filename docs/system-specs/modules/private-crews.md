@@ -31,9 +31,9 @@ Private Shared Crews is a self-hosted answer to that question for an organizatio
   API, relay and sign-in with no page, for an organization that brings the
   pieces into its own console.
 
-Not in scope: billing, the Crew's own model sign-in (a Crew signs in to its model
-provider the way any Crew does, or takes credentials from its sandbox profile's
-environment), and moving a session between Crews.
+Not in scope: billing and moving a session between Crews. Which Kiro identity a
+Crew runs on is the Crew's `run_as` choice (section 2, "Whose identity a Crew
+runs on"); the server stores no model credential of its own.
 
 ### What a Crew trusts
 
@@ -86,12 +86,68 @@ other.
 | `kind` | `personal` or `team`, fixed at creation. A personal Crew admits its owner only and is never shared; its host token's `sub` is the owner's relay user ID. A team Crew admits its owner and everyone it is shared with, as teammates. |
 | `owner_id` | The member who created it. Ownership never moves. |
 | `profile_id` | The sandbox profile it runs on (section 4). |
+| `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). Every Crew made before the field existed is `owner`. |
 | `desired` | `running` or `stopped`: what the owner asked for. |
 | `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `stopping`, `failed`. |
 
 A Crew's **crew key** is the credential its sandbox leases with: 32 random bytes,
 `pck_` plus base64url, shown only to the sandbox at launch, stored only as a
 SHA-256. It is rotated on every launch, so a stopped sandbox's copy stops working.
+
+### Whose identity a Crew runs on (`private_crews.run_as`, `config_run_as`)
+
+A Crew runs either on its **owner** or on a **service account** the
+organization owns, so a team can work in a Crew that does not spend one
+person's Kiro account:
+
+| `run_as` | What the launch delivers | Who may choose it |
+|---|---|---|
+| `owner` | The owner's own Kiro API key as `KIRO_API_KEY`, when they stored one (`PUT /api/v1/me/kiro-key`). Without one, nothing: the owner signs in inside the Crew's dashboard the first time, and that sign-in stays on the Crew's volume. On a team Crew every teammate's work then runs on the owner's account. | The Crew's owner only, for the kinds in `run_as.owner.kinds`. An admin cannot put a Crew onto someone else's credential. |
+| `service:<id>` | The service account's `env`, every value a secret reference resolved at that moment. | The creator, the owner or an admin, for the kinds the account lists; when it names `groups`, only a member of one of them (admins always may). |
+
+The creator chooses at `POST /api/v1/crews` (`run_as`, else the server's
+default for the kind); later the owner or an admin changes it with
+`PATCH /api/v1/crews/{id}`. A change applies at the next start: the answer
+carries `restart_needed: true` when the sandbox is already up, and
+`POST /api/v1/crews/{id}/restart` relaunches it. Every choice and every change is
+an audit row (`crew.create` with `run_as`, `crew.run_as` with `before` and
+`after`).
+
+The `run_as` config section (in `server.json` and as a portal settings
+section):
+
+```json
+"run_as": {
+  "owner": {"kinds": ["personal", "team"]},
+  "defaults": {"personal": "owner", "team": "service:eng-bot"},
+  "service_accounts": [
+    {"id": "eng-bot", "name": "Engineering bot", "description": "...",
+     "env": {"KIRO_API_KEY": "vault:run_as.service_accounts.eng-bot.env.KIRO_API_KEY"},
+     "kinds": ["team"], "groups": ["engineering"]}
+  ]
+}
+```
+
+Every key is optional; with none every Crew runs on its owner. An account's
+`env` holds one to 32 variables, every value an `env:`/`file:`/`vault:`
+reference (never the secret) and no name the launch contract owns. A default
+must be allowed for its kind and, for a service account, carry no `groups`, so
+the default works for whoever creates a Crew; a kind its owner may not run on
+needs an explicit default. A profile's `env` may not set `KIRO_API_KEY`: the
+reader refuses it with a message pointing here, because a profile is shared by
+every Crew on it whoever it belongs to.
+
+A member's own key is write-only: sealed (`secret_box`, context
+`member-kiro-key:<member id>`, so a copy moved to another member's row does not
+open) in `member_credentials`, read back only as `{set, hint, updated_at}`, set
+and removed only from a browser session (an API token cannot point the person's
+Crews at another account), each an audit row without the value.
+
+A launch fails, the Crew `failed` with the reason and no retry until someone
+starts it again, when the owner's account is disabled, the owner kind is no
+longer allowed, the service account is gone or no longer allows the kind, a
+reference does not resolve, or a sealed key does not open with the server's key
+(`run_as.launch_problem`, checked before the key is minted).
 
 ### Shares
 
@@ -205,8 +261,9 @@ lease against `/cps`, through this server to a Crew web server.
 
 `sandboxes.profiles` in the server config, each with `id`, `name`, `backend`
 (`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template), resources,
-`env` (extra environment for the Crew, values from `env:`/`file:` references, never
-inline secrets), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
+`env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
+references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
+`run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
 a new Crew takes.
 
 ### The launch contract (`private_crews.sandboxes.base`)
@@ -223,13 +280,18 @@ Every backend starts the same thing: a container or VM that runs
 | `KIROCREW_SHARED_CREW_PREVIEW` | `1` for a team Crew |
 | `KIROCREW_HOME` | the Crew's data home on its persistent volume |
 | `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS` | the server's `embedding.allowed_origins`, space-separated; always set, empty when none |
+| `KIROCREW_PRIVATE_CREWS_RUN_AS` | `owner:<member id>` or `service:<id>`: whose identity the Crew runs on (not a secret) |
+| identity (secret half only) | `KIRO_API_KEY` from the owner's stored key, or the service account's `env`; it wins over a profile variable of the same name |
 
 A profile's `env` is added to that table; its secret references are resolved
 only at delivery, and a profile cannot override a contract variable. A backend
 gets the public part as `LaunchSpec.env` and the secret part (the crew key, minted
-by `store.rotate_crew_key`, and the resolved references) only by calling
-`LaunchSpec.secrets()` at the moment it hands them to the sandbox, so a key is
-never stored in plain text and a launch that never happened leaves no working key.
+by `store.rotate_crew_key`, the resolved references and the identity from
+`run_as.identity_env`) only by calling `LaunchSpec.secrets()` at the moment it
+hands them to the sandbox, so a key is never stored in plain text and a launch
+that never happened leaves no working key. A runner's `start` takes the same
+identity from the same function when it is claimed, so it never sits in the work
+queue or a stored sandbox reference.
 `repr` of a launch shows no secret. Every resource is named `kc-<crew id tail>`
 (`sandbox_name`), and a backend refuses a name it did not mint.
 
@@ -239,11 +301,22 @@ owner-only data home (`secret://private-crews-crew-key`): the vault is a
 sandbox-hidden leaf, so the agent the Crew runs cannot read the key that leases
 its endpoint, where a plain file in the data home would be readable to it. On a
 first run it seeds `agent.sandbox: auto`, plus the unsandboxed opt-in only when
-`KIROCREW_ALLOW_UNSANDBOXED=1`. It then sets `tunnel.relay_enabled`,
+`KIROCREW_ALLOW_UNSANDBOXED=1`. It settles the identity (`sandboxes.join_identity`):
+a Kiro Crew sign-in stored in the Crew's vault wins over `KIRO_API_KEY`, so it is
+removed (`KasLoginService.logout`) on every start on a service account and on any
+start whose `KIROCREW_PRIVATE_CREWS_RUN_AS` differs from the last one, recorded
+in `private-crews-run-as` in the data home; a start on the same owner keeps the
+owner's interactive sign-in. A sign-out that fails stops the start. Someone who
+signs in interactively inside a service-account Crew runs it on their own
+account until its next start, which drops that sign-in. kiro-cli's own login,
+which only a Crew whose `agent.acp_backend` selects kiro-cli uses, is outside
+this; such a Crew reads `KIRO_API_KEY` directly. It then sets `tunnel.relay_enabled`,
 `tunnel.relay_lease_url` (`<public_url>/cps`), `tunnel.relay_lease_credential`
 (that `secret://` reference) and `tunnel.relay_lease_token_type` (`API_KEY`)
 through the locked config writer, and in the same write seeds the organization's
-branding and embedding (below). It then runs `kirocrew gateway` in the foreground
+branding and embedding (below) and, when the launch carries `KIRO_API_KEY`,
+`agent.kas_api_key_sign_in: true` (the default engine signs in with the key only
+then; `join` never turns it off). It then runs `kirocrew gateway` in the foreground
 with the key removed from its environment, `KIROCREW_RELAY_LEASE_HOSTS` naming
 the server and, for a team Crew, `KIROCREW_SHARED_CREW_PREVIEW=1`. It never prints
 the key.
@@ -298,7 +371,10 @@ injected. A Crew is `running` only while it holds a host connection
 new connection) for `idle_stop_minutes` is stopped and its `desired` set to
 `stopped` (`0` turns this off); the next `open` starts it again. While connected,
 a backend whose sandboxes end on their own (E2B) is kept alive. An unknown profile
-or backend makes the Crew `failed` with a detail that names it. Delete removes the
+or backend, or an identity that cannot be used (section 2), makes the Crew
+`failed` with a detail that names it. `restart` stops a sandbox that is up and
+sets `desired` running, so the next pass launches it with what the Crew is set
+to now. Delete removes the
 sandbox and its storage, closes the host connection, revokes the crew key and
 drops the record; a backend that fails keeps the record, `failed` with the reason,
 so nothing the server created is forgotten. Every lifecycle step is an audit row.
@@ -318,8 +394,11 @@ nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/info` | anyone | branding, sign-in providers, `hosted_ui` |
 | `GET /api/v1/me` | member | the member, their role and the CSRF value |
 | `GET /api/v1/crews` | member | Crews they own and Crews shared with them |
-| `POST /api/v1/crews` | member | create (`name`, `kind`, `profile_id`) |
-| `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename, delete |
+| `POST /api/v1/crews` | member | create (`name`, `kind`, `profile_id`, `run_as`) |
+| `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename or change `run_as` (`{crew, restart_needed}`), delete |
+| `POST /api/v1/crews/{id}/restart` | owner, admin | stop the sandbox and start it again with the Crew's current settings |
+| `GET /api/v1/run-as` | member | per kind, the `run_as` choices the caller may make for a Crew of their own and the default; whether they stored a Kiro key |
+| `GET /api/v1/me/kiro-key`, `PUT`/`DELETE` (session only) | member | the caller's own Kiro API key: `{set, hint, updated_at}`, store or replace, remove |
 | `POST /api/v1/crews/{id}/start`, `/stop` | owner, admin, teammate (start only) | set `desired` |
 | `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew; embedded with `embed_origin` |
 | `GET/POST /api/v1/crews/{id}/shares`, `DELETE .../shares/{share_id}` | owner, admin | list, add, remove |
@@ -471,9 +550,11 @@ that both registers the routes and generates `openapi.json`):
   access decision such as the embedding origins.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
-  profile_id, desired, state, state_detail, connected, url, access, share_count,
+  profile_id, run_as, run_as_label, desired, state, state_detail, connected, url,
+  access, share_count,
   look:{pose,bg}, created_at, updated_at, last_activity_at}`, `access` being `owner`,
-  `teammate` or `admin`, and `look` the ghost face the portal draws: the dashboard's
+  `teammate` or `admin`, `run_as_label` the owner's name or the service account's,
+  and `look` the ghost face the portal draws: the dashboard's
   name-seeded default icon (`crew_avatar_seed.default_icon_avatar`), so a name
   gets the same pose and tile on both; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
 * `POST /api/v1/crews/{id}/open` takes `{path?}` (starts with `/`, no `//`, no
@@ -493,6 +574,10 @@ that both registers the routes and generates `openapi.json`):
   --token <token>`. `GET /api/v1/admin/audit?before=&limit=` → `{entries,
   next_before}`. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
   default_profile}`.
+* `GET /api/v1/run-as` → `{kinds: {personal|team: {default, choices:[{value,
+  mode, name, description}]}}, kiro_key: {set, hint, updated_at}}`; the owner
+  choice is listed only for kinds owners may run on, a service account only for
+  its kinds and, with `groups`, for their members and admins.
 
 ### Organization branding and embedding (`server.json`)
 
@@ -558,8 +643,13 @@ Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
   Crew's own host.
 * Every decision that changes access (sign-in, share, role, status, token, runner,
   Crew lifecycle) is an audit row with the acting member.
-* The server stores no model credential. A profile's `env` names references the
-  server resolves at launch and hands only to that sandbox.
+* The server stores no model credential of its own. A profile's and a service
+  account's `env` name references the server resolves at launch and hands only to
+  that sandbox, in the launch's secret half. A member's own Kiro key is sealed,
+  bound to that member, never answered back, and set only from a browser session.
+* What a Crew runs on is chosen by its owner; an admin may move it to a service
+  account but never onto someone else's own credential, and a group-limited
+  service account is chosen only by members of its groups or admins.
 * A secret typed into the portal is sealed (AES-256-GCM, `secret_box`) under a
   key kept beside the database, bound to its vault name, and never answered
   back; a password is kept as a salted scrypt hash only (section 8).
@@ -604,6 +694,7 @@ database (`settings` table, one JSON document per section):
 | `branding` | `branding` | |
 | `sandboxes` | `sandboxes` (profiles, `default_profile`) | `profiles[*].env.*`, `profiles[*].e2b.api_key` |
 | `limits` | `limits` | |
+| `run_as` | `run_as` (owner kinds, defaults, service accounts) | `service_accounts[*].env.*` |
 
 Precedence is per section and whole: until a section is first saved in the
 portal it reads from `server.json`, so an operator's file keeps working; once
@@ -630,8 +721,8 @@ admin has signed in through an identity provider.
 
 A new section is one `SettingsSection` row (its config root and keys, its
 secret paths, the portal element that edits it). The portal shows a JSON editor
-for a section with no element of its own, so a section such as a future
-`run_as` works the moment its row and its config reader exist.
+for a section with no element of its own, so a new section works the moment its
+row and its config reader exist.
 
 ### Secrets typed into the portal
 
@@ -639,7 +730,8 @@ A secret field takes an `env:`/`file:` reference as in `server.json`, or
 `{"set": "<secret>"}`. The latter is sealed with `SecretBox` (section 6) into the
 `vault` table under a name derived from its place
 (`sign_in.providers.<id>.client_secret`,
-`sandboxes.profiles.<id>.env.<NAME>`), bound to `vault:<name>` as associated
+`sandboxes.profiles.<id>.env.<NAME>`,
+`run_as.service_accounts.<id>.env.<NAME>`), bound to `vault:<name>` as associated
 data, and the document keeps only the reference `vault:<name>`, which
 `server.json` may also use. `parse_config` with the store's vault checks the
 name exists and makes the value a `VaultRef`: a string equal to the reference
@@ -700,7 +792,8 @@ with `POST /api/v1/me/password`.
 The store's schema is the ordered list `store.MIGRATIONS`; a database records how
 many steps it has taken in `meta.schema` and takes the rest at open, each step
 in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
-`vault`, `local_accounts` and `password_links`. A new table or column is a new
+`vault`, `local_accounts` and `password_links`; step 3 adds `crews.run_as`
+(default `owner`) and `member_credentials`. A new table or column is a new
 step at the end, never an edit to an earlier one. A database from a newer server
 (more steps than this one knows) is refused.
 
@@ -709,11 +802,25 @@ step at the end, never an edit to an earlier one. A database from a newer server
 `#/admin/settings/<section>` is the settings area: a section list from
 `GET /api/v1/admin/settings` and one page per section (`kc-settings-sign-in`,
 `kc-settings-users`, `kc-settings-branding`, `kc-settings-sandboxes`,
-`kc-settings-limits`, or `kc-settings-json` for a section without its own
-element). Sign-in shows each provider with the addresses to register at the
+`kc-settings-limits`, `kc-settings-run-as`, or `kc-settings-json` for a section
+without its own element). *Kiro accounts* (`kc-settings-run-as`) holds the kinds
+owners may run on, the default per kind, and the service accounts, each with its
+name, description, kinds, groups and a write-only `KIRO_API_KEY`. Sign-in shows each provider with the addresses to register at the
 identity provider (the OIDC redirect URI; a SAML provider's ACS and SP metadata
 URLs), a provider dialog for every field of either type with a *Test* button,
 the auto-admin emails, the local sign-in switch and the session length. A
 secret field shows `set ••••abcd` with *Replace*; it is write-only. The setup
 screen is `kc-setup`, the set-password page `kc-set-password`, and the sign-in
 card shows a username and password form while `local_login` is on.
+
+What a Crew runs on shows in three places, all from `run-as.js`: the New Crew
+dialog's *Runs on* select (the choices `GET /api/v1/run-as` lists for the kind,
+the server's default selected, and a line saying what the choice means: the
+person's own sign-in, which on a team Crew teammates' work uses, and whether a
+stored key or a sign-in inside the Crew provides it; or the service account's
+description); the Crew card's *Runs on …* line, with *Change* for the owner and
+admins; and the change dialog, which offers a restart when the answer says
+`restart_needed`. *Keys and tokens* (`kc-token-list`, leaving it out with
+`no-kiro-key`) starts with `kc-kiro-key`, the person's own Kiro API key: stored
+or not, its hint, and *Add*, *Replace* or *Remove*; the key is typed into a
+password field and never shown again.

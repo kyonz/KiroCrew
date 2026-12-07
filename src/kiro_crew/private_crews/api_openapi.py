@@ -67,6 +67,14 @@ CREW = _obj(
         "desired": {"type": "string", "enum": ["running", "stopped"]},
         "state": {"type": "string", "enum": list(CREW_STATES)},
         "state_detail": _STR,
+        "run_as": {
+            "type": "string",
+            "description": "owner (the owner's own Kiro key or sign-in) or service:<id>.",
+        },
+        "run_as_label": {
+            "type": "string",
+            "description": "What it runs on, for a person: the owner's name or the account's.",
+        },
         "access": {"type": "string", "enum": ["owner", "admin", "teammate"]},
         "can_open": _BOOL,
         "connected": _BOOL,
@@ -180,6 +188,19 @@ SETTINGS_SECTION = _obj(
     },
     ("section", "settings", "source", "file_sets", "secrets"),
 )
+RUN_AS_CHOICE = _obj(
+    {
+        "value": _STR,
+        "mode": {"type": "string", "enum": ["owner", "service"]},
+        "name": _STR,
+        "description": _STR,
+    },
+    ("value", "mode", "name"),
+)
+KIRO_KEY = _obj(
+    {"set": _BOOL, "hint": _NULL_STR, "updated_at": _NULL_NUM},
+    ("set",),
+)
 ERROR = _obj(
     {"error": _obj({"code": _STR, "message": _STR}, ("code", "message"))},
     ("error",),
@@ -196,6 +217,8 @@ COMPONENTS: dict[str, Any] = {
     "Profile": PROFILE,
     "LocalAccount": LOCAL_ACCOUNT,
     "SettingsSection": SETTINGS_SECTION,
+    "RunAsChoice": RUN_AS_CHOICE,
+    "KiroKey": KIRO_KEY,
     "Error": ERROR,
 }
 

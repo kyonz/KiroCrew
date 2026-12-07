@@ -57,7 +57,7 @@ async def test_the_section_list_names_every_section_and_the_bootstrap_values(
         status, body, _ = await (await admin(client)).get(SETTINGS)
     assert status == 200
     ids = [s["id"] for s in body["sections"]]
-    assert ids == ["sign_in", "users", "branding", "sandboxes", "limits"]
+    assert ids == ["sign_in", "users", "branding", "sandboxes", "limits", "run_as"]
     sign_in = body["sections"][0]
     assert sign_in["source"] == "file" and sign_in["component"] == "kc-settings-sign-in"
     assert body["bootstrap"]["public_url"] == ctx.config.public_url

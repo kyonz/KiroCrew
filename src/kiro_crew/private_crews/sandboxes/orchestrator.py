@@ -15,6 +15,13 @@ and an explicit start, stop or delete never interleave on the same Crew):
   Crew is in use.
 * ``desired`` stopped: stops whatever runs and marks the Crew ``stopped``.
 
+A start whose identity cannot be used (:func:`~kiro_crew.private_crews.run_as.launch_problem`:
+the owner disabled, a service account gone or not allowing the Crew's
+kind, a sealed key that does not open) marks the Crew ``failed`` at once with
+that reason: trying again cannot help until someone changes it. A
+:meth:`SandboxOrchestrator.restart` stops a running sandbox so the next pass
+launches it again with what the Crew is set to now (its ``run_as`` among it).
+
 ``running`` is the relay hub's word: the Crew holds a host connection
 (``ctx.hub.is_connected``). The hub may set it itself as the connection comes up;
 the reconciler only agrees with it. Every lifecycle action is an audit row.
@@ -31,6 +38,7 @@ import contextlib
 import logging
 from typing import Awaitable, Callable, Mapping, Optional
 
+from kiro_crew.private_crews import run_as as run_as_identity
 from kiro_crew.private_crews.config import SandboxProfile
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes.base import (
@@ -110,6 +118,34 @@ class SandboxOrchestrator:
                 fields.update(state="stopped", state_detail="")
             updated = await store.call(store.update_crew, crew.id, **fields)
         self.ctx.audit(actor, "crew.start", crew.id)
+        self.wake()
+        return updated or current
+
+    async def restart(self, crew: Crew, *, actor: str) -> Crew:
+        """Stop the sandbox now and want it running: the next pass launches it afresh."""
+        store = self.ctx.store
+        async with self._lock(crew.id):
+            current = await store.call(store.crew, crew.id)
+            if current is None:
+                raise StoreError("not_found", "no such Crew")
+            fields: dict[str, object] = {"desired": DESIRED_RUNNING, "failures": 0}
+            profile, backend, _problem = self._resolve(current)
+            if profile is not None and backend is not None and current.state != "stopped":
+                try:
+                    report = await backend.ensure_stopped(current, profile)
+                except Exception as exc:  # noqa: BLE001 - shown; a start follows anyway
+                    fields["state_detail"] = _failure_text(exc)
+                else:
+                    fields["state"] = "stopped" if report.state in SANDBOX_DOWN else "stopping"
+                    fields["state_detail"] = report.detail
+                    if report.sandbox_ref is not None:
+                        fields["sandbox"] = report.sandbox_ref
+                await self._disconnect(current, "the Crew is restarting")
+                self._last_keepalive.pop(crew.id, None)
+            elif current.state == "failed":
+                fields.update(state="stopped", state_detail="")
+            updated = await store.call(store.update_crew, crew.id, **fields)
+        self.ctx.audit(actor, "crew.restart", crew.id)
         self.wake()
         return updated or current
 
@@ -287,11 +323,19 @@ class SandboxOrchestrator:
             crew, state="provisioning", state_detail=crew.state_detail if counted else ""
         )
         crew_id = crew.id
+        problem = await store.call(run_as_identity.launch_problem, self.ctx, crew)
+        if problem:
+            await self._set(crew, state="failed", state_detail=problem, failures=MAX_FAILURES)
+            self.ctx.audit(ACTOR, "crew.failed", crew.id, detail=problem)
+            return
 
         async def mint() -> str:
             return await store.call(store.rotate_crew_key, crew_id)
 
-        launch = LaunchSpec.build(self.ctx.config, crew, profile, mint)
+        async def identity() -> dict[str, str]:
+            return await run_as_identity.resolve_identity(self.ctx, crew)
+
+        launch = LaunchSpec.build(self.ctx.config, crew, profile, mint, identity)
         self.ctx.audit(ACTOR, "crew.launch", crew.id, profile=profile.id, backend=profile.backend)
         try:
             report = await backend.ensure_running(crew, profile, launch)

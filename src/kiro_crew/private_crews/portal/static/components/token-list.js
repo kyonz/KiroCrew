@@ -1,7 +1,8 @@
-// <kc-token-list>: the caller's API tokens. Creating one shows its secret once;
-// revoking asks first. Fires `kc-token-create` / `kc-token-revoke`
-// (cancelable), `kc-token-created` (with the token, never the secret) and
-// `kc-token-revoked`. Attribute: `no-header`.
+// <kc-token-list>: the caller's keys page: their own Kiro API key (<kc-kiro-key>,
+// left out with the `no-kiro-key` attribute) and their API tokens. Creating a
+// token shows its secret once; revoking asks first. Fires `kc-token-create` /
+// `kc-token-revoke` (cancelable), `kc-token-created` (with the token, never the
+// secret) and `kc-token-revoked`. Attributes: `no-header`, `no-kiro-key`.
 
 import { KcElement, button, confirmDialog, copyText, errorMessage, h, iconButton, modal, timeEl, withBusy } from './base.js';
 import { t } from '../strings.js';
@@ -14,6 +15,10 @@ export class KcTokenList extends KcElement {
     .key-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--_radius-sm); background: var(--_surface-2); border: 1px solid var(--_border); color: var(--_muted); flex: none; }
     .secret-warning { display: flex; gap: var(--_s2); align-items: center; color: var(--_warn); font-size: 0.9em; font-weight: 500; }
     .skeleton.row { height: 52px; margin: var(--_s2) var(--_s4); }
+    .stack { display: grid; gap: var(--_s6); }
+    .sub-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--_s4); flex-wrap: wrap; margin-bottom: var(--_s3); }
+    .sub-head h2 { font-size: 1.05em; }
+    .sub-head p { color: var(--_muted); font-size: 0.9em; margin-top: 2px; max-width: 64ch; }
   `;
 
   constructor() {
@@ -37,7 +42,7 @@ export class KcTokenList extends KcElement {
     const header = h(
       'header',
       { class: 'page-head', part: 'header' },
-      h('div', null, h('h1', { part: 'title', text: t('tokens.title') }), h('p', { part: 'subtitle', text: t('tokens.subtitle') })),
+      h('div', null, h('h1', { part: 'title', text: t('tokens.title') }), h('p', { part: 'subtitle', text: this.hasAttribute('no-kiro-key') ? t('tokens.subtitle') : t('tokens.page_subtitle') })),
       h('div', { class: 'actions' }, button(t('tokens.new'), { kind: 'primary', iconName: 'plus', part: 'create-button', onClick: () => this.create(), attrs: { 'data-focus-key': 'create' } })),
     );
     let content;
@@ -102,7 +107,18 @@ export class KcTokenList extends KcElement {
         ),
       );
     }
-    this.paint(header, content);
+    if (this.hasAttribute('no-kiro-key')) {
+      this.paint(header, content);
+      return;
+    }
+    if (!this._kiroKey) {
+      // One element for the page's life, so a re-render does not fetch it again.
+      this._kiroKey = document.createElement('kc-kiro-key');
+      this._kiroKey.api = this._client;
+      this._kiroKey.setAttribute('part', 'kiro-key');
+    }
+    const tokensHead = h('div', { class: 'sub-head' }, h('div', null, h('h2', { text: t('tokens.section_title') }), h('p', { text: t('tokens.subtitle') })));
+    this.paint(header, h('div', { class: 'stack' }, this._kiroKey, h('div', null, tokensHead, content)));
   }
 
   create() {

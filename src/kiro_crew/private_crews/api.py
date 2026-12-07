@@ -8,7 +8,8 @@ cannot disagree (``test_private_crews_api`` asserts both directions).
 The handlers live by subject: :mod:`.api_crews` (Crews, open links, shares),
 :mod:`.api_account` (the caller, profiles, directory, API tokens),
 :mod:`.api_admin` (members, runners, audit), :mod:`.api_settings` (settings
-sections and local accounts, whose rows it keeps itself) and :mod:`.setup`
+sections and local accounts, whose rows it keeps itself), :mod:`.api_run_as`
+(what a Crew can run on and the caller's own Kiro key, rows kept there too) and :mod:`.setup`
 (first boot). Authentication, CSRF and the
 member's status are checked before a handler runs, by
 :func:`~kiro_crew.private_crews.web_auth.auth_middleware`; each row's ``access``
@@ -19,7 +20,14 @@ from __future__ import annotations
 
 from aiohttp import web
 
-from kiro_crew.private_crews import api_account, api_admin, api_crews, api_settings, setup
+from kiro_crew.private_crews import (
+    api_account,
+    api_admin,
+    api_crews,
+    api_run_as,
+    api_settings,
+    setup,
+)
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
     ACCESS_PUBLIC,
@@ -162,9 +170,17 @@ ROUTES: list[Route] = [
         _PATH_ID,
         api_crews.update_crew,
         "updateCrew",
-        "Rename a Crew (owner or admin)",
+        "Rename a Crew or change what it runs on (owner or admin)",
+        description=(
+            "run_as owner can be chosen only by the Crew's owner. A run_as change applies at "
+            "the next start; restart_needed is true when the sandbox is already up."
+        ),
         body=api_crews.UPDATE_CREW_BODY,
-        response=_CREW,
+        response={
+            "type": "object",
+            "properties": {"crew": ref("Crew"), "restart_needed": {"type": "boolean"}},
+            "required": ["crew", "restart_needed"],
+        },
     ),
     Route(
         "DELETE",
@@ -180,6 +196,14 @@ ROUTES: list[Route] = [
         api_crews.start_crew,
         "startCrew",
         "Ask for the Crew to run (owner, admin or teammate)",
+        response=_CREW,
+    ),
+    Route(
+        "POST",
+        _PATH_ID + "/restart",
+        api_crews.restart_crew,
+        "restartCrew",
+        "Stop the Crew's sandbox and start it again with its current settings (owner or admin)",
         response=_CREW,
     ),
     Route(
@@ -362,6 +386,7 @@ ROUTES: list[Route] = [
 
 
 ROUTES += api_settings.ROUTES
+ROUTES += api_run_as.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

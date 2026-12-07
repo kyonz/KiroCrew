@@ -18,7 +18,8 @@ appended to the list, never an edit to an earlier one, so two changes that each
 add a step merge as two steps. The records each step adds have their own module
 when they are a responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
-password accounts), mixed into :class:`Store`.
+password accounts; :mod:`.store_credentials` for the identity a Crew runs on and
+the keys members store), mixed into :class:`Store`.
 """
 
 from __future__ import annotations
@@ -34,7 +35,9 @@ from typing import Any, Callable, Optional, TypeVar
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.config import CREW_KINDS, RUN_AS_OWNER
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
+from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
 from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
 from kiro_crew.relay_client.access_token import EmbedGrant
 
@@ -52,7 +55,6 @@ STATUS_DISABLED = "disabled"
 MEMBER_STATUSES = (STATUS_ACTIVE, STATUS_DISABLED)
 KIND_PERSONAL = "personal"
 KIND_TEAM = "team"
-CREW_KINDS = (KIND_PERSONAL, KIND_TEAM)
 DESIRED_RUNNING = "running"
 DESIRED_STOPPED = "stopped"
 CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "failed")
@@ -209,6 +211,8 @@ MIGRATIONS: tuple[str, ...] = (
     _SCHEMA,
     # Settings saved in the portal, sealed secrets, local password accounts.
     SETTINGS_SCHEMA + ACCOUNTS_SCHEMA,
+    # Whose identity each Crew runs on, and the keys members store for their own.
+    CREDENTIALS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -281,6 +285,8 @@ class Crew:
     updated_at: float
     last_activity_at: float
     connected_at: float
+    #: ``owner`` or ``service:<id>``: whose Kiro identity the Crew runs on.
+    run_as: str = RUN_AS_OWNER
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -293,6 +299,7 @@ class Crew:
             "desired": self.desired,
             "state": self.state,
             "state_detail": self.state_detail,
+            "run_as": self.run_as,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "last_activity_at": self.last_activity_at,
@@ -477,6 +484,7 @@ def _crew(row: sqlite3.Row) -> Crew:
         updated_at=row["updated_at"],
         last_activity_at=row["last_activity_at"],
         connected_at=row["connected_at"],
+        run_as=row["run_as"],
     )
 
 
@@ -518,7 +526,7 @@ def _work(row: sqlite3.Row) -> RunnerWork:
     )
 
 
-class Store(SettingsRecords, AccountRecords):
+class Store(SettingsRecords, AccountRecords, CredentialRecords):
     """The server's database. Thread-safe; see the module docstring."""
 
     def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
@@ -726,7 +734,14 @@ class Store(SettingsRecords, AccountRecords):
 
     # -- crews ----------------------------------------------------------------------
     def create_crew(
-        self, *, name: str, kind: str, owner_id: str, profile_id: str, max_per_owner: int
+        self,
+        *,
+        name: str,
+        kind: str,
+        owner_id: str,
+        profile_id: str,
+        max_per_owner: int,
+        run_as: str = RUN_AS_OWNER,
     ) -> Crew:
         if kind not in CREW_KINDS:
             raise StoreError("invalid_kind", "kind must be personal or team")
@@ -739,10 +754,20 @@ class Store(SettingsRecords, AccountRecords):
             if owned["n"] >= max_per_owner:
                 raise StoreError("crew_limit", f"each person may own at most {max_per_owner} Crews")
             db.execute(
-                "INSERT INTO crews (id, endpoint_id, name, kind, owner_id, profile_id, desired,"
-                " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'stopped', 'stopped',"
-                " ?, ?)",
-                (crew_id, ids.new_endpoint_id(), name, kind, owner_id, profile_id, now, now),
+                "INSERT INTO crews (id, endpoint_id, name, kind, owner_id, profile_id, run_as,"
+                " desired, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'stopped',"
+                " 'stopped', ?, ?)",
+                (
+                    crew_id,
+                    ids.new_endpoint_id(),
+                    name,
+                    kind,
+                    owner_id,
+                    profile_id,
+                    run_as,
+                    now,
+                    now,
+                ),
             )
             row = db.execute("SELECT * FROM crews WHERE id = ?", (crew_id,)).fetchone()
         return _crew(row)
@@ -799,6 +824,7 @@ class Store(SettingsRecords, AccountRecords):
             "last_activity_at",
             "connected_at",
             "profile_id",
+            "run_as",
         }
         sets: list[str] = []
         args: list[Any] = []
