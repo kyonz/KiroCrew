@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Brain, Code, Cpu, Fingerprint, Globe, Import, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Palette, PanelsTopLeft, Plug, Server, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
+import { AppWindow, Bell, Brain, Code, Cpu, Fingerprint, Globe, Import, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Palette, PanelsTopLeft, Plug, Server, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
 import { KiroGhostMark } from '../components/KiroGhostMark'
 import { useAppSelector } from '../store'
 import SidePanelLayout from '../components/SidePanelLayout'
@@ -9,7 +9,7 @@ import { useSettingHighlight } from '../hooks/useSettingHighlight'
 import { useRenderedLocationIsCurrent } from '../hooks/useRenderedLocationIsCurrent'
 import { RemoteControlCard } from './settings/RemoteControlCard'
 import { RemoteCrewPanel } from './settings/RemoteCrewPanel'
-import { useSharedCrewCapabilities } from '../hooks/sharedCrew/useSharedCrew'
+import { useSharedCrewCapabilities, useViewerIsNotOwner } from '../hooks/sharedCrew/useSharedCrew'
 import { sharedCrewPreviewOn } from '../api/sharedCrewUi'
 import { isEmbeddedPane } from '../lib/embedded'
 import { DisplayPanel } from './settings/DisplayPanel'
@@ -74,6 +74,9 @@ const PeoplePanel = lazy(() =>
   import('./settings/PeoplePanel').then(m => ({ default: m.PeoplePanel })),
 )
 /** Lazy: the About tab (version, update flow, release notes) is only needed when that tab opens. */
+const EmbeddingPanel = lazy(() =>
+  import('./settings/EmbeddingPanel').then(m => ({ default: m.EmbeddingPanel })),
+)
 const AboutPanel = lazy(() =>
   import('./settings/AboutPanel').then(m => ({ default: m.AboutPanel })),
 )
@@ -137,6 +140,8 @@ function buildTabs() {
     { key: 'webhooks', tile: 'var(--tile-orange)', label: i18nT('settings.tabs.webhooks.label'), icon: <Webhook size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.webhooks.description') },
     { key: 'instances', tile: 'var(--tile-gray)', label: i18nT('settings.tabs.instances.label'), icon: <Server size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.instances.description') },
     { key: 'people', tile: 'var(--tile-teal)', label: i18nT('sharedCrew.settings_tab_label'), icon: <Users size={16} />, group: GROUP_SYSTEM, description: i18nT('sharedCrew.settings_tab_description') },
+    // Owner only: which dashboard components another console may frame.
+    { key: 'embedding', tile: 'var(--tile-indigo)', label: i18nT('settings.tabs.embedding.label'), icon: <AppWindow size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.embedding.description') },
     { key: 'privacy', tile: 'var(--tile-blue)', label: i18nT('privacyDisclosure.settingsLabel'), icon: <Fingerprint className="lucide-inline" />, group: GROUP_SYSTEM, description: i18nT('privacyDisclosure.settingsDescription') },
     { key: 'security', tile: 'var(--tile-red)', label: i18nT('settings.tabs.security.label'), icon: <ShieldCheck size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.security.description'), hostsSubNav: true },
     { key: 'connections', tile: 'var(--tile-green)', label: i18nT('settings.tabs.connections.label'), icon: <Plug size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.connections.description') },
@@ -295,11 +300,14 @@ export default function SettingsPage() {
   // schema hides nothing, so a deep link never lands on a missing tab.
   const kiroSignInOffered = useKiroSignInOffered() !== false
   const { kiroUsageState, kiroAccountEntry } = useKiroAccountReading()
+  // Embedding configures the Crew itself, so a teammate never sees the tab.
+  const viewerNotOwner = useViewerIsNotOwner().notOwner
   const allTabs = buildTabs().filter(t =>
     (t.key !== 'webhooks' || webhooksPreview)
     && (t.key !== 'kiro-account' || kiroSignInOffered || kiroAccountEntry)
     && (t.key !== 'session-environments' || sessionEnvironmentsPreview)
-    && (t.key !== 'people' || sharedCrewPreview),
+    && (t.key !== 'people' || sharedCrewPreview)
+    && (t.key !== 'embedding' || !viewerNotOwner),
   )
   // Review nudge: dot on the Security entry while a settings file edited outside
   // the dashboard waits for Apply or Discard there.
@@ -425,6 +433,11 @@ export default function SettingsPage() {
         {tab === 'people' && sharedCrewPreview && (
           <Suspense fallback={<ContentSkeleton rows={6} />}>
             <PeoplePanel />
+          </Suspense>
+        )}
+        {tab === 'embedding' && !viewerNotOwner && (
+          <Suspense fallback={<ContentSkeleton rows={6} />}>
+            <EmbeddingPanel />
           </Suspense>
         )}
         {tab === 'privacy' && <PrivacyPanel />}

@@ -19972,6 +19972,64 @@
         "mode_hint": "Vérifie toutes les 6 heures et installe les nouvelles versions dès que l'application est inactive. Les mises à jour qui demandent de nouvelles autorisations attendent ton accord.",
         "save_failed": "Impossible d'enregistrer le réglage de mise à jour des applications.",
         "load_failed": "Impossible de charger les réglages de mise à jour des applications."
+      },
+      "embedding": {
+        "owner_only": "Seul le propriétaire de ce Crew peut gérer l'intégration.",
+        "load_failed": "Impossible de charger les paramètres d'intégration.",
+        "save_failed": "Impossible d'enregistrer les paramètres d'intégration.",
+        "retry": "Réessayer",
+        "section_access": "Accès",
+        "section_access_description": "Quelles consoles peuvent encadrer ce tableau de bord, et ce qu'elles peuvent afficher.",
+        "enabled_label": "Autoriser l'intégration",
+        "enabled_description": "Désactivé : aucun jeton d'intégration ne peut être émis et aucun autre site ne peut encadrer le tableau de bord.",
+        "origins_label": "Origines autorisées",
+        "origins_description": "Une par ligne, par exemple https://console.example.com. Utilisez https ; http uniquement pour localhost. Ni chemin ni joker.",
+        "origins_save": "Enregistrer les origines",
+        "origins_discard": "Annuler les modifications",
+        "origin_invalid": "{{origin}} n'est pas une origine valide : utilisez https://host ou https://host:port.",
+        "origin_duplicate": "{{origin}} figure deux fois.",
+        "origin_too_many": "Utilisez au plus {{max}} origines.",
+        "components_label": "Composants",
+        "components_description": "Ce qu'un jeton peut afficher. Ne cochez rien pour tout autoriser.",
+        "ttl_label": "Durée de vie du jeton (secondes)",
+        "ttl_description": "Durée de validité d'un jeton émis, de {{min}} à {{max}}.",
+        "ttl_invalid": "Saisissez un nombre entier de secondes entre {{min}} et {{max}}.",
+        "theme_overrides_label": "Laisser les hôtes modifier le style du cadre",
+        "theme_overrides_description": "Un hôte peut envoyer des jetons de couleur de la liste autorisée du thème. Ils ne s'appliquent que dans son cadre et ne sont jamais enregistrés.",
+        "section_hosts": "Clés d'hôte",
+        "section_hosts_description": "Le backend d'une console hôte présente sa clé pour émettre des jetons de courte durée pour ses utilisateurs.",
+        "hosts_load_failed": "Impossible de charger les clés d'hôte.",
+        "no_hosts": "Aucune clé d'hôte pour l'instant",
+        "no_hosts_subtitle": "Ajoutez-en une pour chaque console dont le serveur doit émettre des jetons.",
+        "key_prefix": "Clé {{prefix}}…",
+        "last_used": "Dernière utilisation : {{when}}",
+        "never_used": "Jamais utilisée",
+        "revoke": "Révoquer",
+        "revoke_named": "Révoquer {{name}}",
+        "revoke_confirm_title": "Révoquer « {{name}} » ?",
+        "revoke_confirm_body": "Son serveur ne pourra plus émettre de jetons. Les cadres déjà ouverts fonctionnent jusqu'à l'expiration de leur jeton.",
+        "revoke_failed": "Impossible de révoquer la clé d'hôte.",
+        "host_name_label": "Nom",
+        "host_origins_label": "Origines pour lesquelles cette clé peut émettre",
+        "host_origins_description": "Une par ligne ; chacune doit aussi figurer dans les origines autorisées ci-dessus.",
+        "host_origin_not_allowed": "{{origin}} ne figure pas dans les origines autorisées ci-dessus.",
+        "add_host": "Ajouter une clé d'hôte",
+        "host_create_failed": "Impossible de créer la clé d'hôte.",
+        "key_shown_once": "Copiez maintenant la clé de {{name}}. Elle n'est affichée qu'une fois ; conservez-la dans les secrets du serveur de cette console.",
+        "copy_key": "Copier la clé",
+        "key_done": "Je l'ai conservée",
+        "copied": "Copié",
+        "copy_failed": "Copie impossible ; sélectionnez le texte et copiez-le.",
+        "section_try": "Essayer",
+        "section_try_description": "Émettez un jeton de courte durée avec votre propre session et obtenez un extrait à coller dans une page de test.",
+        "try_disabled": "Activez Autoriser l'intégration pour émettre un jeton.",
+        "try_no_origins": "Ajoutez d'abord une origine autorisée.",
+        "try_origin_label": "Origine de l'hôte",
+        "try_component_label": "Composant",
+        "try_mint": "Émettre le jeton et l'extrait",
+        "try_failed": "Impossible d'émettre un jeton.",
+        "try_expires": "Ce jeton expire le {{when}}.",
+        "try_copy": "Copier l'extrait"
       }
     },
     "settingsPage": {
@@ -21330,6 +21388,10 @@
         "description": "Connecte-toi à Kiro, change de compte ou déconnecte-toi",
         "go_to": "Aller à Compte Kiro",
         "label": "Compte Kiro"
+      },
+      "embedding": {
+        "label": "Intégration",
+        "description": "Afficher des parties de {{productName}} dans d'autres consoles"
       }
     },
     "secrets": {
@@ -22917,5 +22979,18 @@
     "task_optional": "Tâche (facultatif)",
     "type_task": "Saisis une tâche pour voir ce qu’elle rappelle.",
     "with_message": "Avec ce message"
+  },
+  "embed": {
+    "components": {
+      "chat": "Discussion",
+      "sessions": "Sessions",
+      "settings": "Paramètres",
+      "projects": "Projets",
+      "channels": "Canaux"
+    },
+    "refused": {
+      "title": "Indisponible ici",
+      "message": "L'accès de cette console n'inclut pas {{component}}. Demandez à l'administrateur de {{productName}} de l'autoriser."
+    }
   }
 }

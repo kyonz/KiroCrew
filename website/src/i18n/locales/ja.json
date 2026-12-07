@@ -19060,6 +19060,64 @@
         "mode_hint": "6 時間ごとに確認し、アプリがアイドル状態になったら新しいバージョンをインストールします。新しい権限を求める更新はあなたの確認を待ちます。",
         "save_failed": "アプリの更新設定を保存できませんでした。",
         "load_failed": "アプリの更新設定を読み込めませんでした。"
+      },
+      "embedding": {
+        "owner_only": "埋め込みを管理できるのはこの Crew の所有者だけです。",
+        "load_failed": "埋め込みの設定を読み込めませんでした。",
+        "save_failed": "埋め込みの設定を保存できませんでした。",
+        "retry": "再試行",
+        "section_access": "アクセス",
+        "section_access_description": "このダッシュボードを埋め込めるコンソールと、表示できる内容。",
+        "enabled_label": "埋め込みを許可",
+        "enabled_description": "オフ: 埋め込みトークンは発行されず、他のサイトはダッシュボードを埋め込めません。",
+        "origins_label": "許可するオリジン",
+        "origins_description": "1 行に 1 つ（例: https://console.example.com）。https を使用し、http は localhost のみ。パスやワイルドカードは使えません。",
+        "origins_save": "オリジンを保存",
+        "origins_discard": "変更を破棄",
+        "origin_invalid": "{{origin}} は有効なオリジンではありません。https://host または https://host:port を使用してください。",
+        "origin_duplicate": "{{origin}} が重複しています。",
+        "origin_too_many": "オリジンは最大 {{max}} 件までです。",
+        "components_label": "コンポーネント",
+        "components_description": "トークンで表示できるもの。すべて許可するには何もチェックしないでください。",
+        "ttl_label": "トークンの有効期間（秒）",
+        "ttl_description": "発行したトークンの有効期間（{{min}}〜{{max}}）。",
+        "ttl_invalid": "{{min}}〜{{max}} の整数（秒）を入力してください。",
+        "theme_overrides_label": "ホストによるフレームのスタイル変更を許可",
+        "theme_overrides_description": "ホストはテーマの許可リストにある色トークンを送信できます。適用はそのフレーム内だけで、保存されることはありません。",
+        "section_hosts": "ホストキー",
+        "section_hosts_description": "ホストコンソールのバックエンドはキーを提示して、ユーザー用の短期トークンを発行します。",
+        "hosts_load_failed": "ホストキーを読み込めませんでした。",
+        "no_hosts": "ホストキーはまだありません",
+        "no_hosts_subtitle": "サーバーでトークンを発行するコンソールごとに 1 つ追加してください。",
+        "key_prefix": "キー {{prefix}}…",
+        "last_used": "最終使用: {{when}}",
+        "never_used": "未使用",
+        "revoke": "取り消す",
+        "revoke_named": "{{name}} を取り消す",
+        "revoke_confirm_title": "「{{name}}」を取り消しますか？",
+        "revoke_confirm_body": "そのサーバーはトークンを発行できなくなります。開いているフレームはトークンの期限まで動作し続けます。",
+        "revoke_failed": "ホストキーを取り消せませんでした。",
+        "host_name_label": "名前",
+        "host_origins_label": "このキーで発行できるオリジン",
+        "host_origins_description": "1 行に 1 つ。それぞれ上の許可するオリジンにも含まれている必要があります。",
+        "host_origin_not_allowed": "{{origin}} は上の許可するオリジンにありません。",
+        "add_host": "ホストキーを追加",
+        "host_create_failed": "ホストキーを作成できませんでした。",
+        "key_shown_once": "{{name}} のキーを今すぐコピーしてください。表示はこの 1 回だけです。そのコンソールのサーバーのシークレットに保存してください。",
+        "copy_key": "キーをコピー",
+        "key_done": "保存しました",
+        "copied": "コピーしました",
+        "copy_failed": "コピーできませんでした。テキストを選択してコピーしてください。",
+        "section_try": "試してみる",
+        "section_try_description": "自分のセッションで短期トークンを 1 つ発行し、テストページに貼り付けるスニペットを取得します。",
+        "try_disabled": "トークンを発行するには「埋め込みを許可」をオンにしてください。",
+        "try_no_origins": "まず許可するオリジンを追加してください。",
+        "try_origin_label": "ホストのオリジン",
+        "try_component_label": "コンポーネント",
+        "try_mint": "トークンとスニペットを発行",
+        "try_failed": "トークンを発行できませんでした。",
+        "try_expires": "このトークンの期限: {{when}}",
+        "try_copy": "スニペットをコピー"
       }
     },
     "settingsPage": {
@@ -20348,6 +20406,10 @@
         "description": "Kiro へのサインイン、アカウントの切り替え、サインアウト",
         "go_to": "Kiro アカウントへ移動",
         "label": "Kiro アカウント"
+      },
+      "embedding": {
+        "label": "埋め込み",
+        "description": "{{productName}} の一部を他のコンソール内に表示します"
       }
     },
     "secrets": {
@@ -21907,5 +21969,18 @@
     "task_optional": "タスク（任意）",
     "type_task": "タスクを入力すると、呼び出される内容が表示されます。",
     "with_message": "このメッセージで"
+  },
+  "embed": {
+    "components": {
+      "chat": "チャット",
+      "sessions": "セッション",
+      "settings": "設定",
+      "projects": "プロジェクト",
+      "channels": "チャンネル"
+    },
+    "refused": {
+      "title": "ここでは利用できません",
+      "message": "このコンソールのアクセス権には{{component}}が含まれていません。{{productName}} の管理者に許可を依頼してください。"
+    }
   }
 }
