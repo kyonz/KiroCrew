@@ -92,6 +92,8 @@ const catalog = {
   'crew.state.provisioning': 'Provisioning',
   'crew.state.starting': 'Starting',
   'crew.state.running': 'Running',
+  'crew.state.draining': 'Finishing current work',
+  'crew.state.restarting': 'Restarting',
   'crew.state.stopping': 'Stopping',
   'crew.state.failed': 'Failed',
   'crew.connected': 'Connected',

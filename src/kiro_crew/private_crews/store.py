@@ -102,7 +102,16 @@ KIND_PERSONAL = "personal"
 KIND_TEAM = "team"
 DESIRED_RUNNING = "running"
 DESIRED_STOPPED = "stopped"
-CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "failed")
+#: ``draining``: asked to stop or restart, the Crew lets its running work finish first.
+CREW_STATES = (
+    "stopped",
+    "provisioning",
+    "starting",
+    "running",
+    "draining",
+    "stopping",
+    "failed",
+)
 GRANTEE_MEMBER = "member"
 GRANTEE_GROUP = "group"
 #: A pending share to an email nobody signs in with yet; it grants nothing until

@@ -48,6 +48,14 @@ MAX_SESSION_HOURS = 24 * 7
 DEFAULT_CREWS_PER_MEMBER = 5
 MAX_CREWS_PER_MEMBER = 500
 DEFAULT_IDLE_STOP_MINUTES = 120
+#: How long a Crew asked to stop or restart may let its running turns and agent
+#: jobs finish first (``sandboxes.drain_seconds``; 0 stops at once).
+DEFAULT_DRAIN_SECONDS = 600
+MAX_DRAIN_SECONDS = 86400
+#: How long the relay holds a restarting Crew's viewer requests for the new
+#: sandbox to connect (``sandboxes.restart_hold_seconds``; 0 holds none).
+DEFAULT_RESTART_HOLD_SECONDS = 180
+MAX_RESTART_HOLD_SECONDS = 900
 MAX_PROFILES = 50
 MAX_PROVIDERS = 10
 BACKENDS = ("runner", "kubernetes", "e2b")
@@ -372,6 +380,8 @@ class ServerConfig:
     auth: AuthConfig = AuthConfig()
     profiles: tuple[SandboxProfile, ...] = ()
     default_profile: str = ""
+    drain_seconds: int = DEFAULT_DRAIN_SECONDS
+    restart_hold_seconds: int = DEFAULT_RESTART_HOLD_SECONDS
     crews_per_member: int = DEFAULT_CREWS_PER_MEMBER
     run_as: RunAsConfig = RunAsConfig()
     connect: ConnectSettings = ConnectSettings()
@@ -891,7 +901,11 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     if bool(tls_cert) != bool(tls_key):
         raise ConfigError("tls.cert and tls.key are set together")
     sandboxes = _obj(data.get("sandboxes"), "sandboxes")
-    _known(sandboxes, "sandboxes", ("profiles", "default_profile"))
+    _known(
+        sandboxes,
+        "sandboxes",
+        ("profiles", "default_profile", "drain_seconds", "restart_hold_seconds"),
+    )
     profiles_raw = sandboxes.get("profiles", [])
     if not isinstance(profiles_raw, list) or len(profiles_raw) > MAX_PROFILES:
         raise ConfigError(f"sandboxes.profiles must be a list of at most {MAX_PROFILES}")
@@ -929,6 +943,17 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         auth=auth,
         profiles=profiles,
         default_profile=default_profile,
+        drain_seconds=_int(
+            sandboxes, "drain_seconds", "sandboxes", DEFAULT_DRAIN_SECONDS, 0, MAX_DRAIN_SECONDS
+        ),
+        restart_hold_seconds=_int(
+            sandboxes,
+            "restart_hold_seconds",
+            "sandboxes",
+            DEFAULT_RESTART_HOLD_SECONDS,
+            0,
+            MAX_RESTART_HOLD_SECONDS,
+        ),
         crews_per_member=_int(
             limits, "crews_per_member", "limits", DEFAULT_CREWS_PER_MEMBER, 1, MAX_CREWS_PER_MEMBER
         ),

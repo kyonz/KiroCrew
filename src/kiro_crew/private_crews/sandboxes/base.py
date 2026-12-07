@@ -37,6 +37,8 @@ from typing import (
 )
 from urllib.parse import urlsplit
 
+from kiro_crew.gateway_shutdown_budget import TOTAL_SHUTDOWN_BUDGET_SECS
+from kiro_crew.hosted_drain import ENV_DRAIN_SECONDS, configured_seconds
 from kiro_crew.private_crews.config import (
     _SECRET_REF_RE,
     RUN_AS_OWNER,
@@ -69,6 +71,14 @@ ENV_RUN_AS = "KIROCREW_PRIVATE_CREWS_RUN_AS"
 #: apart from a teammate on a team Crew, where the relay makes everyone a teammate.
 #: Only the owner may sign the Crew's agent harness in (``kiro_crew.hosted_sign_in``).
 ENV_OWNER = "KIROCREW_PRIVATE_CREWS_OWNER"
+# ``ENV_DRAIN_SECONDS`` (``KIROCREW_PRIVATE_CREWS_DRAIN_SECONDS``) is owned by
+# :mod:`kiro_crew.hosted_drain`, which reads it in the Crew: the server's
+# ``sandboxes.drain_seconds``, how long the Crew lets running work finish when
+# asked to stop. Not a secret.
+
+#: What a stopping Crew still needs once its drain ended: the gateway's own
+#: bounded shutdown, and room for the signal and the exit.
+STOP_MARGIN_SECONDS = TOTAL_SHUTDOWN_BUDGET_SECS + 10
 
 #: The Crew image's own user and home (``deploy/private-crews/Dockerfile.crew``):
 #: the persistent volume is mounted at the home, so the data home, kiro-cli's
@@ -170,6 +180,16 @@ def checked_name(name: str) -> str:
     return name
 
 
+def stop_grace_seconds(drain_seconds: int) -> int:
+    """How long a sandbox's stop waits before it kills: the drain, then the shutdown."""
+    return max(0, int(drain_seconds)) + STOP_MARGIN_SECONDS
+
+
+def launch_stop_grace(env: Mapping[str, str]) -> int:
+    """:func:`stop_grace_seconds` for the drain bound a launch environment carries."""
+    return stop_grace_seconds(configured_seconds(env))
+
+
 def is_secret_reference(value: str) -> bool:
     """Whether ``value`` is an ``env:``, ``file:`` or ``vault:`` reference (the config's grammar)."""
     return bool(_SECRET_REF_RE.fullmatch(value))
@@ -214,6 +234,7 @@ def launch_env(
     env[ENV_EMBED_ORIGINS] = " ".join(config.embedding.allowed_origins)
     env[ENV_RUN_AS] = run_as_marker(crew)
     env[ENV_OWNER] = crew.owner_id
+    env[ENV_DRAIN_SECONDS] = str(config.drain_seconds)
     if host and not is_loopback_host(host):
         env[ENV_LEASE_HOSTS] = host
     if crew.kind == KIND_TEAM:

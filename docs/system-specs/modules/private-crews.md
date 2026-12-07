@@ -103,7 +103,7 @@ other.
 | `profile_id` | The sandbox profile it runs on (section 4). |
 | `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). |
 | `desired` | `running` or `stopped`: what the owner asked for. |
-| `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `stopping`, `failed`. |
+| `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `draining` (asked to stop or restart, its running work is finishing; section 4), `stopping`, `failed`. |
 
 A Crew's **crew key** is the credential its sandbox leases with: 32 random bytes,
 `pck_` plus base64url, shown only to the sandbox at launch, stored only as a
@@ -360,6 +360,15 @@ The server pings every 25 s and closes a connection silent for 60 s. A `token`
 frame must carry a valid host token for the same endpoint that is newer than the
 current one, else close 4401.
 
+The server also agrees one extension of its own, `crew-drain`
+(`relay_client.protocol.FEATURE_CREW_DRAIN`), which the Kiro relay contract does
+not have: a Crew offers it in `hello` only when its launch names a drain bound,
+and only a connection that agreed it is sent `crew-drain`
+(`{deadlineSeconds, reason}`, `reason` `restart` or `stop`) or may send
+`crew-drained` (`{outcome}`, `drained` or `timeout`). Section 4, "Draining before
+a stop", says what they do. A Crew that did not agree it (an older Crew) is
+stopped at once, as before.
+
 ### Viewer leg (`private_crews.relay.viewer_leg`)
 
 Requests whose `Host` is `<endpoint_id>.<crew_domain>` are the viewer leg. Two ways
@@ -388,7 +397,8 @@ in:
 
 Every request then checks, in order: the member is active, the Crew is shared with
 them (or theirs), and the Crew holds a host connection (else a small page or
-502 `crew_not_connected`). The server forwards the request as `request`,
+502 `crew_not_connected`, unless the Crew is restarting: section 4, "Holding
+viewers across a restart"). The server forwards the request as `request`,
 `request-chunk`, `request-end` frames (`ws-upgrade` and `ws-frame` for a
 WebSocket) carrying `user`, `userEmail` (a verified email only), `userName` and a
 fresh `accessToken`, and never forwards its own cookie, `Kiro-Relay-Authorization`, hop-by-hop or
@@ -438,6 +448,7 @@ Every backend starts the same thing: a container or VM that runs
 | `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS` | the server's `embedding.allowed_origins`, space-separated; always set, empty when none |
 | `KIROCREW_PRIVATE_CREWS_RUN_AS` | `owner:<member id>` or `service:<id>`: whose identity the Crew runs on (not a secret) |
 | `KIROCREW_PRIVATE_CREWS_OWNER` | the owner's member id, which is their relay user ID: the one person who may sign the Crew's agent harness in (not a secret) |
+| `KIROCREW_PRIVATE_CREWS_DRAIN_SECONDS` | the server's `sandboxes.drain_seconds`: how long the Crew lets running work finish when asked to stop (`kiro_crew.hosted_drain`; not a secret) |
 | identity (secret half only) | `KIRO_API_KEY` from the owner's stored key (personal Crews only), or the service account's `env`; it wins over a profile variable of the same name |
 
 A profile's `env` is added to that table; its secret references are resolved
@@ -512,7 +523,7 @@ hosted Crew at its next restart, and neither stops a Crew from starting.
 | Backend | Module | How a Crew runs |
 |---|---|---|
 | Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. The agent reports every item of a poll before it polls again, so work a runner still holds claimed when its next poll begins was lost with its poll answer: it goes back to the queue (a `start` then gets a freshly minted key), and after three claims fails with `lost` (audit `runner.work_lost`). Work an offline runner holds reads as that runner being offline. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
-| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod and keeps the claim; delete removes all three. |
+| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod with the Pod's own `terminationGracePeriodSeconds` (the drain bound plus `STOP_MARGIN_SECONDS`) and keeps the claim; delete removes all three, at once. |
 | E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
 
 ### A process runner serves one Crew
@@ -602,6 +613,93 @@ to now. Delete removes the
 sandbox and its storage, closes the host connection, revokes the crew key and
 drops the record; a backend that fails keeps the record, `failed` with the reason,
 so nothing the server created is forgotten. Every lifecycle step is an audit row.
+
+### Draining before a stop (`sandboxes.orchestrator`, `relay.restarts`, `kiro_crew.hosted_drain`)
+
+A stop, an idle stop and a restart (which covers a run-as change: it applies at
+the restart that follows) of a Crew whose host connection agreed `crew-drain`
+drain it first. `sandboxes.drain_seconds` (default 600, 0 to 86400; 0 stops at
+once) bounds the drain; it reaches the Crew in its launch environment, so a Crew
+started before a change keeps its old bound until its next start.
+
+* **The server.** The reconciler sets the Crew `draining`, audits
+  `crew.draining`, and runs the drain as a task of its own
+  (`RelayHubImpl.drain` → `relay.restarts.Restarts.drain`), so neither the
+  Crew's lock nor a reconcile slot waits on it. The hub sends `crew-drain` with
+  the time left and waits for `crew-drained`, bounded by the drain plus
+  `DRAIN_ANSWER_MARGIN_SECONDS` (30 s). A connection that ends meanwhile and
+  comes back within `RECONNECT_GRACE_SECONDS` (30 s) is asked again with the time
+  left; one that stays away ends the wait as `disconnected`. When the wait ends
+  the task audits `crew.drained` with its outcome and wakes the Crew, and the
+  next pass stops it. While it drains the sandbox is kept alive as a running one
+  is (an E2B sandbox whose timeout passed would pause mid-drain), and the relay
+  hub leaves `draining` in place when its connection comes and goes. A start
+  while a stop drains turns it into a restart; a stop while a restart drains
+  stops it. Deleting a Crew, giving up on one that keeps failing, and a Crew
+  with no connection never drain. A server that restarts mid-drain asks again
+  (the Crew joins the drain it is running).
+* **The Crew.** `restart_admission.wire` gives a Crew whose launch names a bound
+  a `HostedDrain`, and `dashboard.server_runtime.tunnel` publishes its handler
+  to the relay client, which then offers `crew-drain`. A drain takes the
+  gateway's update pause (holder `"hosted_drain"`, unless another step holds it),
+  so no new turn starts and a channel message is spooled as during an update,
+  then polls `_in_flight_work_counts` (running turns, sub-agents, workflows,
+  tasks) until it reads zero (`drained`) or the bound runs out (`timeout`). With
+  nothing running it answers at once. Running work is never cut by the drain
+  itself; what the bound leaves running is cut by the stop that follows. A drain
+  the server asked for that no stop follows gives admission back after
+  `RELEASE_AFTER_SECONDS` (300 s).
+* **A stop nobody asked to drain.** SIGTERM (a Pod deleted by hand, a runner
+  shutting down, `docker stop`) runs the same drain before the shutdown
+  (`gateway_runtime.exit_path`, `hosted_drain.begin_shutdown`); once a
+  server-asked drain has ended, SIGTERM shuts down at once. So every backend
+  gives a stop the drain plus `STOP_MARGIN_SECONDS` (the gateway's bounded
+  shutdown plus 10 s) before it kills: the Pod's `terminationGracePeriodSeconds`,
+  a container's `--stop-timeout` (read back at `stop`), and a process Crew's
+  terminate grace (`sandboxes.base.launch_stop_grace`). An E2B pause freezes the
+  sandbox without a signal, so only the server-asked drain protects it.
+
+### Holding viewers across a restart (`relay.restarts`, `relay.viewer_leg`)
+
+A restart opens the hub's restart hold for `sandboxes.restart_hold_seconds`
+(default 180, 0 to 900; 0 holds nothing) just before it stops the old sandbox,
+and the hold ends when the new sandbox's host connection is ready or the window
+passes. The hold is in memory, per endpoint, on the server process that runs the
+reconciler. During it:
+
+* **Held:** a viewer HTTP request (any method, the body included) that finds no
+  host connection waits for the new one and is then relayed to the new Crew.
+  Access is checked again when it is relayed. Nothing is buffered: the body stays
+  in the viewer's connection until then. One request waits at most
+  `HOLD_WAIT_MAX_SECONDS` (120 s) and the window, and at most `HELD_PER_CREW`
+  (32) requests per Crew and `HELD_TOTAL` (1024) in all wait at once.
+* **Refused visibly:** a request past any of those bounds, or whose wait runs out,
+  gets 503 `crew_restarting` with `Retry-After: 5` (a page that refreshes itself
+  for a browser navigation). A dashboard send refused so keeps its text in the
+  composer, with a message saying the Crew is restarting.
+* **Not held:** WebSockets. Every viewer WebSocket the old connection carried
+  closes with `4412 crew restarting` (`CLOSE_CREW_RESTARTING`), and an upgrade
+  during the hold is accepted and closed the same way. The dashboard reads 4412
+  as "Restarting… back in a moment", not "Gateway offline", and keeps
+  reconnecting; a 4404 after it (the hold ended without a new Crew) brings back
+  the generic wording.
+* **Not held either:** a request in flight on the old connection when it closes
+  (it fails as any cut request does), anything during the drain itself (the Crew
+  is still connected and answers: a dashboard send is answered 503
+  `crew_restarting` by the Crew, so the composer keeps it, and a channel message
+  is spooled and delivered by the new Crew), and anything during a plain stop.
+
+### What people see
+
+Every dashboard tab of a draining Crew gets the tier-0 `crew_restart` frame
+(`{phase, reason, remaining_seconds}`; `phase` `draining` or `restarting`,
+sent again to a socket that connects meanwhile), and the shell shows
+`CrewRestartBanner`: "This Crew is restarting. Your work in progress will finish
+first." (or "is stopping") while it drains, then "Restarting… back in a moment"
+through the gap. The Crew list's `restarting` field (true while a Crew wanted
+running is draining or held) shows the card as "Finishing current work", then
+"Restarting", until the new Crew connects, in both the React portal
+(`CrewStateBadge`) and the hosted portal (`statePill`).
 
 ## 5. API
 
@@ -909,9 +1007,10 @@ that both registers the routes and generates `openapi.json`):
   access decision such as the embedding origins.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
-  profile_id, run_as, run_as_label, desired, state, state_detail, connected, url,
-  access, share_count,
-  look:{pose,bg}, created_at, updated_at, last_activity_at}`, `access` being `owner`,
+  profile_id, run_as, run_as_label, desired, state, state_detail, connected,
+  restarting, url, access, share_count,
+  look:{pose,bg}, created_at, updated_at, last_activity_at}`, `restarting` true while
+  a Crew wanted running drains or is held across a restart (section 4), `access` being `owner`,
   `teammate` or `admin`, `run_as_label` the owner's name or the service account's,
   and `look` the ghost face the portal draws: the dashboard's
   name-seeded default icon (`crew_avatar_seed.default_icon_avatar`), so a name
@@ -1152,7 +1251,7 @@ database (`settings` table, one JSON document per section):
 | `sign_in` | `auth.providers`, `auth.admins`, `auth.session_hours`, `auth.local_login` | `providers[*].client_secret` |
 | `users` | none: local accounts are records (below) | |
 | `branding` | `branding` | |
-| `sandboxes` | `sandboxes` (profiles, `default_profile`) | `profiles[*].env.*`, `profiles[*].e2b.api_key` |
+| `sandboxes` | `sandboxes` (profiles, `default_profile`, `drain_seconds`, `restart_hold_seconds`) | `profiles[*].env.*`, `profiles[*].e2b.api_key` |
 | `limits` | `limits` | |
 | `run_as` | `run_as` (owner kinds, defaults, service accounts) | `service_accounts[*].env.*` |
 

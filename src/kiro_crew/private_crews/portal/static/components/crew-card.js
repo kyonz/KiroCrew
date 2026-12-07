@@ -228,7 +228,7 @@ export class KcCrewCard extends KcElement {
             ),
           ),
         ),
-        h('div', { class: 'status', part: 'status', attrs: { role: 'status' } }, statePill(state, Boolean(crew.connected))),
+        h('div', { class: 'status', part: 'status', attrs: { role: 'status' } }, statePill(state, Boolean(crew.connected), Boolean(crew.restarting))),
         detail ? h('p', { class: ['detail', state === 'failed' && 'failed'], part: 'state-detail', text: detail }) : null,
         this.runAsLine(crew, can),
         h('div', { class: 'facts', part: 'facts' }, facts),

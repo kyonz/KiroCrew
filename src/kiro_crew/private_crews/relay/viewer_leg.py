@@ -14,7 +14,11 @@ portal's routes and the portal's cookies never reach a Crew. Two ways in:
   ``CreateCrewAccessToken``, for this Crew's endpoint.
 
 Every request then checks the member is active, may open the Crew, and that the
-Crew holds a host connection. A request whose ``Origin`` is not the Crew's own is
+Crew holds a host connection. While a Crew restarts (the hub's restart hold,
+:mod:`~kiro_crew.private_crews.relay.restarts`), an HTTP request with no
+connection to go to waits for the new one, bounded, and is answered 503
+``crew_restarting`` with ``Retry-After`` past the bound; a WebSocket upgrade is
+accepted and closed with ``4412 crew restarting``. A request whose ``Origin`` is not the Crew's own is
 refused, and a cookie-borne write or WebSocket must carry that ``Origin``. The
 request is forwarded as protocol frames naming the person (``user``, and
 ``userEmail`` when it is verified and ``userName``, each when it fits the
@@ -51,6 +55,13 @@ from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext
 from kiro_crew.private_crews.relay.host_leg import HostConnection
+from kiro_crew.private_crews.relay.restarts import (
+    CLOSE_CREW_RESTARTING,
+    CLOSE_CREW_RESTARTING_REASON,
+    ERR_CREW_RESTARTING,
+    RETRY_AFTER_SECONDS,
+    HoldRefused,
+)
 from kiro_crew.private_crews.relay.streams import (
     HttpRelayStream,
     StreamFailed,
@@ -271,6 +282,31 @@ def _not_connected(
     if _wants_page(request):
         return _page(ctx, 503, "Crew is starting", text, refresh="5", embed=embed)
     return _json_error(502, "crew_not_connected", text)
+
+
+def _restarting(
+    request: web.Request, ctx: ServerContext, embed: Optional[EmbedGrant] = None
+) -> web.Response:
+    text = "This Crew is restarting and will be back in a moment."
+    if _wants_page(request):
+        return _page(
+            ctx, 503, "Crew is restarting", text, refresh=str(RETRY_AFTER_SECONDS), embed=embed
+        )
+    response = _json_error(503, ERR_CREW_RESTARTING, text)
+    response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
+    return response
+
+
+async def _restarting_websocket(request: web.Request) -> web.StreamResponse:
+    """Accept the upgrade and close it at once, saying the Crew is restarting.
+
+    A refused upgrade reads to a browser as a dropped connection; a close with a
+    code is the only answer its WebSocket can read.
+    """
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    await ws.close(code=CLOSE_CREW_RESTARTING, message=CLOSE_CREW_RESTARTING_REASON.encode())
+    return ws
 
 
 # -- who is asking -----------------------------------------------------------------------
@@ -509,6 +545,20 @@ async def serve_crew_host(
     hub = ctx.hub
     assert isinstance(hub, RelayHubImpl), "relay.install sets the hub"
     conn = hub.connection(endpoint_id)
+    if conn is None and hub.restarting(endpoint_id):
+        if websocket:
+            return await _restarting_websocket(request)
+        try:
+            conn = await hub.restarts.wait_for_host(endpoint_id)
+        except HoldRefused:
+            return _restarting(request, ctx, viewer.embed)
+        if request.transport is None or request.transport.is_closing():
+            # The viewer gave up while it waited: nothing reaches the new Crew.
+            return _restarting(request, ctx, viewer.embed)
+        # Access is decided when the request is relayed, not when it began to wait.
+        viewer = await authenticate(request, ctx, endpoint_id)
+        if isinstance(viewer, web.Response):
+            return viewer
     if conn is None:
         return _not_connected(request, ctx, viewer.embed)
     try:

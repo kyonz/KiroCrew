@@ -5,7 +5,9 @@ connection once it is ready and detaches it when it ends; the viewer leg asks th
 hub for the endpoint's live connection and opens its streams there. The hub keeps
 each Crew's ``state`` in step: ``running`` (with ``connected_at``) while it holds a
 connection, ``starting`` when it loses one while still wanted, ``stopped`` when it
-was asked to stop.
+was asked to stop. A Crew draining before a stop or restart keeps ``draining``
+when its connection comes and goes: only the reconciler moves it on. The drains
+and the restart holds are :mod:`~kiro_crew.private_crews.relay.restarts`'.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import time
 from typing import TYPE_CHECKING, Callable, Optional
 
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.relay.restarts import Restarts
 from kiro_crew.private_crews.store import DESIRED_RUNNING, Store
 
 if TYPE_CHECKING:
@@ -51,6 +54,7 @@ class RelayHubImpl:
         self._touched: dict[str, float] = {}
         #: Touches not written yet: each Crew's latest request time, by the clock.
         self._pending_touches: dict[str, float] = {}
+        self.restarts = Restarts(self.connection)
 
     # -- RelayHub ---------------------------------------------------------------------
     def is_connected(self, endpoint_id: str) -> bool:
@@ -96,6 +100,19 @@ class RelayHubImpl:
                     ended += await conn.end_viewer(member_id)
         return ended
 
+    # -- drains and restart holds (DrainingHub) ----------------------------------------
+    def can_drain(self, endpoint_id: str) -> bool:
+        return self.restarts.can_drain(endpoint_id)
+
+    async def drain(self, endpoint_id: str, seconds: int, *, reason: str = "stop") -> str:
+        return await self.restarts.drain(endpoint_id, seconds, reason=reason)
+
+    def begin_restart_hold(self, endpoint_id: str, seconds: float) -> None:
+        self.restarts.begin_hold(endpoint_id, seconds)
+
+    def restarting(self, endpoint_id: str) -> bool:
+        return self.restarts.holding(endpoint_id)
+
     # -- the host leg -----------------------------------------------------------------
     def connection(self, endpoint_id: str) -> Optional["HostConnection"]:
         conn = self._connections.get(endpoint_id)
@@ -116,6 +133,7 @@ class RelayHubImpl:
                 CLOSE_SAME_INSTANCE if same else CLOSE_REPLACED,
                 "replaced by a newer connection",
             )
+        await self.restarts.attached(conn.endpoint_id)
         logger.info("relay: crew %s connected (instance %s)", conn.crew_id, conn.instance_id)
 
     async def detach(self, conn: "HostConnection") -> None:
@@ -123,6 +141,7 @@ class RelayHubImpl:
         if self._connections.get(conn.endpoint_id) is not conn:
             return
         del self._connections[conn.endpoint_id]
+        self.restarts.detached(conn.endpoint_id)
         await self.ctx.store.call(_mark_disconnected, self.ctx.store, conn.crew_id)
         logger.info(
             "relay: crew %s disconnected (close %s)", conn.crew_id, conn.close_code or "none"
@@ -178,7 +197,12 @@ class RelayHubImpl:
 
 def _mark_connected(store: Store, crew_id: str, now: float) -> None:
     crew = store.crew(crew_id)
-    if crew is not None and crew.desired == DESIRED_RUNNING:
+    if crew is None or crew.desired != DESIRED_RUNNING:
+        return
+    if crew.state == "draining":
+        # A draining Crew that redialed: the reconciler still owns its stop.
+        store.update_crew(crew_id, connected_at=now)
+    else:
         store.update_crew(crew_id, state="running", state_detail="", connected_at=now)
 
 
@@ -187,5 +211,5 @@ def _mark_disconnected(store: Store, crew_id: str) -> None:
     if crew is None:
         return
     state = "starting" if crew.desired == DESIRED_RUNNING else "stopped"
-    if crew.state != state:
+    if crew.state != state and crew.state != "draining":
         store.update_crew(crew_id, state=state)

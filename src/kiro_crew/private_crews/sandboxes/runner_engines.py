@@ -70,13 +70,16 @@ from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_STOPPED,
     SandboxError,
     checked_name,
+    launch_stop_grace,
     short_detail,
+    stop_grace_seconds,
 )
 
 #: The longest one engine command may take.
 COMMAND_TIMEOUT = 300.0
-#: Seconds a Crew gets to stop before it is killed.
-STOP_GRACE = 30
+#: Seconds a Crew whose launch names no drain gets to stop before it is killed.
+#: A launch that names one gets its drain plus this (``launch_stop_grace``).
+STOP_GRACE = stop_grace_seconds(0)
 #: The suffix of a container Crew's own network's name.
 NETWORK_SUFFIX = "-net"
 #: Output kept from a failed command, for the detail the owner sees.
@@ -197,8 +200,10 @@ class ContainerEngine:
         self.state_dir = state_dir
         self.scratch = state_dir / "launch"
 
-    async def _run(self, *args: str, ok_codes: tuple[int, ...] = (0,)) -> str:
-        code, out = await run_command([self.binary, *args])
+    async def _run(
+        self, *args: str, ok_codes: tuple[int, ...] = (0,), timeout: float = COMMAND_TIMEOUT
+    ) -> str:
+        code, out = await run_command([self.binary, *args], timeout=timeout)
         if code not in ok_codes:
             raise SandboxError(
                 f"{self.name} {args[0]} failed: {short_detail(out[-_OUTPUT_KEEP:]) or code}"
@@ -225,6 +230,10 @@ class ContainerEngine:
             f"{CREW_LABEL}={launch.crew_id}",
             "--security-opt",
             "no-new-privileges",
+            # The gateway drains on SIGTERM: every stop of this container, ours or
+            # an operator's, waits for the drain and the shutdown after it.
+            "--stop-timeout",
+            str(launch_stop_grace(launch.env)),
             "--volume",
             f"{name}-data:{CONTAINER_HOME}",
             "--network",
@@ -261,9 +270,25 @@ class ContainerEngine:
             )
         return network
 
+    async def _stop_timeout(self, name: str) -> int:
+        """The container's own stop timeout, set at its start; :data:`STOP_GRACE` if unreadable."""
+        code, out = await run_command(
+            [self.binary, "inspect", "--format", "{{.Config.StopTimeout}}", name]
+        )
+        text = out.strip()
+        return int(text) if code == 0 and text.isdigit() else STOP_GRACE
+
     async def stop(self, name: str) -> str:
         name = checked_name(name)
-        await self._run("stop", "--time", str(STOP_GRACE), name, ok_codes=(0, 1))
+        grace = await self._stop_timeout(name)
+        await self._run(
+            "stop",
+            "--time",
+            str(grace),
+            name,
+            ok_codes=(0, 1),
+            timeout=max(COMMAND_TIMEOUT, grace + COMMAND_TIMEOUT),
+        )
         await self._run("rm", "-f", name, ok_codes=(0, 1))
         return f"container {name} stopped; its volume is kept"
 
@@ -368,6 +393,8 @@ class ProcessEngine:
         self.state_dir = state_dir
         self.join_command = list(join_command or default_join_command())
         self._children: dict[str, asyncio.subprocess.Process] = {}
+        #: Each child's stop grace, from the drain its launch names.
+        self._graces: dict[str, int] = {}
 
     def home(self, name: str) -> Path:
         return self.state_dir / "crews" / checked_name(name)
@@ -420,14 +447,16 @@ class ProcessEngine:
                     f"the Crew could not be started ({type(exc).__name__})"
                 ) from None
         self._children[name] = proc
+        self._graces[name] = launch_stop_grace(env)
         return f"process {proc.pid} started"
 
     async def _stop_child(self, name: str) -> bool:
         proc = self._children.pop(name, None)
+        grace = self._graces.pop(name, STOP_GRACE)
         if proc is None:
             return False
         if proc.returncode is None:
-            await platform_compat.terminate_and_reap(proc, grace=STOP_GRACE)
+            await platform_compat.terminate_and_reap(proc, grace=grace)
         return True
 
     async def stop(self, name: str) -> str:

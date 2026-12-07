@@ -15,6 +15,17 @@ and an explicit start, stop or delete never interleave on the same Crew):
   Crew is in use.
 * ``desired`` stopped: stops whatever runs and marks the Crew ``stopped``.
 
+A stop, an idle stop or a restart of a Crew whose host connection agreed the
+drain extension drains it first (``sandboxes.drain_seconds``; 0 stops at once):
+the hub asks the Crew to let its running turns and agent jobs finish
+(:class:`~kiro_crew.private_crews.context.DrainingHub`), the Crew reads
+``draining`` meanwhile, and the drain runs as a task of its own, so neither the
+Crew's lock nor a reconcile slot waits on it. When the Crew answers (or the
+bound runs out) the task wakes the Crew and the next reconcile stops it. A
+restart also opens the hub's restart hold for ``sandboxes.restart_hold_seconds``
+just before it stops the old sandbox, so viewers' requests wait for the new one.
+Deleting a Crew, or giving up on one that keeps failing, never drains.
+
 A start whose identity cannot be used (:func:`~kiro_crew.private_crews.run_as.resolve_identity`
 raises: the owner disabled, a service account gone or not allowing the Crew's
 kind, a sealed key that does not open) marks the Crew ``failed`` at once with
@@ -55,7 +66,7 @@ from typing import Awaitable, Callable, Mapping, Optional
 
 from kiro_crew.private_crews import run_as as run_as_identity
 from kiro_crew.private_crews.config import SandboxProfile
-from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.context import DrainingHub, ServerContext
 from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_DOWN,
     SANDBOX_FAILED,
@@ -133,6 +144,11 @@ class SandboxOrchestrator:
         self._acted: set[str] = set()
         self.leader = leader
         self.holder = f"{uuid.uuid4()}"
+        #: Drains running now, and how the finished ones ended, by Crew id.
+        self._draining: dict[str, asyncio.Task[None]] = {}
+        self._drained: dict[str, str] = {}
+        #: Crews asked to restart whose drain has not finished yet.
+        self._restart_pending: set[str] = set()
 
     # -- the Orchestrator protocol ---------------------------------------------------
     async def start(self, crew: Crew, *, actor: str) -> Crew:
@@ -159,24 +175,100 @@ class SandboxOrchestrator:
             fields: dict[str, object] = {"desired": DESIRED_RUNNING, "failures": 0}
             profile, backend, _problem = self._resolve(current)
             if profile is not None and backend is not None and current.state != "stopped":
-                self._acted.add(crew.id)
-                try:
-                    report = await backend.ensure_stopped(current, profile)
-                except Exception as exc:  # noqa: BLE001 - shown; a start follows anyway
-                    fields["state_detail"] = _failure_text(exc)
+                if self._drainable(current):
+                    # The reconciler drains it, then restarts it (``_toward_running``).
+                    self._restart_pending.add(crew.id)
                 else:
-                    fields["state"] = "stopped" if report.state in SANDBOX_DOWN else "stopping"
-                    fields["state_detail"] = report.detail
-                    if report.sandbox_ref is not None:
-                        fields["sandbox"] = report.sandbox_ref
-                await self._disconnect(current, "the Crew is restarting")
-                self._last_keepalive.pop(crew.id, None)
+                    fields.update(await self._restart_now(current, profile, backend))
             elif current.state == "failed":
                 fields.update(state="stopped", state_detail="")
             updated = await store.call(store.update_crew, crew.id, **fields)
         self.ctx.audit(actor, "crew.restart", crew.id)
         self.wake(crew.id)
         return updated or current
+
+    async def _restart_now(
+        self, crew: Crew, profile: SandboxProfile, backend: SandboxBackend
+    ) -> dict[str, object]:
+        """Stop the sandbox for a restart; the fields that record it.
+
+        The hub's restart hold opens first, so a request a viewer sends while the
+        old sandbox goes and the new one comes waits for the new one.
+        """
+        fields: dict[str, object] = {}
+        self._acted.add(crew.id)
+        hub = self.ctx.hub
+        if isinstance(hub, DrainingHub):
+            hub.begin_restart_hold(crew.endpoint_id, self.ctx.config.restart_hold_seconds)
+        try:
+            report = await backend.ensure_stopped(crew, profile)
+        except Exception as exc:  # noqa: BLE001 - shown; a start follows anyway
+            fields["state_detail"] = _failure_text(exc)
+        else:
+            fields["state"] = "stopped" if report.state in SANDBOX_DOWN else "stopping"
+            fields["state_detail"] = report.detail
+            if report.sandbox_ref is not None:
+                fields["sandbox"] = report.sandbox_ref
+        await self._disconnect(crew, "the Crew is restarting")
+        self._last_keepalive.pop(crew.id, None)
+        return fields
+
+    # -- draining before a stop ----------------------------------------------------------
+    def _drainable(self, crew: Crew) -> bool:
+        """Whether a stop of *crew* drains it first."""
+        if crew.id in self._draining:
+            return True
+        hub = self.ctx.hub
+        return (
+            self.ctx.config.drain_seconds > 0
+            and isinstance(hub, DrainingHub)
+            and self._connected(crew)
+            and hub.can_drain(crew.endpoint_id)
+        )
+
+    async def _drain_first(
+        self, crew: Crew, reason: str, profile: SandboxProfile, backend: SandboxBackend
+    ) -> bool:
+        """``True`` when the stop may go ahead now; else a drain runs and the Crew is ``draining``.
+
+        A draining sandbox is kept alive like a running one: an E2B sandbox
+        whose timeout passed mid-drain would pause with the work still running.
+        """
+        if crew.id in self._drained:
+            return True
+        if crew.id not in self._draining:
+            if not self._drainable(crew):
+                return True
+            seconds = self.ctx.config.drain_seconds
+            self._draining[crew.id] = asyncio.get_running_loop().create_task(
+                self._drain(crew, seconds, reason), name=f"crew-drain-{crew.id}"
+            )
+            self.ctx.audit(ACTOR, "crew.draining", crew.id, seconds=seconds, reason=reason)
+            # The drain's full bound starts now, whenever the last keepalive was.
+            self._last_keepalive.pop(crew.id, None)
+        await self._set(crew, state="draining", state_detail="")
+        await self._keepalive(crew, profile, backend)
+        return False
+
+    async def _drain(self, crew: Crew, seconds: int, reason: str) -> None:
+        hub = self.ctx.hub
+        assert isinstance(hub, DrainingHub), "_drainable checked it"
+        try:
+            outcome = await hub.drain(crew.endpoint_id, seconds, reason=reason)
+        except asyncio.CancelledError:
+            self._draining.pop(crew.id, None)
+            raise
+        except Exception:  # noqa: BLE001 - the stop goes ahead; the bound is the server's
+            logger.exception("private crews: draining %s failed", crew.id)
+            outcome = "failed"
+        self._draining.pop(crew.id, None)
+        self._drained[crew.id] = outcome
+        self.ctx.audit(ACTOR, "crew.drained", crew.id, outcome=outcome)
+        self.wake(crew.id)
+
+    def _drain_done(self, crew_id: str) -> None:
+        self._drained.pop(crew_id, None)
+        self._restart_pending.discard(crew_id)
 
     async def stop(self, crew: Crew, *, actor: str) -> Crew:
         store = self.ctx.store
@@ -211,6 +303,10 @@ class SandboxOrchestrator:
                     )
                     self.ctx.audit(actor, "crew.delete_failed", crew.id, detail=detail)
                     raise StoreError("sandbox_unavailable", detail) from None
+            drain = self._draining.pop(crew.id, None)
+            if drain is not None:
+                drain.cancel()
+            self._drain_done(crew.id)
             await self._disconnect(current, "the Crew was deleted")
             await store.call(store.revoke_crew_key, crew.id)
             await store.call(store.delete_crew, crew.id)
@@ -235,6 +331,10 @@ class SandboxOrchestrator:
     async def close(self) -> None:
         self._closing = True
         self._wake.set()
+        drains = list(self._draining.values())
+        for drain in drains:
+            drain.cancel()
+        await asyncio.gather(*drains, return_exceptions=True)
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
@@ -399,6 +499,14 @@ class SandboxOrchestrator:
                 await self._set(crew, state="failed", state_detail=problem)
                 self.ctx.audit(ACTOR, "crew.failed", crew.id, detail=problem)
             return
+        if crew.id in self._restart_pending or crew.state == "draining":
+            # A restart (or a stop a start overtook): drain, then relaunch.
+            if await self._drain_first(crew, "restart", profile, backend):
+                self._drain_done(crew.id)
+                await self._set(crew, **await self._restart_now(crew, profile, backend))
+                self.ctx.audit(ACTOR, "crew.restarting", crew.id)
+                self.wake(crew.id)
+            return
         # The batch read stands only for the row it was read with: a Crew acted on
         # since (restarted, launched, stopping) is asked again.
         batch = self._seen.get(crew.id)
@@ -556,6 +664,9 @@ class SandboxOrchestrator:
             await self._set(crew, state="stopped", state_detail="")
             await self._disconnect(crew, "the Crew was stopped")
             return
+        if not await self._drain_first(crew, "stop", profile, backend):
+            return
+        self._drain_done(crew.id)
         self._acted.add(crew.id)
         if crew.state != "stopping":
             self.ctx.audit(ACTOR, "crew.stopping", crew.id)

@@ -6,7 +6,9 @@ the protocols below, so the relay, the API, sign-in and the sandboxes can each b
 built and tested alone:
 
 * :class:`RelayHub` -- which Crews hold a host connection, and the way a viewer
-  request reaches one (:mod:`~kiro_crew.private_crews.relay.hub`).
+  request reaches one (:mod:`~kiro_crew.private_crews.relay.hub`); a hub that
+  can also drain a Crew and hold its viewers across a restart is a
+  :class:`DrainingHub`.
 * :class:`Orchestrator` -- asks a Crew's sandbox to start, stop or go away
   (:mod:`~kiro_crew.private_crews.sandboxes.orchestrator`).
 
@@ -21,7 +23,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol, runtime_checkable
 
 from aiohttp import web
 
@@ -57,6 +59,27 @@ class RelayHub(Protocol):
 
     async def recheck_viewers(self, crew_id: str) -> int:
         """End the Crew's streams of every viewer who may not open it now; how many."""
+        ...
+
+
+@runtime_checkable
+class DrainingHub(Protocol):
+    """A hub that asks a Crew to finish its work and holds its viewers across a restart."""
+
+    def can_drain(self, endpoint_id: str) -> bool:
+        """Whether the endpoint's connection agreed the ``crew-drain`` extension."""
+        ...
+
+    async def drain(self, endpoint_id: str, seconds: int, *, reason: str = "stop") -> str:
+        """Ask the Crew to drain; ``drained``, ``timeout`` or ``disconnected``."""
+        ...
+
+    def begin_restart_hold(self, endpoint_id: str, seconds: float) -> None:
+        """Hold viewers' requests until a new host connects, at most *seconds*."""
+        ...
+
+    def restarting(self, endpoint_id: str) -> bool:
+        """Whether a restart hold is open for the endpoint."""
         ...
 
 

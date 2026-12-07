@@ -110,7 +110,7 @@ export function resolvePose(pose) {
   return POSE_IDS.includes(pose) ? pose : DEFAULT_POSE;
 }
 
-const LIVE = new Set(['provisioning', 'starting', 'stopping']);
+const LIVE = new Set(['provisioning', 'starting', 'draining', 'stopping']);
 
 export class KcCrewAvatar extends KcElement {
   static styles = `

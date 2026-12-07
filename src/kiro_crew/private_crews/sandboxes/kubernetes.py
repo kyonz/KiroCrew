@@ -48,6 +48,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     LaunchSpec,
     SandboxError,
     SandboxReport,
+    launch_stop_grace,
     sandbox_name,
 )
 from kiro_crew.private_crews.sandboxes.kube_client import KubeClient, KubeConnection, KubeError
@@ -56,7 +57,6 @@ from kiro_crew.private_crews.store import Crew
 DEFAULT_DISK = "10Gi"
 #: The Crew image's user (``deploy/private-crews/Dockerfile.crew``).
 CREW_UID = 1000
-STOP_GRACE_SECONDS = 30
 CONTAINER_NAME = "crew"
 #: Objects one list call asks for; the API server pages the rest.
 LIST_PAGE_SIZE = 500
@@ -310,7 +310,9 @@ class KubernetesBackend:
             "restartPolicy": "Always",
             "automountServiceAccountToken": False,
             "enableServiceLinks": False,
-            "terminationGracePeriodSeconds": STOP_GRACE_SECONDS,
+            # The gateway drains on SIGTERM (``hosted_drain``): the drain's bound
+            # plus its shutdown, so a Pod deleted by anyone lets its work finish.
+            "terminationGracePeriodSeconds": launch_stop_grace(launch.env),
             "securityContext": {
                 "runAsNonRoot": True,
                 "runAsUser": CREW_UID,
@@ -338,7 +340,8 @@ class KubernetesBackend:
         kube, ns, name = self.client(profile), self._ns(profile), sandbox_name(crew.id)
         pod = await self._get_ours(kube, _pods(ns), name, crew)
         if pod is not None and not (pod.get("metadata") or {}).get("deletionTimestamp"):
-            await self._delete_ours(kube, _pods(ns), name, crew, grace=STOP_GRACE_SECONDS)
+            # The Pod's own grace (``terminationGracePeriodSeconds``) applies.
+            await self._delete_ours(kube, _pods(ns), name, crew)
         await self._delete_ours(kube, _secrets(ns), f"{name}-launch", crew)
         if pod is not None:
             return SandboxReport(SANDBOX_STOPPING, "the pod is being deleted")

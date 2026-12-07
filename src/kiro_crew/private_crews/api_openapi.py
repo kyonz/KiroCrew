@@ -78,6 +78,10 @@ CREW = _obj(
         "access": {"type": "string", "enum": ["owner", "admin", "teammate"]},
         "can_open": _BOOL,
         "connected": _BOOL,
+        "restarting": {
+            **_BOOL,
+            "description": "A restart is under way: draining, or between the old sandbox and the new.",
+        },
         "url": {"type": "string", "format": "uri"},
         "share_count": {**_INT, "description": "Present for the owner and admins only."},
         "look": {

@@ -49,7 +49,7 @@ from kiro_crew.private_crews.api_common import (
     read_body,
 )
 from kiro_crew.private_crews.config import GROUP_KEY_SEP, group_key
-from kiro_crew.private_crews.context import ServerContext, end_viewer_access
+from kiro_crew.private_crews.context import DrainingHub, ServerContext, end_viewer_access
 from kiro_crew.private_crews.store import (
     CREW_KINDS,
     DESIRED_RUNNING,
@@ -213,6 +213,11 @@ def _crew_view_sync(
 
 def _with_hub(ctx: ServerContext, view: dict[str, Any]) -> dict[str, Any]:
     view["connected"] = bool(ctx.hub is not None and ctx.hub.is_connected(view["endpoint_id"]))
+    # Restarting: draining toward a restart, or between the old sandbox and the new.
+    view["restarting"] = view.get("desired") == DESIRED_RUNNING and (
+        view.get("state") == "draining"
+        or (isinstance(ctx.hub, DrainingHub) and ctx.hub.restarting(view["endpoint_id"]))
+    )
     return view
 
 

@@ -101,7 +101,7 @@ export class KcCrewList extends KcElement {
     clearTimeout(this._timer);
     if (!this.isConnected || document.visibilityState === 'hidden') return;
     const idle = this.hasAttribute('poll') ? Number(this.getAttribute('poll')) : DEFAULT_IDLE_POLL_S;
-    const busy = (this._crews || []).some((crew) => TRANSITIONAL.has(crew.state) || (crew.state === 'running' && !crew.connected));
+    const busy = (this._crews || []).some((crew) => TRANSITIONAL.has(crew.state) || crew.restarting || (crew.state === 'running' && !crew.connected));
     let wait = delay ?? (busy ? BUSY_POLL_MS : idle * 1000);
     if (delay === undefined && !busy && !(idle > 0)) return;
     if (!Number.isFinite(wait) || wait < 500) wait = 500;

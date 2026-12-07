@@ -4,21 +4,37 @@
 import { KcElement, h } from './base.js';
 import { t } from '../strings.js';
 
-export const STATES = ['stopped', 'provisioning', 'starting', 'running', 'stopping', 'failed'];
-export const TRANSITIONAL = new Set(['provisioning', 'starting', 'stopping']);
+export const STATES = ['stopped', 'provisioning', 'starting', 'running', 'draining', 'stopping', 'failed'];
+export const TRANSITIONAL = new Set(['provisioning', 'starting', 'draining', 'stopping']);
 
 const TONES = {
   stopped: 'neutral',
   provisioning: 'info',
   starting: 'info',
   running: 'ok',
+  draining: 'warn',
   stopping: 'warn',
   failed: 'danger',
 };
 
-/** A state pill element, for components that render one inline. */
-export function statePill(state, connected) {
+/**
+ * A state pill element, for components that render one inline. A restart
+ * (`restarting`, from the API) reads as one step: the drain shows as its own
+ * state, then "Restarting" through the stop and the start, until the new Crew
+ * is connected.
+ */
+export function statePill(state, connected, restarting = false) {
   const known = STATES.includes(state) ? state : 'stopped';
+  if (restarting && known !== 'draining' && known !== 'failed' && !(known === 'running' && connected)) {
+    return [
+      h(
+        'span',
+        { class: ['pill', 'tone-info'], part: 'pill state state-restarting', attrs: { 'data-state': 'restarting' } },
+        h('span', { class: ['dot', 'pulse'], attrs: { 'aria-hidden': 'true' } }),
+        h('span', { text: t('crew.state.restarting') }),
+      ),
+    ];
+  }
   const pills = [
     h(
       'span',
