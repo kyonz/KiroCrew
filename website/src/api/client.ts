@@ -189,6 +189,11 @@ export type {
   AddInstanceBody,
   RelayCrewEntry,
   RelayViewerAccount,
+  PrivateServer,
+  PrivateServerInfo,
+  PrivateServerCrew,
+  PrivateServerCrews,
+  PrivateServerConnectStatus,
 } from './client/instances'
 export { filenameFromDisposition } from './client/instances'
 export type {
