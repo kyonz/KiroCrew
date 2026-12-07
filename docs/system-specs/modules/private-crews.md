@@ -275,6 +275,16 @@ value `GET /api/v1/me` returns); a program authenticates with
 | `GET/POST/DELETE /api/v1/admin/runners`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners |
 | `GET /api/v1/admin/audit` | admin | the audit log |
 
+The portal (`private_crews.portal`) is framework-free Web Components (ES modules,
+shadow DOM, no build step) built only on this API. `/portal/<file>` serves them
+always, with `Access-Control-Allow-Origin: *` so a console on another origin can
+import `/portal/embed.js` and place single elements (`<kc-crew-list>`,
+`<kc-share-dialog>`, `<kc-admin-runners>`...); `/` serves the `<kc-portal>` page
+only with `hosted_ui` on. Files come from a manifest read at start, so no request
+path reaches the filesystem. Every string sits in `strings.js`, every color and
+size in a `--kc-*` custom property, and every action fires a cancelable `kc-*`
+event a host can take over.
+
 Sign-in: `GET /auth/login?provider=<id>&next=<path>` (OIDC authorization code with
 PKCE, `state` and `nonce`), `GET /auth/callback`, `POST /auth/logout`.
 `POST /auth/dev-login` (form fields `email`, `name`) exists only with

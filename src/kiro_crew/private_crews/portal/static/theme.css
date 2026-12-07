@@ -1,0 +1,109 @@
+/*
+ * Design tokens for the portal's components.
+ *
+ * Every component adopts this sheet into its shadow root. The public surface is
+ * the `--kc-*` custom properties: set any of them on an ancestor (or on
+ * `:root`) and every component below it follows, light and dark. A component
+ * only ever reads the private `--_*` names below, each resolved from its public
+ * name with a default, so an unset public property falls back here instead of
+ * inheriting an empty value.
+ */
+
+:host,
+:root {
+  --_font: var(--kc-font, "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif);
+  --_font-mono: var(--kc-font-mono, ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace);
+  --_font-size: var(--kc-font-size, 14px);
+
+  --_bg: var(--kc-bg, #ffffff);
+  --_surface: var(--kc-surface, #ffffff);
+  --_surface-2: var(--kc-surface-2, #f7f7f8);
+  --_surface-hover: var(--kc-surface-hover, #f1f1f3);
+  --_sidebar: var(--kc-sidebar, #fafafa);
+  --_fg: var(--kc-fg, #4a464f);
+  --_fg-strong: var(--kc-fg-strong, #19161d);
+  --_muted: var(--kc-muted, #6b6673);
+  --_border: var(--kc-border, #e6e6ea);
+  --_border-strong: var(--kc-border-strong, #d4d4d8);
+
+  --_accent: var(--kc-accent, #8e48ff);
+  --_accent-fg: var(--kc-accent-fg, #ffffff);
+  --_accent-hover: var(--kc-accent-hover, color-mix(in srgb, var(--_accent) 86%, #000));
+  --_accent-subtle: var(--kc-accent-subtle, color-mix(in srgb, var(--_accent) 11%, transparent));
+  --_accent-text: var(--kc-accent-text, color-mix(in srgb, var(--_accent) 88%, #000));
+  --_focus: var(--kc-focus, var(--_accent));
+
+  --_ok: var(--kc-ok, #0f8a4b);
+  --_warn: var(--kc-warn, #a16b00);
+  --_danger: var(--kc-danger, #d92544);
+  --_danger-fg: var(--kc-danger-fg, #ffffff);
+  --_info: var(--kc-info, #2f5fb3);
+  --_neutral: var(--kc-neutral, #6b6673);
+
+  --_radius-sm: var(--kc-radius-sm, 6px);
+  --_radius: var(--kc-radius, 10px);
+  --_radius-lg: var(--kc-radius-lg, 14px);
+  --_radius-pill: var(--kc-radius-pill, 999px);
+
+  --_space: var(--kc-space, 4px);
+  --_s1: calc(var(--_space) * 1);
+  --_s2: calc(var(--_space) * 2);
+  --_s3: calc(var(--_space) * 3);
+  --_s4: calc(var(--_space) * 4);
+  --_s5: calc(var(--_space) * 5);
+  --_s6: calc(var(--_space) * 6);
+  --_s8: calc(var(--_space) * 8);
+  --_s10: calc(var(--_space) * 10);
+  --_s12: calc(var(--_space) * 12);
+
+  --_shadow-sm: var(--kc-shadow-sm, 0 1px 2px rgba(16, 12, 24, 0.05));
+  --_shadow: var(--kc-shadow, 0 1px 2px rgba(16, 12, 24, 0.04), 0 4px 14px rgba(16, 12, 24, 0.06));
+  --_shadow-lg: var(--kc-shadow-lg, 0 24px 60px rgba(16, 12, 24, 0.18), 0 2px 8px rgba(16, 12, 24, 0.08));
+  --_backdrop: var(--kc-backdrop, rgba(20, 16, 28, 0.42));
+
+  --_content-width: var(--kc-content-width, 1120px);
+  --_sidebar-width: var(--kc-sidebar-width, 248px);
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :host,
+  :root {
+    --_bg: var(--kc-bg, #16131a);
+    --_surface: var(--kc-surface, #1e1a23);
+    --_surface-2: var(--kc-surface-2, #24202a);
+    --_surface-hover: var(--kc-surface-hover, #2b2632);
+    --_sidebar: var(--kc-sidebar, #1a171e);
+    --_fg: var(--kc-fg, #d9d6de);
+    --_fg-strong: var(--kc-fg-strong, #f4f3f6);
+    --_muted: var(--kc-muted, #9a95a3);
+    --_border: var(--kc-border, #322c39);
+    --_border-strong: var(--kc-border-strong, #463f4f);
+
+    --_accent-hover: var(--kc-accent-hover, color-mix(in srgb, var(--_accent) 84%, #fff));
+    --_accent-subtle: var(--kc-accent-subtle, color-mix(in srgb, var(--_accent) 20%, transparent));
+    --_accent-text: var(--kc-accent-text, color-mix(in srgb, var(--_accent) 62%, #fff));
+
+    --_ok: var(--kc-ok, #3ccf86);
+    --_warn: var(--kc-warn, #e8bd52);
+    --_danger: var(--kc-danger, #ff5a6e);
+    --_info: var(--kc-info, #7ea6ec);
+    --_neutral: var(--kc-neutral, #9a95a3);
+
+    --_shadow-sm: var(--kc-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.3));
+    --_shadow: var(--kc-shadow, 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.25));
+    --_shadow-lg: var(--kc-shadow-lg, 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04));
+    --_backdrop: var(--kc-backdrop, rgba(6, 4, 10, 0.62));
+  }
+}
+
+/* The hosted page itself (index.html links this sheet too). */
+body {
+  margin: 0;
+  background: var(--_bg);
+  color: var(--_fg);
+  font-family: var(--_font);
+  font-size: var(--_font-size);
+  -webkit-font-smoothing: antialiased;
+}

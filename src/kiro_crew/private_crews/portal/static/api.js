@@ -1,0 +1,296 @@
+// The one place the portal talks to the Private Shared Crews server. Every
+// request is a method here, so a change to the API's shape is one edit.
+//
+// By default the client talks to the server this module was loaded from, with
+// the browser's session cookie (`credentials: 'same-origin'`). A host page that
+// embeds the components configures it once:
+//
+//   import { configure } from 'https://crews.example.com/portal/api.js';
+//   configure({ baseUrl: 'https://crews.example.com', credentials: 'include' });
+//   configure({ token: 'pcs_pat_…' });            // a member API token instead
+//
+// The client is an EventTarget: it fires `unauthorized` when the server answers
+// 401, so a shell can show sign-in from wherever the request came from.
+
+const CSRF_HEADER = 'X-PCS-CSRF';
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message || code || `HTTP ${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code || (status ? `http_${status}` : 'network');
+  }
+}
+
+function moduleOrigin() {
+  try {
+    return new URL(import.meta.url).origin;
+  } catch {
+    return '';
+  }
+}
+
+function enc(value) {
+  return encodeURIComponent(String(value));
+}
+
+export class ApiClient extends EventTarget {
+  constructor(options = {}) {
+    super();
+    this.baseUrl = moduleOrigin();
+    this.credentials = 'same-origin';
+    this.token = '';
+    this.headers = {};
+    this.fetchImpl = null;
+    this.csrf = '';
+    this._me = null;
+    this._info = null;
+    this.configure(options);
+  }
+
+  /** Change where and how the client connects. Unknown keys are ignored. */
+  configure({ baseUrl, credentials, token, headers, fetch } = {}) {
+    if (typeof baseUrl === 'string') this.baseUrl = baseUrl.replace(/\/+$/, '');
+    if (typeof credentials === 'string') this.credentials = credentials;
+    if (typeof token === 'string') this.token = token;
+    if (headers && typeof headers === 'object') this.headers = { ...headers };
+    if (typeof fetch === 'function') this.fetchImpl = fetch;
+    this._me = null;
+    this._info = null;
+    this.csrf = '';
+    return this;
+  }
+
+  /** An absolute URL on the server for `path` (which starts with `/`). */
+  url(path) {
+    return `${this.baseUrl}${path}`;
+  }
+
+  async request(method, path, { body, query, signal } = {}) {
+    let target = this.url(path);
+    if (query) {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+      }
+      const qs = params.toString();
+      if (qs) target += `?${qs}`;
+    }
+    const headers = { Accept: 'application/json', ...this.headers };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (WRITE_METHODS.has(method) && !this.token) {
+      if (!this.csrf) await this.me();
+      if (this.csrf) headers[CSRF_HEADER] = this.csrf;
+    }
+    const doFetch = this.fetchImpl || globalThis.fetch.bind(globalThis);
+    let response;
+    try {
+      response = await doFetch(target, {
+        method,
+        headers,
+        credentials: this.credentials,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw err;
+      throw new ApiError(0, 'network', '');
+    }
+    let payload = null;
+    if (response.status !== 204) {
+      const text = await response.text();
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          payload = null;
+        }
+      }
+    }
+    if (!response.ok) {
+      const error = payload && payload.error ? payload.error : {};
+      const failure = new ApiError(response.status, error.code, error.message);
+      if (response.status === 401) {
+        this._me = null;
+        this.csrf = '';
+        this.dispatchEvent(new CustomEvent('unauthorized', { detail: failure }));
+      }
+      throw failure;
+    }
+    return payload || {};
+  }
+
+  // -- the server and the signed-in member ---------------------------------
+
+  /** `{product_name, accent_color, logo_url, providers, dev_login, hosted_ui}`, cached. */
+  async info({ refresh = false } = {}) {
+    if (!this._info || refresh) this._info = this.request('GET', '/api/v1/info');
+    try {
+      return await this._info;
+    } catch (err) {
+      this._info = null;
+      throw err;
+    }
+  }
+
+  /** `{member, csrf}`; remembers the CSRF value for every later write. Cached. */
+  async me({ refresh = false } = {}) {
+    if (!this._me || refresh) {
+      this._me = this.request('GET', '/api/v1/me').then((answer) => {
+        this.csrf = answer.csrf || '';
+        return answer;
+      });
+    }
+    try {
+      return await this._me;
+    } catch (err) {
+      this._me = null;
+      throw err;
+    }
+  }
+
+  loginUrl(providerId, next) {
+    const params = new URLSearchParams({ provider: providerId });
+    if (next) params.set('next', next);
+    return this.url(`/auth/login?${params}`);
+  }
+
+  devLoginUrl() {
+    return this.url('/auth/dev-login');
+  }
+
+  async logout() {
+    try {
+      await this.request('POST', '/auth/logout');
+    } finally {
+      this._me = null;
+      this.csrf = '';
+    }
+  }
+
+  // -- Crews ------------------------------------------------------------------
+
+  async listCrews() {
+    return (await this.request('GET', '/api/v1/crews')).crews || [];
+  }
+
+  async getCrew(id) {
+    return unwrapCrew(await this.request('GET', `/api/v1/crews/${enc(id)}`));
+  }
+
+  async createCrew({ name, kind, profile_id }) {
+    const body = { name, kind };
+    if (profile_id) body.profile_id = profile_id;
+    return unwrapCrew(await this.request('POST', '/api/v1/crews', { body }));
+  }
+
+  async renameCrew(id, name) {
+    return unwrapCrew(await this.request('PATCH', `/api/v1/crews/${enc(id)}`, { body: { name } }));
+  }
+
+  async deleteCrew(id) {
+    await this.request('DELETE', `/api/v1/crews/${enc(id)}`);
+  }
+
+  async startCrew(id) {
+    return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/start`));
+  }
+
+  async stopCrew(id) {
+    return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/stop`));
+  }
+
+  /** `{url, crew}`: a one-time link that signs the browser in to the Crew. */
+  async openCrew(id, path) {
+    const body = path ? { path } : {};
+    return this.request('POST', `/api/v1/crews/${enc(id)}/open`, { body });
+  }
+
+  // -- shares -----------------------------------------------------------------
+
+  async listShares(crewId) {
+    return (await this.request('GET', `/api/v1/crews/${enc(crewId)}/shares`)).shares || [];
+  }
+
+  /** `grantee` is `{member_id}`, `{email}` or `{group}`. */
+  async addShare(crewId, grantee) {
+    const answer = await this.request('POST', `/api/v1/crews/${enc(crewId)}/shares`, { body: grantee });
+    return answer.share || answer;
+  }
+
+  async removeShare(crewId, shareId) {
+    await this.request('DELETE', `/api/v1/crews/${enc(crewId)}/shares/${enc(shareId)}`);
+  }
+
+  /** `{members: [{id,name,email}], groups: [string]}`. */
+  async directory(q, { signal } = {}) {
+    const answer = await this.request('GET', '/api/v1/directory', { query: { q }, signal });
+    return { members: answer.members || [], groups: answer.groups || [] };
+  }
+
+  /** `{profiles: [{id,name,backend}], default_profile}`. */
+  async profiles() {
+    const answer = await this.request('GET', '/api/v1/profiles');
+    return { profiles: answer.profiles || [], default_profile: answer.default_profile || '' };
+  }
+
+  // -- API tokens -------------------------------------------------------------
+
+  async listTokens() {
+    return (await this.request('GET', '/api/v1/tokens')).tokens || [];
+  }
+
+  /** `{token, secret}`; the secret is shown once. */
+  async createToken(name) {
+    return this.request('POST', '/api/v1/tokens', { body: { name } });
+  }
+
+  async revokeToken(id) {
+    await this.request('DELETE', `/api/v1/tokens/${enc(id)}`);
+  }
+
+  // -- administration ---------------------------------------------------------
+
+  async listMembers() {
+    return (await this.request('GET', '/api/v1/admin/members')).members || [];
+  }
+
+  async updateMember(id, changes) {
+    const answer = await this.request('PATCH', `/api/v1/admin/members/${enc(id)}`, { body: changes });
+    return answer.member || answer;
+  }
+
+  async listRunners() {
+    return (await this.request('GET', '/api/v1/admin/runners')).runners || [];
+  }
+
+  /** `{token, command, expires_at}`. */
+  async createRegistrationToken(labels) {
+    const body = labels && labels.length ? { labels } : {};
+    return this.request('POST', '/api/v1/admin/runners/registration-tokens', { body });
+  }
+
+  async removeRunner(id) {
+    await this.request('DELETE', `/api/v1/admin/runners/${enc(id)}`);
+  }
+
+  /** `{entries, next_before}`; pass `next_before` back as `before` for the next page. */
+  async audit({ before, limit } = {}) {
+    const answer = await this.request('GET', '/api/v1/admin/audit', { query: { before, limit } });
+    return { entries: answer.entries || [], next_before: answer.next_before ?? null };
+  }
+}
+
+function unwrapCrew(answer) {
+  return answer && answer.crew ? answer.crew : answer;
+}
+
+/** The shared client every component uses unless it is handed its own. */
+export const client = new ApiClient();
+
+export function configure(options) {
+  return client.configure(options);
+}
