@@ -449,4 +449,18 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("PUT", "/api/embedding"): RouteAccess("embedding.write", UNSTABLE),
     # Public: the embed SDK's static build files (server_runtime/static_assets.py).
     ("GET", "/embed-sdk/{tail}"): RouteAccess("embed.sdk.read", UNSTABLE),
+    # Private Shared Crews servers this gateway connected (handlers/private_servers.py).
+    ("GET", "/api/private-servers"): RouteAccess("private_servers.read", UNSTABLE),
+    ("POST", "/api/private-servers/probe"): RouteAccess("private_servers.probe", UNSTABLE),
+    ("POST", "/api/private-servers/connect"): RouteAccess("private_servers.connect", UNSTABLE),
+    ("POST", "/api/private-servers/connect/finish"): RouteAccess(
+        "private_servers.connect", UNSTABLE
+    ),
+    ("DELETE", "/api/private-servers/{server_id}"): RouteAccess(
+        "private_servers.disconnect", UNSTABLE
+    ),
+    ("GET", "/api/private-servers/crews"): RouteAccess("private_servers.crews.read", UNSTABLE),
+    ("POST", "/api/private-servers/{server_id}/open"): RouteAccess(
+        "private_servers.crews.open", UNSTABLE
+    ),
 }

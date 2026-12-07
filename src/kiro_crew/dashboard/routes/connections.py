@@ -23,7 +23,7 @@ from kiro_crew.dashboard import (
     handlers_instances,
     handlers_project,
 )
-from kiro_crew.dashboard.handlers import external_terminal
+from kiro_crew.dashboard.handlers import external_terminal, private_servers
 from kiro_crew.dashboard.handlers.auth_mobile import api_auth_mobile_link
 from kiro_crew.dashboard.handlers.auth_refresh import (
     api_auth_logout,
@@ -236,6 +236,23 @@ def register(app: web.Application) -> None:
     app.router.add_post("/api/relay-viewer/token", api_relay_viewer_token)
     # A browser tab's open: the gateway keeps the grant and relays the Crew.
     app.router.add_post("/api/relay-viewer/browser-open", api_relay_viewer_browser_open)
+    # Private Shared Crews servers the owner connected: connect, list, open, disconnect.
+    app.router.add_get("/api/private-servers", private_servers.api_private_servers)
+    app.router.add_post("/api/private-servers/probe", private_servers.api_private_servers_probe)
+    app.router.add_post(
+        "/api/private-servers/connect", private_servers.api_private_servers_connect
+    )
+    app.router.add_post(
+        "/api/private-servers/connect/finish",
+        private_servers.api_private_servers_connect_finish,
+    )
+    app.router.add_get("/api/private-servers/crews", private_servers.api_private_servers_crews)
+    app.router.add_delete(
+        "/api/private-servers/{server_id}", private_servers.api_private_server_delete
+    )
+    app.router.add_post(
+        "/api/private-servers/{server_id}/open", private_servers.api_private_server_open
+    )
     # A pod's own gateway borrows this host's Crew sign-in (off by default): token
     # auth lets these through only while the preview is on, and the handler admits
     # only the named pod's gateway process on this gateway's unix socket.

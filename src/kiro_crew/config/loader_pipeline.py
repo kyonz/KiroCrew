@@ -151,6 +151,7 @@ from kiro_crew.config.sections import (
     _safe_int,
     _validate_activation,
     coerce_effort,
+    private_servers_config_from,
 )
 from kiro_crew.config.superseded_defaults import (
     SupersededDefault,
@@ -1055,6 +1056,7 @@ def build_config(
     watchdog_data = _coerced_section(data, "watchdog", _degraded)
     work_ledger_data = _coerced_section(data, "work_ledger", _degraded)
     power_data = _coerced_section(data, "power", _degraded)
+    private_servers_data = _coerced_section(data, "private_servers", _degraded)
     decisions_data = _coerced_section(data, "decisions", _degraded)
     browser_data = _coerced_section(data, "browser", _degraded)
     resource_limits_data = _coerced_section(data, "resource_limits", _degraded)
@@ -1317,6 +1319,7 @@ def build_config(
         watchdog=_build_watchdog_config(watchdog_data),
         work_ledger=_build_work_ledger_config(work_ledger_data),
         power=_build_power_config(power_data),
+        private_servers=private_servers_config_from(private_servers_data),
         resource_limits=ResourceLimitsConfig.from_raw(resource_limits_data),
         telemetry=_build_telemetry_config(telemetry_data),
         memory=_build_memory_config(memory_data),
