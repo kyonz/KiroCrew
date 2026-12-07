@@ -215,6 +215,9 @@ _CREW_SECRET_LEAVES: list[str] = [
     # Web Push: the VAPID private key and every device's push secret, enough to raise
     # OS banners on the owner's devices. Opened directly by the notification subsystem.
     "web-push",
+    # Crew Anywhere host keys (embedding/hosts.py): each mints embed sessions as the
+    # owner. Opened directly by the gateway and the owner's CLI.
+    "embedding",
     # The Notes builtin's vault registry. It is not a secret, but it stores each
     # vault's on-disk ``localPath``, which auto-sync trusts and runs ``git
     # add``/``commit``/``push`` against. A prompt-injected agent that could

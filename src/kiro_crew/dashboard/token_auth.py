@@ -31,9 +31,9 @@ from kiro_crew.dashboard.agent_ipc import Binding as AgentIpcBinding
 from kiro_crew.dashboard.agent_ipc import agent_socket_gate, request_on_agent_socket
 from kiro_crew.dashboard.kiro_relay.admission import admit_relay_caller
 from kiro_crew.dashboard.kiro_relay.caller import published_relay_caller
+from kiro_crew.dashboard.origin import is_https_request  # noqa: F401  # served through this facade
 from kiro_crew.dashboard.origin import (
     is_entry_request,
-    is_https_request,
     is_loopback,
     is_proxied_request,
     mark_audit_claimed,
@@ -137,6 +137,9 @@ from kiro_crew.dashboard.token_secret import (  # noqa: F401  # re-exports
     _get_secret,
     _load_or_create_secret,
 )
+from kiro_crew.embedding import policy as _embed_policy
+from kiro_crew.embedding.claims import carried_embed_claims as _carried_embed_claims
+from kiro_crew.embedding.claims import embed_refresh_kwargs as _embed_refresh_kwargs
 from kiro_crew.sel import sel as _sel_fn
 from kiro_crew.shared_crew.identity import publish_actor
 
@@ -862,6 +865,9 @@ def token_auth_middleware(
             _scope_deny = _enforce_app_scope(request, _app, path)
             if _scope_deny is not None:
                 return _scope_deny
+            _embed_deny = await _embed_policy.enforce_embed_scope(request, _tok, path)
+            if _embed_deny is not None:
+                return _embed_deny
             # A dashboard-user cookie poll on a mixed-internal path is the same
             # request the ``_log_auth`` row below already audits (operation
             # ``dashboard.token_auth``), so emitting an ``internal_auth`` row
@@ -982,6 +988,9 @@ def token_auth_middleware(
                 _scope_deny = _enforce_app_scope(request, _app, path)
                 if _scope_deny is not None:
                     return _scope_deny
+                _embed_deny = await _embed_policy.enforce_embed_scope(request, _tok, path)
+                if _embed_deny is not None:
+                    return _embed_deny
                 # Same dedup as the loopback mixed branch above: the dashboard
                 # user's grant is already audited by ``_log_auth``, whose row
                 # carries the daemon-verified caller (``_audit_uid``); only an
@@ -1070,6 +1079,12 @@ def token_auth_middleware(
         # even if the access cookie has just expired (so a user can still
         # tear down their refresh chain on the way out).
         if path == "/api/auth/logout" and request.method == "POST":
+            return await handler(request)  # type: ignore[operator]
+
+        # A console backend's server-to-server embed mint: it holds a host key in
+        # ``Authorization: Bearer kce_...`` and no dashboard credential, and the
+        # handler verifies that key itself (embedding/routes.py).
+        if _embed_policy.is_host_key_mint(request):
             return await handler(request)  # type: ignore[operator]
 
         # Extract token from query param or cookie
@@ -1216,6 +1231,7 @@ def token_auth_middleware(
             _session_peer_key = ""
             _family = ""
             _ancestors = ""
+            _embed_carry: dict[str, str] = {}
             try:
                 payload_bytes = _b64url_decode(token.split(".")[0])
                 data = json.loads(payload_bytes)
@@ -1241,6 +1257,10 @@ def token_auth_middleware(
                 _efp = data.get("embed_forward_port")
                 if isinstance(_efp, str) and _efp:
                     _embed_forward_port = _efp
+                # Crew Anywhere's embed claims (embedding/claims.py), carried as a
+                # set for the same reason: the session minted below must still be
+                # an embedded one.
+                _embed_carry = _carried_embed_claims(data)
                 # A link minted for a device this dashboard does not control (the
                 # tailnet phone-access QR) says so with this claim, and the
                 # promise it encodes is an EXPIRY: that session ends when its
@@ -1289,6 +1309,7 @@ def token_auth_middleware(
                     _carried["embed_parent_port"] = _embed_parent_port
                 if _embed_forward_port:
                     _carried["embed_forward_port"] = _embed_forward_port
+                _carried.update(_embed_carry)
                 _token_boot = str(data.get("boot", ""))
                 if _token_boot:
                     _carried["boot"] = _token_boot
@@ -1456,11 +1477,17 @@ def token_auth_middleware(
         _scope_deny = _enforce_app_scope(request, app_name, path)
         if _scope_deny is not None:
             return _scope_deny
+        # An embed token's live revocation check and owner-admin refusal
+        # (embedding/policy.py), judged on the session this request now holds.
+        _embed_deny = await _embed_policy.enforce_embed_scope(request, session_token, path)
+        if _embed_deny is not None:
+            return _embed_deny
 
         # Attribution only, after every decision above: publishing never denies.
         await publish_actor(request, trust=tailnet_trust, serve_peer=peer)
-        # Proceed to handler
-        resp = await handler(request)  # type: ignore[operator]
+        # Proceed to handler. An embedded session's stray SPA navigation lands on
+        # its own component instead; the cookie below is set on either answer.
+        resp = _embed_policy.shell_redirect(request) or await handler(request)  # type: ignore[operator]
 
         # Set cookie after handler (needs response object)
         if not from_cookie:
@@ -1469,16 +1496,16 @@ def token_auth_middleware(
                 remaining = int(session_exp - time.time())
                 if 0 < remaining <= MAX_SESSION_TTL_SECS:
                     cookie_max_age = remaining
-            resp.set_cookie(
+            # SameSite=Lax, and Secure only over HTTPS (direct or via a
+            # TLS-terminating tunnel/proxy — see is_https_request): localhost
+            # plain HTTP must not set it or the browser refuses to send it
+            # back. An embedded session over HTTPS is SameSite=None; Secure;
+            # Partitioned instead (embedding/policy.py cookie_attrs).
+            _embed_policy.set_auth_cookie(
+                resp,
+                request,
                 cookie_name,
                 session_token,
-                httponly=True,
-                samesite="Lax",
-                # Secure only when over HTTPS (direct or via a
-                # TLS-terminating tunnel/proxy — see is_https_request).
-                # Localhost plain HTTP must not set it or the browser
-                # refuses to send it back.
-                secure=is_https_request(request),
                 path="/",
                 max_age=cookie_max_age,
             )
@@ -1596,6 +1623,8 @@ def token_auth_middleware(
                         ancestors=_ancestors,
                         embed_parent_port=_embed_parent_port,
                         embed_forward_port=_embed_forward_port,
+                        # An embedded chain carries its claims and ends with its session.
+                        **_embed_refresh_kwargs(_embed_carry, session_exp, time.time()),
                     )
                     refresh_remaining = int(refresh_exp - time.time())
                     if refresh_remaining > 0:
@@ -1611,12 +1640,11 @@ def token_auth_middleware(
                             await asyncio.to_thread(
                                 bind_chain_peer, chain_id, _refresh_peer_key, refresh_exp
                             )
-                        resp.set_cookie(
+                        _embed_policy.set_auth_cookie(
+                            resp,
+                            request,
                             refresh_cookie_name(_cookie_port_from_host(request, port)),
                             refresh_token,
-                            httponly=True,
-                            samesite="Lax",
-                            secure=is_https_request(request),
                             path=refresh_cookie_path(request),
                             max_age=min(refresh_remaining, MAX_REFRESH_TTL_SECS),
                         )

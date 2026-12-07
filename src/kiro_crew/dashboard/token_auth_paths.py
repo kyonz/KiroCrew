@@ -53,8 +53,12 @@ logger = logging.getLogger("kiro_crew.dashboard.token_auth")
 # the session-authed mints under /api/apps/<name>/. The frame is an
 # opaque-origin sandbox that does not reliably send a cookie. See
 # apps/app_frame.py for the full security model.
+# /embed-sdk/ is the Crew Anywhere embed SDK script a third-party console loads
+# with <script src> before any embed token exists (embedding.md): a static,
+# secret-free build file like /assets/.
 _BYPASS_PREFIXES = (
     "/assets/",
+    "/embed-sdk/",
     "/static/",
     "/fonts/",
     "/vendor/",
@@ -355,6 +359,8 @@ SPA_FALLBACK_EXCLUDED_PREFIXES = (
     # would load the dashboard inside the app.s frame.
     "/app-frame/",
     "/app-frame-fetch/",
+    # The embed SDK's static build files (server_runtime/static_assets.py).
+    "/embed-sdk/",
 )
 
 # App window entries (`/app-windows/<app>/<name>.html`) are their own Vite bundles, served
