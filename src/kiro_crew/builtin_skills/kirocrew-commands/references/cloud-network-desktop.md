@@ -43,6 +43,25 @@ reviewed; with no `--allow` the bundle carries the crew's persona and tools only
 | `kirocrew crew-bundle build --crew NAME --out DIR --allow PLAN` | Write the bundle into DIR from the signed plan (`build` is the default verb; `--allow` repeats); the last line is `SMC_BUNDLE_JSON=<report>` |
 | `kirocrew crew-bundle --help` | The builder's own options (`--source DIR` reads the crew from another crew home) |
 
+## Private Shared Crews (self-hosted server)
+
+Hosts your organization's Crews: people sign in with your own identity provider,
+Crews run in sandboxes you control, and owners share them with teammates. The
+server's home is `--home` (default `$KIROCREW_PRIVATE_CREWS_HOME`, else
+`~/.kiro/private-crews`). An operator command: it has no MCP twin.
+
+| Command | Description |
+|---------|-------------|
+| `kirocrew private-crews` | Host your organization's Crews: sign-in, sandboxes and sharing (self-hosted) |
+| `kirocrew private-crews init --public-url URL --issuer URL --client-id ID` | Write a server config and create its signing key (`--dev` for a local trial with developer sign-in; `--force` replaces an existing config) |
+| `kirocrew private-crews serve` | Run the server in the foreground |
+| `kirocrew private-crews admin` | Administer the server from its own host |
+| `kirocrew private-crews admin registration-token [--label L] [--hours N]` | Print a one-time token that registers a runner, and the command to run with it |
+| `kirocrew private-crews admin promote EMAIL` | Make a member an admin by email (they must have signed in once) |
+| `kirocrew private-crews admin rotate-keys` | Make a new signing key; the old one stays published |
+| `kirocrew private-crews runner --server URL --token TOKEN` | Run a registered runner that starts Crews on this machine |
+| `kirocrew private-crews join` | Run a hosted Crew inside its sandbox (the sandbox's start command) |
+
 ## Tailnet (Tailscale)
 
 Publishes this dashboard on your tailnet and trusts its origin, so a device on the

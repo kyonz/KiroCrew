@@ -129,9 +129,7 @@ rootDirectory
 # Kubernetes, OpenSSH, OpenTelemetry
 CanonicalDomains
 BatchProcessor
-RuntimeDefault
 localhostProfile
-seccompProfile
 
 # macOS, Windows
 AppCrash

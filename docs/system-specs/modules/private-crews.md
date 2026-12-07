@@ -1,0 +1,383 @@
+# Private Shared Crews
+
+Owner: `kiro_crew.private_crews`. The server an organization runs itself so its
+people can sign in with their own identity provider, get Crews that run in
+sandboxes the organization controls, and work in shared Crews together.
+
+## 1. Purpose and boundaries
+
+Shared Crew ([shared-crew](shared-crew.md)) makes several people in one Crew
+attributable, fairly admitted and visible to each other. It does not say who may
+reach a Crew: the network (Tailscale, Session Manager) or the Kiro relay does.
+Private Shared Crews is a self-hosted answer to that question for an organization:
+
+* **Identity.** People sign in to the server with the organization's OpenID
+  Connect provider (Okta, Entra ID, Google Workspace, Keycloak, any compliant
+  issuer). The server is the only authority on who is a member.
+* **Relay.** The server speaks the Kiro relay protocol v1, server side: it issues
+  host leases and host tokens, accepts each Crew's host connection, and relays a
+  member's browser to the Crew. A Crew reaches it with the relay client Crew
+  already ships (`kiro_crew.relay_client`), configured by the `tunnel` settings
+  the relay client already reads. Nothing in the Crew changes to be hosted here.
+* **Sandboxes.** The server starts each Crew in a sandbox: a registered runner the
+  organization deployed by hand, a Kubernetes pod, or an E2B-compatible sandbox.
+* **Sharing.** A team Crew is shared with people or groups. Every person it is
+  shared with reaches it through the relay as a teammate, so presence, typing,
+  attribution, fair admission and first-submit-wins are Shared Crew's own,
+  unchanged ([shared-crew § 5](shared-crew.md#5-collaboration)).
+* **Hosted Kiro.** With `hosted_ui` on, the server serves its own portal: sign
+  in, list and launch Crews, share them, open them. Off, it serves the same JSON
+  API, relay and sign-in with no page, for an organization that brings the
+  pieces into its own console.
+
+Not in scope: billing, the Crew's own model sign-in (a Crew signs in to its model
+provider the way any Crew does, or takes credentials from its sandbox profile's
+environment), and moving a session between Crews.
+
+### What a Crew trusts
+
+A hosted Crew trusts the server exactly as it trusts the Kiro relay, by the same
+checks (`relay_client/access_token.py`): the host token's issuer is the server's
+public URL, and every relayed request carries a person's access token, ES256 under
+the server's own key set at `<public_url>/.well-known/jwks.json`, that the Crew
+verifies before it stamps the caller. A relay task that cannot mint a token cannot
+invent a caller. The Crew still applies every gate of its own: a personal Crew
+admits only its owner (`relay_not_owner`), and a team Crew admits teammates under
+the owner gates ([shared-crew § What a teammate may do](shared-crew.md#what-a-teammate-may-do)).
+
+## 2. Crews and people
+
+### Members
+
+A member is one person the identity provider asserted, keyed by
+`(provider id, issuer, subject)`. Email and display name are labels: two
+providers asserting the same email are two members, as two Shared Crew principals
+would be. A member's **relay user ID**, the `user` the relay names in every frame
+and the `sub` of every access token, is `m-` plus 26 lower-case base32 characters
+of a SHA-256 over the key (`ids.relay_user_id`). It is stable, opaque, never an
+email, and fits the relay's user ID grammar (`relay_client.protocol.USER_ID_RE`),
+so a Crew attributes the same person to the same Shared Crew principal on every
+visit.
+
+| Field | Meaning |
+|---|---|
+| `role` | `member` or `admin`. Admins manage runners, sandbox profiles' use, members and the audit log; they do not see into another member's Crew unless it is shared with them. |
+| `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every relayed request and every lease call reads the status. |
+| `groups` | The identity provider's groups claim, refreshed at each sign-in. A share to a group admits whoever holds it now. |
+
+The first sign-in creates the member when the provider's `allowed_domains` (the
+email's domain, from a verified email only) and `allowed_groups` admit them; an
+empty list admits anyone the provider signs in. `admins` in the config and a
+provider's `admin_groups` make a member an admin at sign-in.
+
+### Crews
+
+| Field | Meaning |
+|---|---|
+| `id` | `c-` plus 20 lower-case base32 characters, the API's handle. |
+| `endpoint_id` | 26 lower-case base32 characters (`relay_client.protocol.ENDPOINT_ID_RE`), the relay endpoint. The Crew's URL is `https://<endpoint_id>.<crew_domain>`. |
+| `kind` | `personal` or `team`, fixed at creation. A personal Crew admits its owner only and is never shared; its host token's `sub` is the owner's relay user ID. A team Crew admits its owner and everyone it is shared with, as teammates. |
+| `owner_id` | The member who created it. Ownership never moves. |
+| `profile_id` | The sandbox profile it runs on (section 4). |
+| `desired` | `running` or `stopped`: what the owner asked for. |
+| `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `stopping`, `failed`. |
+
+A Crew's **crew key** is the credential its sandbox leases with: 32 random bytes,
+`pck_` plus base64url, shown only to the sandbox at launch, stored only as a
+SHA-256. It is rotated on every launch, so a stopped sandbox's copy stops working.
+
+### Shares
+
+A share grants a team Crew to a member or a group. Everyone a Crew is shared with
+reaches it as a teammate. There are no roles: Shared Crew gives every teammate the
+same rights, and the server adds none. The owner and admins add and remove shares;
+a removed share ends that person's access on their next request.
+
+Sharing a **session** is sharing its Crew plus a link that opens the session:
+`POST /api/v1/crews/{id}/open` with `path` set to the session's path returns the
+link for the caller, and the share dialog copies one for the people it adds.
+There is no per-session access list, because a Crew has none.
+
+## 3. Relay, server side
+
+The server implements protocol v1 as the relay contract's fixtures
+(`test/fixtures/relay_protocol_v1/`) describe it, the same fixtures the relay
+client is tested against.
+
+### Tokens (`private_crews.tokens`)
+
+One ES256 key pair, created on first start under the server's home
+(`keys/signing-key.pem`, owner-only), published with its `kid` at
+`/.well-known/jwks.json`. `iss` is `public_url`; `rgn` is the configured `region`.
+
+| Token | `typ` | `aud` | `sub` | Lifetime |
+|---|---|---|---|---|
+| Host | `kiro-relay-host+jwt` | `kiro-relay/host` | personal: owner's relay user ID; team: the Crew's `id` | 300 s |
+| Access | `kiro-relay-access+jwt` | `kiro-relay/access` | the member's relay user ID | 300 s |
+
+Both carry `iss`, `rgn`, `ep`, `kind`, `iat`, `nbf`, `exp` and `jti`; the host
+token also `host: "crew"` and `inst` (the leasing instance).
+
+### Lease service (`private_crews.lease_service`)
+
+`POST <public_url>/cps`, awsJson 1.0, the operation in `X-Amz-Target`
+(`KiroControlPlaneBearerService.<Operation>`), the bearer in `Authorization`.
+
+| Operation | Bearer | Answer |
+|---|---|---|
+| `RenewCrewLease` | crew key, `TokenType: API_KEY` | `endpointId`, `hostUrl`, `crewUrl`, `leaseVersion`, `renewInSeconds`, `leaseExpiresAt`, and `hostToken` + `hostTokenExpiresAt` when a new one is minted |
+| `ReleaseCrewInstanceLease` | crew key | `{}`; the lease ends at once |
+| `ListCrewEndpoints` | member API token | the Crews the member can open, in the fixture's shape |
+| `CreateCrewAccessToken` | member API token | `accessToken`, `expiresAt`, `renewInSeconds` for one Crew the member can open |
+
+A lease is held by one instance (`crewInstanceId`) for 300 s. Another instance's
+renewal while it holds is `IdentityInUseException` with `takeoverAfter`. A stopped
+or deleted Crew, or a revoked key, is `AccessDeniedException` reason
+`CREW_ACCESS_NOT_GRANTED`. A host token is minted when the call leaves out
+`leaseVersion` or the held token has less than 90 s left.
+
+### Host leg (`private_crews.relay.host_leg`)
+
+`GET /_relay/host`, upgraded to a WebSocket, `Authorization: Bearer <host token>`.
+A token that fails its checks (signature, `typ`, `aud`, `iss`, times, an active
+Crew whose endpoint is `ep`, the lease held by `inst`) gets a plain 401 and no
+upgrade. After `hello` the server answers `ready` with `features` empty (no flow
+control: the client bounds what it buffers), and the connection becomes the
+endpoint's: a newer connection for the same endpoint replaces it (close 4409).
+The server pings every 25 s and closes a connection silent for 60 s. A `token`
+frame must carry a valid host token for the same endpoint that is newer than the
+current one, else close 4401.
+
+### Viewer leg (`private_crews.relay.viewer_leg`)
+
+Requests whose `Host` is `<endpoint_id>.<crew_domain>` are the viewer leg. Two ways
+in:
+
+* **Browser.** The portal's `open` mints a single-use ticket (60 s). The browser
+  loads `https://<crew host>/_kiro/relay/redeem?ticket=...`; the answer sets the
+  host-only cookie `__Host-pcs_crew` (`Secure`, `HttpOnly`, `SameSite=Lax`) and
+  redirects to the ticket's path. The cookie names a viewer session bound to one
+  member and one Crew, 12 hours, revoked with the member's sign-out. On a loopback
+  `http` dev server, where a browser keeps no `Secure` cookie, the cookie is
+  `pcs_crew` without `Secure`, and no access token is sent: a Crew verifies only
+  an `https` issuer.
+* **Machine viewer.** `Kiro-Relay-Authorization: Bearer <access token>`, minted by
+  `CreateCrewAccessToken`, as the Kiro relay admits a viewer.
+
+Every request then checks, in order: the member is active, the Crew is shared with
+them (or theirs), and the Crew holds a host connection (else a small page or
+502 `crew_not_connected`). The server forwards the request as `request`,
+`request-chunk`, `request-end` frames (`ws-upgrade` and `ws-frame` for a
+WebSocket) carrying `user`, `userEmail`, `userName` and a fresh `accessToken`, and
+never forwards its own cookie, `Kiro-Relay-Authorization`, hop-by-hop or
+forwarding headers, or a client-sent `x-kiro-*` header; forwarded headers over the
+fixture's `viewerRequestHeaderBytes` are 431. A Crew's `Set-Cookie` that names the
+relay's cookie or carries a `Domain` (which would reach sibling Crews) is dropped.
+`/_kiro/relay/` paths are the server's own and never reach a Crew.
+`test/test_private_crews_relay_e2e.py` runs the shipped relay client, renewing its
+lease against `/cps`, through this server to a Crew web server.
+
+## 4. Sandboxes
+
+### Profiles
+
+`sandboxes.profiles` in the server config, each with `id`, `name`, `backend`
+(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template), resources,
+`env` (extra environment for the Crew, values from `env:`/`file:` references, never
+inline secrets), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
+a new Crew takes.
+
+### The launch contract (`private_crews.sandboxes.base`)
+
+Every backend starts the same thing: a container or VM that runs
+`kirocrew private-crews join`, with this environment and nothing else secret:
+
+| Variable | Value |
+|---|---|
+| `KIROCREW_PRIVATE_CREWS_URL` | the server's `public_url` |
+| `KIROCREW_PRIVATE_CREWS_KEY` | the Crew's crew key for this launch |
+| `KIROCREW_PRIVATE_CREWS_KIND` | `personal` or `team` |
+| `KIROCREW_RELAY_LEASE_HOSTS` | the server's host name, so the relay client's lease host check admits it |
+| `KIROCREW_SHARED_CREW_PREVIEW` | `1` for a team Crew |
+| `KIROCREW_HOME` | the Crew's data home on its persistent volume |
+
+A profile's `env` is added to that table; its secret references are resolved
+only at delivery, and a profile cannot override a contract variable. A backend
+gets the public part as `LaunchSpec.env` and the secret part (the crew key, minted
+by `store.rotate_crew_key`, and the resolved references) only by calling
+`LaunchSpec.secrets()` at the moment it hands them to the sandbox, so a key is
+never stored in plain text and a launch that never happened leaves no working key.
+`repr` of a launch shows no secret. Every resource is named `kc-<crew id tail>`
+(`sandbox_name`), and a backend refuses a name it did not mint.
+
+`join` checks the environment (`https://` unless loopback, the key's shape, an
+absolute data home) and stores the crew key in the Crew's secrets vault in the
+owner-only data home (`secret://private-crews-crew-key`): the vault is a
+sandbox-hidden leaf, so the agent the Crew runs cannot read the key that leases
+its endpoint, where a plain file in the data home would be readable to it. On a
+first run it seeds `agent.sandbox: auto`, plus the unsandboxed opt-in only when
+`KIROCREW_ALLOW_UNSANDBOXED=1`. It then sets `tunnel.relay_enabled`,
+`tunnel.relay_lease_url` (`<public_url>/cps`), `tunnel.relay_lease_credential`
+(that `secret://` reference) and `tunnel.relay_lease_token_type` (`API_KEY`)
+through the locked config writer, and runs `kirocrew gateway` in the foreground
+with the key removed from its environment, `KIROCREW_RELAY_LEASE_HOSTS` naming
+the server and, for a team Crew, `KIROCREW_SHARED_CREW_PREVIEW=1`. It never prints
+the key.
+
+| Backend | Module | How a Crew runs |
+|---|---|---|
+| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. It runs each Crew as a container (`docker`/`podman`; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. The agent backs off on failure and speaks `https://` to anything but loopback. |
+| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod and keeps the claim; delete removes all three. |
+| E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
+
+### Reconciler (`private_crews.sandboxes.orchestrator`)
+
+One loop compares each Crew's `desired` with what its backend reports and acts:
+start a missing sandbox, stop one that should be stopped, mark a Crew `failed` with
+the backend's reason after three failed starts in a row (and stop its sandbox);
+only an explicit start resets the count. Each Crew is reconciled under its own
+lock, so a pass and a start, stop or delete never interleave on it. The loop
+runs on `wake()` and every 30 s; its clock and the sleeper between passes are
+injected. A Crew is `running` only while it holds a host connection
+(`hub.is_connected`, which the relay hub decides); a sandbox up without one is
+`provisioning` or `starting`. A connected Crew with no relayed request (and no
+new connection) for `idle_stop_minutes` is stopped and its `desired` set to
+`stopped` (`0` turns this off); the next `open` starts it again. While connected,
+a backend whose sandboxes end on their own (E2B) is kept alive. An unknown profile
+or backend makes the Crew `failed` with a detail that names it. Delete removes the
+sandbox and its storage, closes the host connection, revokes the crew key and
+drops the record; a backend that fails keeps the record, `failed` with the reason,
+so nothing the server created is forgotten. Every lifecycle step is an audit row.
+
+## 5. API
+
+The JSON API is the boundary the portal and any embedding console build on, under
+`/api/v1`, described at `/api/v1/openapi.json`. A browser authenticates with the
+session cookie `__Host-pcs_session` (and sends `X-PCS-CSRF` on every write, the
+value `GET /api/v1/me` returns); a program authenticates with
+`Authorization: Bearer pcs_pat_...`, a member API token. Errors are
+`{"error": {"code", "message"}}`.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/v1/info` | anyone | product name, sign-in providers, `hosted_ui` |
+| `GET /api/v1/me` | member | the member, their role and the CSRF value |
+| `GET /api/v1/crews` | member | Crews they own and Crews shared with them |
+| `POST /api/v1/crews` | member | create (`name`, `kind`, `profile_id`) |
+| `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename, delete |
+| `POST /api/v1/crews/{id}/start`, `/stop` | owner, admin, teammate (start only) | set `desired` |
+| `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew |
+| `GET/POST /api/v1/crews/{id}/shares`, `DELETE .../shares/{share_id}` | owner, admin | list, add, remove |
+| `GET /api/v1/directory?q=` | member | people and groups to share with |
+| `GET /api/v1/profiles` | member | sandbox profiles |
+| `GET/POST/DELETE /api/v1/tokens` | member | their API tokens |
+| `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
+| `GET/POST/DELETE /api/v1/admin/runners`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners |
+| `GET /api/v1/admin/audit` | admin | the audit log |
+
+The portal (`private_crews.portal`) is framework-free Web Components (ES modules,
+shadow DOM, no build step) built only on this API. `/portal/<file>` serves them
+always, with `Access-Control-Allow-Origin: *` so a console on another origin can
+import `/portal/embed.js` and place single elements (`<kc-crew-list>`,
+`<kc-share-dialog>`, `<kc-admin-runners>`...); `/` serves the `<kc-portal>` page
+only with `hosted_ui` on. Files come from a manifest read at start, so no request
+path reaches the filesystem. Every string sits in `strings.js`, every color and
+size in a `--kc-*` custom property, and every action fires a cancelable `kc-*`
+event a host can take over.
+
+Sign-in: `GET /auth/login?provider=<id>&next=<path>` (OIDC authorization code with
+PKCE, `state` and `nonce`), `GET /auth/callback`, `POST /auth/logout`.
+`POST /auth/dev-login` (form fields `email`, `name`) exists only with
+`auth.dev_login`, which the config allows only for a loopback `public_url`. A
+server whose `public_url` is plain `http://` on loopback names its session cookie
+`pcs_session`, without `Secure`, because browsers refuse a `__Host-` cookie that is
+not `Secure`; every other server uses `__Host-pcs_session`.
+
+Sign-in rules (`private_crews.oidc`, `private_crews.web_auth`): discovery must
+publish the configured issuer; the ID token is verified against the provider's
+JWKS (RS256, ES256, PS256 only), with `iss`, `aud` (and `azp` when there are
+several audiences), `exp`/`iat`/`nbf` within a small skew and the login's `nonce`.
+An email counts for admission (`allowed_domains`) and for `admins` only when
+`email_verified` is true; otherwise it is a display label. `allowed_groups` and
+`admin_groups` read the provider's groups claim. The state, nonce and PKCE verifier
+stay on the server for ten minutes, keyed by a cookie, so a callback completes only
+in the browser that started it.
+
+Response shapes the portal codes against (`private_crews.api`, one route table
+that both registers the routes and generates `openapi.json`):
+
+* `GET /api/v1/info` → `{product_name, accent_color, logo_url, providers:[{id,name}], dev_login, hosted_ui}`.
+* `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
+* A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
+  profile_id, desired, state, state_detail, connected, url, access, share_count,
+  created_at, updated_at, last_activity_at}`, `access` being `owner`, `teammate` or
+  `admin`; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
+* `POST /api/v1/crews/{id}/open` takes `{path?}` (starts with `/`, no `//`, no
+  `/_kiro/`, no control character) and answers `{url, crew}`, `url` being the Crew's
+  `/_kiro/relay/redeem?ticket=...`.
+* Shares: `{shares:[{id, grantee_type, grantee, label, created_at}]}`; a share is
+  added with one of `member_id`, `email` or `group`.
+* `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`.
+* Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
+* `POST /api/v1/admin/runners/registration-tokens` `{labels?}` → `{token, command,
+  expires_at}`, `command` being `kirocrew private-crews runner --server <public_url>
+  --token <token>`. `GET /api/v1/admin/audit?before=&limit=` → `{entries,
+  next_before}`. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
+  default_profile}`.
+
+### Assembly (`private_crews.server`)
+
+`build_context(config)` opens the records and the signing key; `build_app(ctx)`
+assembles the parts; `serve(config)` runs it (TLS from `tls_cert`/`tls_key`, a
+periodic `store.prune`, an access log that never carries a query). The order is the
+seam each part codes against:
+
+1. The front middleware answers `/healthz`, reads `X-Forwarded-For` and
+   `X-Forwarded-Proto` only from a peer in `trusted_proxies`, refuses a `Host`
+   that is neither the public host nor `<endpoint id>.<crew_domain>` with 421, and
+   marks the request with its host kind.
+2. `relay.install(app, ctx)` appends its middlewares to `app.middlewares`, so they
+   run before sign-in and answer every Crew-host request.
+3. A Crew-host request the relay left unanswered is a 404; then the uniform API
+   errors and sign-in middlewares, the sign-in routes and the API.
+4. `sandboxes.install` and `portal.install` run last; a middleware they append runs
+   with the member already on the request.
+
+Every `install` is `install(app, ctx) -> None`. Public-host responses get their
+security headers from one place (`content_security_policy`, with
+`default-src 'self'` and `frame-ancestors` from `frame_ancestors`), plus HSTS on an
+`https://` server. Request bodies are capped at 1 MiB.
+
+Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
+`POST /runner/v1/poll`, `POST /runner/v1/report`.
+
+## 6. Security properties
+
+* No credential is ever logged, put in a `repr`, or returned twice: crew keys, API
+  tokens, runner tokens, tickets and session ids are stored as SHA-256 only.
+* Cookies are `__Host-` prefixed (`Secure`, no `Domain`, `Path=/`), so a Crew's
+  page cannot set or read the portal's session, and each Crew host's viewer cookie
+  is its own.
+* Every write checks `Origin` against `public_url` and the CSRF header; the
+  viewer leg admits only `GET`/`HEAD`/`OPTIONS` without an `Origin` matching the
+  Crew's own host.
+* Every decision that changes access (sign-in, share, role, status, token, runner,
+  Crew lifecycle) is an audit row with the acting member.
+* The server stores no model credential. A profile's `env` names references the
+  server resolves at launch and hands only to that sandbox.
+
+## 7. Running it
+
+`kirocrew private-crews init --public-url https://crews.example.com` writes a
+config and keys under `--home` (default `~/.kiro/private-crews`).
+`kirocrew private-crews serve` runs the server; TLS is terminated by the server
+(`tls_cert`, `tls_key`) or by a proxy in front of it (`trusted_proxies`). The
+wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
+certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
+the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), a
+Compose file with the server and a process-isolated runner, Kubernetes manifests
+(namespaces, the server's least-privilege RBAC on Crew Pods, Secrets and claims,
+the server, and an ingress for the portal and the wildcard Crew names) and an E2B
+template example.
+
+Tests: `test/test_private_crews_*.py`.

@@ -1,0 +1,558 @@
+"""Who is calling: sign-in, sign-out, the session cookie, API tokens and CSRF.
+
+Routes (all on the public host):
+
+* ``GET /auth/login?provider=<id>&next=<path>`` starts an OpenID Connect sign-in
+  (:mod:`~kiro_crew.private_crews.oidc`). The state, nonce and PKCE verifier stay
+  on the server in :class:`PendingLogins` (bounded, ten minutes), keyed by a random
+  id the browser holds in a short-lived cookie, so the callback only completes in
+  the browser that started it.
+* ``GET /auth/callback`` finishes it: admission, the member record, a new session.
+* ``POST /auth/logout`` ends the session and every Crew viewer session of its
+  member.
+* ``POST /auth/dev-login`` (form fields ``email``, ``name``, optional ``next``)
+  signs in any typed email as provider ``dev``. It exists only when
+  ``auth.dev_login`` is on, which the config allows only for a loopback
+  ``public_url``, and it also refuses a caller that is not on loopback.
+
+The session cookie is ``__Host-pcs_session``: ``Secure``, ``HttpOnly``,
+``SameSite=Lax``, ``Path=/`` and no ``Domain``, so no Crew host under
+``crew_domain`` can read or plant it. A server whose ``public_url`` is plain
+``http://`` on loopback uses ``pcs_session`` without ``Secure`` instead: browsers
+refuse a ``__Host-`` cookie that is not ``Secure``, and not every browser keeps a
+``Secure`` cookie set over ``http://``, so the prefixed name would sign nobody in
+on a local trial. Such a server is reachable from the same machine only.
+
+:func:`auth_middleware` publishes the caller at ``request[MEMBER_KEY]`` and how
+they authenticated at ``request[AUTH_KIND_KEY]`` (``session`` or ``api_token``).
+Under ``/api/v1`` it requires a member (``/info`` and ``/openapi.json`` are
+public), refuses a disabled one, and for a session-authenticated write requires
+both ``X-PCS-CSRF`` equal to the session's CSRF value and ``Origin`` equal to
+``public_url``. A bearer ``pcs_pat_...`` token needs neither: a browser never
+sends one on its own. Every sign-in, sign-out and refusal is an audit row.
+"""
+
+from __future__ import annotations
+
+import html
+import ipaddress
+import logging
+import secrets
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional
+from urllib.parse import urlsplit
+
+from aiohttp import web
+
+from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import API_PREFIX, ApiError, Handler, call
+from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.context import AUTH_KIND_KEY, MEMBER_KEY, ServerContext, context_of
+from kiro_crew.private_crews.oidc import (
+    HttpFetcher,
+    Identity,
+    OidcClient,
+    OidcError,
+    admit,
+)
+from kiro_crew.private_crews.store import Member, WebSession
+
+logger = logging.getLogger(__name__)
+
+SESSION_COOKIE = "__Host-pcs_session"
+LOOPBACK_SESSION_COOKIE = "pcs_session"
+LOGIN_COOKIE = "__Host-pcs_login"
+LOOPBACK_LOGIN_COOKIE = "pcs_login"
+CSRF_HEADER = "X-PCS-CSRF"
+LOGIN_TTL_SECONDS = 600
+MAX_PENDING_LOGINS = 2000
+MAX_NEXT_CHARS = 2048
+DEV_PROVIDER = "dev"
+AUTH_SESSION = "session"
+AUTH_API_TOKEN = "api_token"
+#: ``/api/v1`` paths anyone may call.
+PUBLIC_API_PATHS = frozenset({API_PREFIX + "/info", API_PREFIX + "/openapi.json"})
+#: Where a session lives on the request, for handlers that need its CSRF value.
+SESSION_KEY = "private_crews_web_session"
+EXTRA_KEY = "web_auth"
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+# -- cookies and origins ---------------------------------------------------------------
+
+
+def uses_insecure_cookies(config: ServerConfig) -> bool:
+    return config.is_loopback and config.public_url.startswith("http://")
+
+
+def session_cookie_name(config: ServerConfig) -> str:
+    return LOOPBACK_SESSION_COOKIE if uses_insecure_cookies(config) else SESSION_COOKIE
+
+
+def login_cookie_name(config: ServerConfig) -> str:
+    return LOOPBACK_LOGIN_COOKIE if uses_insecure_cookies(config) else LOGIN_COOKIE
+
+
+def _set_cookie(
+    response: web.StreamResponse, config: ServerConfig, name: str, value: str, max_age: int
+) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=max_age,
+        path="/",
+        secure=not uses_insecure_cookies(config),
+        httponly=True,
+        samesite="Lax",
+    )
+
+
+def _clear_cookie(response: web.StreamResponse, config: ServerConfig, name: str) -> None:
+    _set_cookie(response, config, name, "", 0)
+
+
+def canonical_origin(url: str) -> str:
+    """``scheme://host[:port]``, lower-cased, without the scheme's default port."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return ""
+    if not parts.scheme or not parts.hostname:
+        return ""
+    default = {"https": 443, "http": 80}.get(parts.scheme)
+    host = parts.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    suffix = f":{port}" if port is not None and port != default else ""
+    return f"{parts.scheme.lower()}://{host}{suffix}"
+
+
+def same_origin(request: web.Request, config: ServerConfig) -> bool:
+    origin = request.headers.get("Origin", "")
+    return bool(origin) and canonical_origin(origin) == canonical_origin(config.public_url)
+
+
+def safe_next(value: Optional[str]) -> str:
+    """A post-sign-in destination that stays on this server, else ``/``."""
+    if (
+        not value
+        or len(value) > MAX_NEXT_CHARS
+        or not value.startswith("/")
+        or value.startswith("//")
+        or "\\" in value
+        or any(ord(c) < 33 or ord(c) == 127 for c in value)
+    ):
+        return "/"
+    return value
+
+
+def _redirect(location: str, status: int) -> web.Response:
+    return web.Response(status=status, headers={"Location": location, "Cache-Control": "no-store"})
+
+
+def _wants_json(request: web.Request) -> bool:
+    return "application/json" in request.headers.get("Accept", "")
+
+
+def _page(status: int, title: str, message: str) -> web.Response:
+    body = (
+        "<!doctype html><html lang=en><head><meta charset=utf-8>"
+        f"<title>{html.escape(title)}</title></head><body><main>"
+        f"<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>"
+        '<p><a href="/">Back to the start</a></p></main></body></html>'
+    )
+    return web.Response(
+        status=status,
+        text=body,
+        content_type="text/html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+_REFUSAL_TEXT = {
+    "login_expired": "This sign-in expired or was started in another browser. Try again.",
+    "state_mismatch": "This sign-in could not be matched to the one you started. Try again.",
+    "provider_error": "Your identity provider did not complete the sign-in.",
+    "email_unverified": "Your identity provider did not confirm your email address.",
+    "domain_not_allowed": "Your account's domain is not admitted to this server.",
+    "group_not_allowed": "Your account is not in a group admitted to this server.",
+    "member_disabled": "Your account on this server is disabled. Ask an admin.",
+}
+
+
+# -- pending sign-ins ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PendingLogin:
+    provider: str
+    state: str = field(repr=False)
+    nonce: str = field(repr=False)
+    verifier: str = field(repr=False)
+    next_path: str
+    expires_at: float
+
+
+class PendingLogins:
+    """Sign-ins between ``/auth/login`` and ``/auth/callback``: bounded and expiring.
+
+    The oldest entry goes when the table is full, so a flood of started sign-ins
+    costs memory up to the bound and then only displaces itself.
+    """
+
+    def __init__(self, clock: Callable[[], float], *, limit: int = MAX_PENDING_LOGINS) -> None:
+        self._clock = clock
+        self._limit = limit
+        self._items: OrderedDict[str, PendingLogin] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def add(self, login: PendingLogin) -> str:
+        self._drop_expired()
+        while len(self._items) >= self._limit:
+            self._items.popitem(last=False)
+        key = secrets.token_urlsafe(32)
+        self._items[ids.secret_digest(key)] = login
+        return key
+
+    def pop(self, key: str) -> Optional[PendingLogin]:
+        """The sign-in ``key`` names, once; ``None`` when unknown or expired."""
+        login = self._items.pop(ids.secret_digest(key), None) if key else None
+        if login is None or login.expires_at <= self._clock():
+            return None
+        return login
+
+    def _drop_expired(self) -> None:
+        now = self._clock()
+        for key in [k for k, v in self._items.items() if v.expires_at <= now]:
+            del self._items[key]
+
+
+class WebAuth:
+    """Per-server sign-in state: one OIDC client per provider and the pending sign-ins."""
+
+    def __init__(self, ctx: ServerContext, fetcher: Optional[HttpFetcher] = None) -> None:
+        self.ctx = ctx
+        self.fetcher = fetcher or HttpFetcher()
+        self.pending = PendingLogins(ctx.clock)
+        redirect_uri = ctx.config.public_url + "/auth/callback"
+        self.clients = {
+            p.id: OidcClient(p, redirect_uri=redirect_uri, fetcher=self.fetcher, clock=ctx.clock)
+            for p in ctx.config.auth.providers
+        }
+
+    async def close(self) -> None:
+        await self.fetcher.close()
+
+
+def web_auth_of(app: web.Application) -> WebAuth:
+    auth: WebAuth = context_of(app).extras[EXTRA_KEY]
+    return auth
+
+
+# -- signing in and out ----------------------------------------------------------------
+
+
+async def _audit(ctx: ServerContext, actor: Member | str, action: str, **detail: Any) -> None:
+    target = actor.id if isinstance(actor, Member) else ""
+    await call(ctx, ctx.audit, actor, action, target, **detail)
+
+
+async def _refuse(
+    request: web.Request, reason: str, *, provider: str, status: int = 403, **detail: Any
+) -> web.Response:
+    ctx = context_of(request.app)
+    await _audit(ctx, "auth", "auth.refused", reason=reason, provider=provider, **detail)
+    response = _page(
+        status, "Sign-in refused", _REFUSAL_TEXT.get(reason, f"Sign-in failed ({reason}).")
+    )
+    _clear_cookie(response, ctx.config, login_cookie_name(ctx.config))
+    return response
+
+
+async def start_session(request: web.Request, member: Member) -> tuple[str, WebSession]:
+    """A fresh session for ``member``; the one the browser held ends, so none is fixed."""
+    ctx = context_of(request.app)
+    old = request.cookies.get(session_cookie_name(ctx.config))
+    if old:
+        await call(ctx, ctx.store.end_web_session, old)
+    ttl = ctx.config.auth.session_hours * 3600
+    session_id, session = await call(ctx, ctx.store.create_web_session, member.id, ttl)
+    return session_id, session
+
+
+def set_session_cookie(response: web.StreamResponse, config: ServerConfig, session_id: str) -> None:
+    _set_cookie(
+        response, config, session_cookie_name(config), session_id, config.auth.session_hours * 3600
+    )
+
+
+async def _sign_in(
+    request: web.Request,
+    *,
+    provider: str,
+    issuer: str,
+    identity: Identity,
+    make_admin: bool,
+    next_path: str,
+) -> web.StreamResponse:
+    ctx = context_of(request.app)
+    member: Member = await call(
+        ctx,
+        ctx.store.upsert_member,
+        provider=provider,
+        issuer=issuer,
+        subject=identity.subject,
+        email=identity.email,
+        name=identity.name,
+        groups=identity.groups,
+        make_admin=make_admin,
+    )
+    if not member.is_active:
+        await _audit(ctx, member, "auth.refused", reason="member_disabled", provider=provider)
+        return _page(403, "Sign-in refused", _REFUSAL_TEXT["member_disabled"])
+    session_id, session = await start_session(request, member)
+    response: web.StreamResponse
+    if _wants_json(request):
+        response = web.json_response(
+            {"member": member.to_public(), "csrf": session.csrf},
+            headers={"Cache-Control": "no-store"},
+        )
+    else:
+        response = _redirect(next_path, 303)
+    set_session_cookie(response, ctx.config, session_id)
+    _clear_cookie(response, ctx.config, login_cookie_name(ctx.config))
+    await _audit(ctx, member, "auth.sign_in", provider=provider, admin=member.is_admin)
+    return response
+
+
+async def login(request: web.Request) -> web.StreamResponse:
+    ctx = context_of(request.app)
+    auth = web_auth_of(request.app)
+    provider_id = request.query.get("provider", "")
+    if not provider_id and len(auth.clients) == 1:
+        provider_id = next(iter(auth.clients))
+    client = auth.clients.get(provider_id)
+    if client is None:
+        return _page(404, "Unknown sign-in", "This server has no such identity provider.")
+    try:
+        started = await client.start()
+    except OidcError as exc:
+        logger.warning("private crews: sign-in with %s unavailable (%s)", provider_id, exc.code)
+        await _audit(ctx, "auth", "auth.refused", reason=exc.code, provider=provider_id)
+        return _page(502, "Sign-in unavailable", "The identity provider could not be reached.")
+    key = auth.pending.add(
+        PendingLogin(
+            provider=provider_id,
+            state=started.state,
+            nonce=started.nonce,
+            verifier=started.verifier,
+            next_path=safe_next(request.query.get("next")),
+            expires_at=ctx.clock() + LOGIN_TTL_SECONDS,
+        )
+    )
+    response = _redirect(started.url, 302)
+    _set_cookie(response, ctx.config, login_cookie_name(ctx.config), key, LOGIN_TTL_SECONDS)
+    return response
+
+
+async def callback(request: web.Request) -> web.StreamResponse:
+    ctx = context_of(request.app)
+    auth = web_auth_of(request.app)
+    pending = auth.pending.pop(request.cookies.get(login_cookie_name(ctx.config), ""))
+    if pending is None:
+        return await _refuse(request, "login_expired", provider="", status=400)
+    if "error" in request.query:
+        error = request.query.get("error", "")[:64]
+        return await _refuse(
+            request, "provider_error", provider=pending.provider, error=error, status=400
+        )
+    state = request.query.get("state", "")
+    if not secrets.compare_digest(state.encode("utf-8"), pending.state.encode("utf-8")):
+        return await _refuse(request, "state_mismatch", provider=pending.provider, status=400)
+    code = request.query.get("code", "")
+    client = auth.clients.get(pending.provider)
+    if not code or client is None:
+        return await _refuse(request, "provider_error", provider=pending.provider, status=400)
+    try:
+        identity = await client.complete(code, verifier=pending.verifier, nonce=pending.nonce)
+    except OidcError as exc:
+        return await _refuse(request, exc.code, provider=pending.provider, status=401)
+    admission = admit(client.provider, identity, ctx.config.auth.admins)
+    if not admission.admitted:
+        return await _refuse(
+            request,
+            admission.reason,
+            provider=pending.provider,
+            email_domain=identity.email.rpartition("@")[2],
+        )
+    return await _sign_in(
+        request,
+        provider=client.provider.id,
+        issuer=client.provider.issuer,
+        identity=identity,
+        make_admin=admission.admin,
+        next_path=pending.next_path,
+    )
+
+
+def _is_loopback_peer(request: web.Request) -> bool:
+    try:
+        return ipaddress.ip_address(request.remote or "").is_loopback
+    except ValueError:
+        return False
+
+
+async def dev_login(request: web.Request) -> web.StreamResponse:
+    ctx = context_of(request.app)
+    if not ctx.config.auth.dev_login:
+        raise web.HTTPNotFound()
+    if not _is_loopback_peer(request) or not same_origin(request, ctx.config):
+        await _audit(ctx, "auth", "auth.refused", reason="dev_login_refused", provider=DEV_PROVIDER)
+        return _page(403, "Sign-in refused", "Developer sign-in works from this computer only.")
+    form = await request.post()
+    email = str(form.get("email", "")).strip().lower()
+    name = str(form.get("name", "")).strip()
+    if (
+        not 3 <= len(email) <= 254
+        or email.count("@") != 1
+        or any(ord(c) <= 32 or ord(c) == 127 for c in email)
+        or len(name) > 64
+        or any(ord(c) < 32 for c in name)
+    ):
+        return _page(
+            400, "Sign-in refused", "Type an email address and a name of up to 64 characters."
+        )
+    identity = Identity(
+        subject=email,
+        email=email,
+        email_verified=True,
+        name=name or email.partition("@")[0],
+        groups=(),
+    )
+    return await _sign_in(
+        request,
+        provider=DEV_PROVIDER,
+        issuer=ctx.config.public_url,
+        identity=identity,
+        # A local trial that names no admins has nobody to promote the first
+        # person, so while no active admin exists the developer sign-in makes
+        # one. Dev sign-in is loopback-only (config refuses it elsewhere).
+        make_admin=email in ctx.config.auth.admins
+        or (not ctx.config.auth.admins and not await ctx.store.call(ctx.store.has_active_admin)),
+        next_path=safe_next(str(form.get("next", "")) or None),
+    )
+
+
+async def logout(request: web.Request) -> web.StreamResponse:
+    ctx = context_of(request.app)
+    if not same_origin(request, ctx.config):
+        return _page(403, "Sign-out refused", "Sign out from this server's own page.")
+    name = session_cookie_name(ctx.config)
+    session_id = request.cookies.get(name, "")
+    member_id = await call(ctx, ctx.store.end_web_session, session_id) if session_id else None
+    if member_id:
+        await call(ctx, ctx.audit, member_id, "auth.sign_out", member_id)
+    response: web.StreamResponse
+    if _wants_json(request):
+        response = web.json_response({"signed_out": bool(member_id)})
+    else:
+        response = _redirect("/", 303)
+    _clear_cookie(response, ctx.config, name)
+    return response
+
+
+# -- the middleware --------------------------------------------------------------------
+
+
+def _bearer(request: web.Request) -> Optional[str]:
+    header = request.headers.get("Authorization", "")
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    return value.strip()
+
+
+async def _identify(
+    request: web.Request, ctx: ServerContext
+) -> tuple[Optional[Member], str, Optional[WebSession]]:
+    """The member a request carries, how, and its session; refuses a bad bearer."""
+    bearer = _bearer(request)
+    on_api = request.path.startswith(API_PREFIX + "/")
+    if bearer is not None and (bearer.startswith(ids.API_TOKEN_PREFIX) or on_api):
+        member = (
+            await call(ctx, ctx.store.member_for_api_token, bearer)
+            if bearer.startswith(ids.API_TOKEN_PREFIX)
+            else None
+        )
+        if member is None:
+            raise ApiError(401, "invalid_token", "The API token is not valid.")
+        return member, AUTH_API_TOKEN, None
+    session_id = request.cookies.get(session_cookie_name(ctx.config))
+    if not session_id:
+        return None, "", None
+    session: Optional[WebSession] = await call(ctx, ctx.store.web_session, session_id)
+    if session is None:
+        return None, "", None
+    member = await call(ctx, ctx.store.member, session.member_id)
+    return member, AUTH_SESSION, session
+
+
+@web.middleware
+async def auth_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
+    ctx = context_of(request.app)
+    on_api = request.path.startswith(API_PREFIX + "/")
+    try:
+        member, kind, session = await _identify(request, ctx)
+    except ApiError:
+        if on_api:
+            raise
+        member, kind, session = None, "", None
+    if member is not None and not member.is_active:
+        if on_api and request.path not in PUBLIC_API_PATHS:
+            await call(ctx, ctx.audit, member, "auth.refused", member.id, reason="member_disabled")
+            raise ApiError(403, "member_disabled", "Your account on this server is disabled.")
+        member, kind, session = None, "", None
+    if member is not None:
+        request[MEMBER_KEY] = member
+        request[AUTH_KIND_KEY] = kind
+        if session is not None:
+            request[SESSION_KEY] = session
+    if on_api and request.path not in PUBLIC_API_PATHS:
+        if member is None:
+            raise ApiError(401, "unauthenticated", "Sign in first.")
+        if kind == AUTH_SESSION and request.method not in _SAFE_METHODS:
+            _check_csrf(request, ctx, session)
+    return await handler(request)
+
+
+def _check_csrf(request: web.Request, ctx: ServerContext, session: Optional[WebSession]) -> None:
+    if not same_origin(request, ctx.config):
+        raise ApiError(403, "origin_mismatch", "The request did not come from this server's page.")
+    sent = request.headers.get(CSRF_HEADER, "")
+    if (
+        session is None
+        or not sent
+        or not secrets.compare_digest(sent.encode("utf-8"), session.csrf.encode("utf-8"))
+    ):
+        raise ApiError(403, "csrf_failed", f"Send the {CSRF_HEADER} header GET /api/v1/me returns.")
+
+
+def install(
+    app: web.Application, ctx: ServerContext, fetcher: Optional[HttpFetcher] = None
+) -> None:
+    """Register the sign-in routes and the per-server sign-in state."""
+    auth = WebAuth(ctx, fetcher)
+    ctx.extras[EXTRA_KEY] = auth
+    app.router.add_get("/auth/login", login)
+    app.router.add_get("/auth/callback", callback)
+    app.router.add_post("/auth/logout", logout)
+    app.router.add_post("/auth/dev-login", dev_login)
+
+    async def _close(_app: web.Application) -> None:
+        await auth.close()
+
+    app.on_cleanup.append(_close)

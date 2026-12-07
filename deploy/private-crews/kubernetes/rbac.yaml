@@ -1,0 +1,39 @@
+# The server's identity in the cluster. The Kubernetes sandbox backend reads and
+# writes exactly three kinds of object, in the Crews' namespace only: one Pod, one
+# Secret (the launch environment, owned by the Pod) and one PersistentVolumeClaim
+# per Crew. Point the profile at it with
+#   "kubernetes": {"namespace": "kirocrew-crews"}
+# and no api_url or kubeconfig: the server then uses this service account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kirocrew-crews-server
+  namespace: kirocrew-crews-server
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kirocrew-crews-sandboxes
+  namespace: kirocrew-crews
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "persistentvolumeclaims"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    # patch: the backend sets the Secret's owner to the Pod it feeds.
+    verbs: ["get", "create", "delete", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kirocrew-crews-sandboxes
+  namespace: kirocrew-crews
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kirocrew-crews-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: kirocrew-crews-server
+    namespace: kirocrew-crews-server

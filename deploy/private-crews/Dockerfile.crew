@@ -1,0 +1,30 @@
+# The image a Private Shared Crews sandbox runs: one Crew.
+#
+#   docker build -f deploy/private-crews/Dockerfile.crew -t <registry>/kirocrew-crew:<tag> .
+#
+# It is the published Kiro Crew image with `kirocrew private-crews join` as its
+# command. The image's own entrypoint still runs first, so the credential scrub
+# and the first-run sandbox probe (docker/entrypoint.sh) apply to a Crew exactly
+# as to any other container gateway; it then runs `tini -- kirocrew private-crews
+# join`, which reads the launch environment every backend sets
+# (docs/system-specs/modules/private-crews.md section 4), stores the crew key and
+# runs the gateway in the foreground.
+#
+# The contract the sandbox backends rely on, which an image of your own must keep:
+#   - the user is uid/gid 1000 (the Kubernetes backend runs the Pod as 1000 and
+#     gives the volume that group);
+#   - the home is /home/kirocrew and holds every piece of state, so one volume
+#     mounted there keeps the data home, the model sign-in and the workspaces
+#     across a stop (KIROCREW_HOME=/home/kirocrew/.kiro/crew in the launch env);
+#   - `kirocrew` is on PATH.
+#
+# Put whatever the Crew's agent needs (toolchains, CLIs) in a FROM of this image.
+ARG KIROCREW_IMAGE=ghcr.io/kirodotdev/kirocrew:stable
+FROM ${KIROCREW_IMAGE}
+
+USER kirocrew
+WORKDIR /home/kirocrew
+
+# A Crew is reached only through the relay connection it dials out; it publishes
+# no port and needs no inbound route.
+CMD ["private-crews", "join"]

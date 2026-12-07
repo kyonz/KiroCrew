@@ -27,6 +27,7 @@ agent loads only the one it needs.
 | [session-work-ledger.md](session-work-ledger.md) | Per-session durable work state (goal, phase, tried, artifacts) on disk, its MCP tools, and monitor-loop snapshot injection. |
 | [white-label.md](white-label.md) | Branding, the white-label half of Crew Anywhere: the `dashboard.white_label` section, its owner routes and public asset read, the pre-boot shell and manifest patch, the theme lock, and the dashboard side (runtime product name, hidden pages, Settings > Branding). |
 | [shared-crew.md](shared-crew.md) | Multi-person Crews. So far: the `dashboard.shared_crew` config section and its defaults. |
+| [private-crews.md](private-crews.md) | The self-hosted Private Shared Crews server: organization sign-in, the server side of relay protocol v1, sandboxed Crews (runners, Kubernetes, E2B) and shared team Crews. |
 | [crew-log-core.md](crew-log-core.md) | Append-only per-crew and per-session crew logs: the wire format, type ownership and guest namespacing, the torn-tail rule, and the session-log compatibility rule. |
 | [crew-log-emitter.md](crew-log-emitter.md) | The flag-gated writer that turns the ACP turn lifecycle into an append-only per-session `log.jsonl`: which facts are recorded, from which call site, and which are deliberately not. |
 | [crew-log-projection.md](crew-log-projection.md) | The six session folds (`status`, `usage`, `timeline`, `tools`, `approvals`, `subagents`), their resumable checkpoints, the paged `crew-log` reads with refs resolved, and the `session_projection` push. |

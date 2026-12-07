@@ -1,0 +1,120 @@
+// <kc-sign-in>: the sign-in card: one button per identity provider from
+// GET /api/v1/info and, on a development server, the dev sign-in form.
+// Attributes: `fullscreen` (fill the viewport, centred) and `next`: the path to return to after signing in (default: the
+// current page). Fires `kc-sign-in` (cancelable) with `{provider, url}`.
+
+import { KcElement, errorMessage, h, safeHttpUrl } from './base.js';
+import { product, t } from '../strings.js';
+import { icon } from '../icons.js';
+
+export class KcSignIn extends KcElement {
+  static styles = `
+    :host { display: grid; place-items: center; padding: var(--_s8) var(--_s4); }
+    :host([fullscreen]) { min-height: 100vh; }
+    .card { width: min(400px, 100%); padding: var(--_s10) var(--_s8) var(--_s8); border: 1px solid var(--_border); border-radius: var(--_radius-lg); background: var(--_surface); box-shadow: var(--_shadow); display: grid; gap: var(--_s6); }
+    .brand { display: grid; justify-items: center; gap: var(--_s4); text-align: center; }
+    .logo { width: 48px; height: 48px; border-radius: var(--_radius); object-fit: contain; }
+    .mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--_radius); background: var(--_accent); color: var(--_accent-fg); }
+    h1 { font-size: 1.35em; }
+    .brand p { color: var(--_muted); }
+    .providers { display: grid; gap: var(--_s2); }
+    .provider { height: 42px; justify-content: center; font-weight: 500; }
+    .provider .icon { color: var(--_muted); }
+    .divider { display: flex; align-items: center; gap: var(--_s3); color: var(--_muted); font-size: 0.82em; text-transform: uppercase; letter-spacing: .06em; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--_border); }
+    form { display: grid; gap: var(--_s3); }
+    .dev-head { display: grid; gap: 2px; }
+    .dev-head strong { color: var(--_fg-strong); font-weight: 600; font-size: 0.95em; }
+    .footer { text-align: center; color: var(--_muted); font-size: 0.84em; }
+    .skeleton.line { height: 42px; }
+  `;
+
+  constructor() {
+    super();
+    this._info = null;
+    this._error = null;
+  }
+
+  async load() {
+    try {
+      this._info = await this.api.info();
+      this._error = null;
+    } catch (err) {
+      this._error = err;
+    }
+    this.render();
+  }
+
+  get next() {
+    return this.getAttribute('next') || `${location.pathname}${location.search}${location.hash}`;
+  }
+
+  render() {
+    const info = this._info;
+    const logoUrl = info ? safeHttpUrl(info.logo_url, this.api.baseUrl || undefined) : '';
+    const brand = h(
+      'div',
+      { class: 'brand', part: 'brand' },
+      logoUrl ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' }) : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 26 })),
+      h('div', null, h('h1', { part: 'title', text: t('signin.title', { product: product() }) }), h('p', { part: 'subtitle', text: t('signin.subtitle') })),
+    );
+    const parts = [brand];
+    if (this._error) {
+      parts.push(h('div', { class: 'banner', part: 'error', attrs: { role: 'alert' } }, icon('alert'), h('p', { class: 'grow', text: errorMessage(this._error) })));
+    } else if (!info) {
+      parts.push(h('div', { class: 'providers', attrs: { 'aria-busy': 'true' } }, h('div', { class: 'skeleton line' }), h('div', { class: 'skeleton line' })));
+    } else {
+      const providers = info.providers || [];
+      if (providers.length) {
+        parts.push(
+          h(
+            'div',
+            { class: 'providers', part: 'providers' },
+            providers.map((provider) => {
+              const url = this.api.loginUrl(provider.id, this.next);
+              return h(
+                'a',
+                {
+                  class: 'btn provider',
+                  part: 'provider-button',
+                  href: url,
+                  on: {
+                    click: (event) => {
+                      if (!this.emit('kc-sign-in', { provider, url }, { cancelable: true })) event.preventDefault();
+                    },
+                  },
+                },
+                icon('shield'),
+                h('span', { text: t('signin.with', { provider: provider.name || provider.id }) }),
+              );
+            }),
+          ),
+        );
+      } else if (!info.dev_login) {
+        parts.push(h('div', { class: 'banner warn', part: 'notice' }, icon('info'), h('p', { class: 'grow', text: t('signin.none') })));
+      }
+      if (info.dev_login) {
+        if (providers.length) parts.push(h('div', { class: 'divider', attrs: { 'aria-hidden': 'true' }, text: t('signin.or') }));
+        parts.push(this.devForm());
+      }
+    }
+    parts.push(h('p', { class: 'footer', part: 'footer', text: t('signin.footer') }));
+    this.paint(h('main', { class: 'card', part: 'card' }, parts));
+  }
+
+  devForm() {
+    const form = h(
+      'form',
+      { method: 'post', action: this.api.devLoginUrl(), part: 'dev-form', attrs: { 'aria-label': t('signin.dev_title') } },
+      h('div', { class: 'dev-head' }, h('strong', { text: t('signin.dev_title') }), h('span', { class: 'hint', text: t('signin.dev_hint') })),
+      h('label', { class: 'field' }, h('span', { class: 'label', text: t('signin.email') }), h('input', { class: 'input', part: 'input', type: 'email', name: 'email', required: true, attrs: { autocomplete: 'email' } })),
+      h('label', { class: 'field' }, h('span', { class: 'label', text: t('signin.name') }), h('input', { class: 'input', part: 'input', type: 'text', name: 'name', attrs: { autocomplete: 'name' } })),
+      h('input', { type: 'hidden', name: 'next', value: this.next }),
+      h('button', { type: 'submit', class: 'btn primary block', part: 'button dev-submit', text: t('signin.dev_submit') }),
+    );
+    form.addEventListener('submit', (event) => {
+      if (!this.emit('kc-sign-in', { provider: { id: 'dev', name: t('signin.dev_title') }, url: form.action }, { cancelable: true })) event.preventDefault();
+    });
+    return form;
+  }
+}

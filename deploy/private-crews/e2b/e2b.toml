@@ -1,0 +1,6 @@
+# E2B template config for e2b.Dockerfile. The Crew's state lives on the sandbox's
+# disk, which a pause keeps; size the sandbox for the agent's work.
+template_name = "kirocrew-crew"
+dockerfile = "e2b.Dockerfile"
+cpu_count = 2
+memory_mb = 4096

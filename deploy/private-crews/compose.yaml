@@ -1,0 +1,62 @@
+# Private Shared Crews on one machine: the server and one registered runner.
+#
+#   docker compose -f deploy/private-crews/compose.yaml run --rm server \
+#       init --public-url https://crews.example.com
+#   (edit server.json in the crews-server volume: sign-in provider, profiles,
+#    "listen": {"host": "0.0.0.0"}, tls_cert/tls_key or trusted_proxies)
+#   docker compose -f deploy/private-crews/compose.yaml up -d server
+#   (an admin mints a runner registration token in the portal)
+#   RUNNER_TOKEN=pcreg_... docker compose -f deploy/private-crews/compose.yaml up -d runner
+#
+# DNS: crews.example.com and *.crews.example.com must both reach the server, and
+# its certificate must cover both (docs/system-specs/modules/private-crews.md
+# section 7). The runner talks to the server at its public https:// URL: a
+# runner refuses plain http to anything but loopback, because its token rides
+# every request.
+
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: deploy/private-crews/Dockerfile.server
+    restart: unless-stopped
+    ports:
+      - "443:8443"
+    volumes:
+      - crews-server:/home/kirocrew
+
+  runner:
+    # The runner runs each Crew as a child process with its own data home under
+    # the runner's state directory (`--isolation process`), so this service
+    # needs nothing but the Kiro Crew image. For one container per Crew, run the
+    # runner on a host with docker or podman instead (`--isolation container`):
+    # handing a container the engine's socket gives it root on the host.
+    build:
+      context: ../..
+      dockerfile: deploy/private-crews/Dockerfile.crew
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      # A registration token is used once; the runner then keeps its own runner
+      # token, owner-only, in its state directory, and ignores this.
+      KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    command:
+      - private-crews
+      - runner
+      - --server
+      - ${CREWS_PUBLIC_URL:-https://crews.example.com}
+      - --name
+      - compose-runner
+      - --isolation
+      - process
+      - --capacity
+      - "4"
+      - --state-dir
+      - /home/kirocrew/.kiro/private-crews-runner
+    volumes:
+      - crews-runner:/home/kirocrew
+
+volumes:
+  crews-server:
+  crews-runner:

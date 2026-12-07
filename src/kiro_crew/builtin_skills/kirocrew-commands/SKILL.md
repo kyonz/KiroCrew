@@ -313,6 +313,10 @@ Read `references/security-and-governance.md` for the governance policy commands.
 
 Read `references/cloud-network-desktop.md` for the `kirocrew cloud` commands.
 
+## Private Shared Crews (self-hosted)
+
+Read `references/cloud-network-desktop.md` for the `kirocrew private-crews` commands.
+
 ## Tailnet (Tailscale)
 
 Read `references/cloud-network-desktop.md` for the tailnet commands.

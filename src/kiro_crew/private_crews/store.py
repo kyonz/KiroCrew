@@ -1,0 +1,1242 @@
+"""The server's records: members, Crews, shares, credentials, runners and audit.
+
+One SQLite database, ``<server home>/state.db``, in WAL mode, owner-only. Every
+method is synchronous and short; async callers go through :meth:`Store.call`,
+which runs it on a worker thread, so the event loop never waits on a disk write.
+One lock serializes every statement, so a check and the write it guards (a lease
+held by another instance, a single-use ticket) are one atomic step.
+
+A secret is never stored: crew keys, API tokens, runner tokens, registration
+tokens, tickets and session ids are kept as their SHA-256 (``ids.secret_digest``),
+and a lookup is by digest. Rows carry times as UNIX seconds from the injected
+clock, so a test sets time instead of sleeping.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Optional, TypeVar
+
+from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
+from kiro_crew.private_crews import ids
+
+SCHEMA_VERSION = 1
+DB_FILE = "state.db"
+#: The most audit rows one read returns.
+AUDIT_PAGE_MAX = 500
+#: Audit rows older than this are pruned by :meth:`Store.prune`.
+AUDIT_RETENTION_SECONDS = 400 * 86400
+
+ROLE_MEMBER = "member"
+ROLE_ADMIN = "admin"
+ROLES = (ROLE_MEMBER, ROLE_ADMIN)
+STATUS_ACTIVE = "active"
+STATUS_DISABLED = "disabled"
+MEMBER_STATUSES = (STATUS_ACTIVE, STATUS_DISABLED)
+KIND_PERSONAL = "personal"
+KIND_TEAM = "team"
+CREW_KINDS = (KIND_PERSONAL, KIND_TEAM)
+DESIRED_RUNNING = "running"
+DESIRED_STOPPED = "stopped"
+CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "failed")
+GRANTEE_MEMBER = "member"
+GRANTEE_GROUP = "group"
+WORK_STATES = ("queued", "claimed", "done", "failed")
+
+T = TypeVar("T")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS members (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member',
+    status TEXT NOT NULL DEFAULT 'active',
+    groups_json TEXT NOT NULL DEFAULT '[]',
+    created_at REAL NOT NULL,
+    last_seen_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS members_email ON members (email);
+CREATE TABLE IF NOT EXISTS crews (
+    id TEXT PRIMARY KEY,
+    endpoint_id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    owner_id TEXT NOT NULL REFERENCES members (id),
+    profile_id TEXT NOT NULL,
+    desired TEXT NOT NULL DEFAULT 'stopped',
+    state TEXT NOT NULL DEFAULT 'stopped',
+    state_detail TEXT NOT NULL DEFAULT '',
+    sandbox_json TEXT NOT NULL DEFAULT '{}',
+    failures INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    last_activity_at REAL NOT NULL DEFAULT 0,
+    connected_at REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS crews_owner ON crews (owner_id);
+CREATE TABLE IF NOT EXISTS shares (
+    id TEXT PRIMARY KEY,
+    crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
+    grantee_type TEXT NOT NULL,
+    grantee TEXT NOT NULL,
+    granted_by TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    UNIQUE (crew_id, grantee_type, grantee)
+);
+CREATE INDEX IF NOT EXISTS shares_grantee ON shares (grantee_type, grantee);
+CREATE TABLE IF NOT EXISTS crew_keys (
+    crew_id TEXT PRIMARY KEY REFERENCES crews (id) ON DELETE CASCADE,
+    digest TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS leases (
+    crew_id TEXT PRIMARY KEY REFERENCES crews (id) ON DELETE CASCADE,
+    instance_id TEXT NOT NULL,
+    lease_version INTEGER NOT NULL,
+    expires_at REAL NOT NULL,
+    host_token_jti TEXT NOT NULL DEFAULT '',
+    host_token_exp REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    digest TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL DEFAULT 0,
+    last_used_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS web_sessions (
+    digest TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    csrf TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS viewer_sessions (
+    digest TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tickets (
+    digest TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runners (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    digest TEXT NOT NULL UNIQUE,
+    capacity INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'active',
+    info_json TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    last_seen_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS registration_tokens (
+    digest TEXT PRIMARY KEY,
+    created_by TEXT NOT NULL,
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    used_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS runner_work (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    runner_id TEXT NOT NULL REFERENCES runners (id) ON DELETE CASCADE,
+    crew_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL DEFAULT 'queued',
+    created_at REAL NOT NULL,
+    claimed_at REAL NOT NULL DEFAULT 0,
+    result_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS runner_work_queue ON runner_work (runner_id, state);
+CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at REAL NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS audit_at ON audit (at);
+"""
+
+
+class StoreError(Exception):
+    """A write the records refuse; ``code`` is the API's error code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+# -- records ----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Member:
+    id: str
+    provider: str
+    issuer: str
+    subject: str = field(repr=False)
+    email: str
+    name: str
+    role: str
+    status: str
+    groups: tuple[str, ...]
+    created_at: float
+    last_seen_at: float
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == ROLE_ADMIN
+
+    @property
+    def is_active(self) -> bool:
+        return self.status == STATUS_ACTIVE
+
+    @property
+    def label(self) -> str:
+        return self.name or self.email or self.id
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "email": self.email,
+            "name": self.name,
+            "role": self.role,
+            "status": self.status,
+            "provider": self.provider,
+            "groups": list(self.groups),
+            "created_at": self.created_at,
+            "last_seen_at": self.last_seen_at,
+        }
+
+
+@dataclass(frozen=True)
+class Crew:
+    id: str
+    endpoint_id: str
+    name: str
+    kind: str
+    owner_id: str
+    profile_id: str
+    desired: str
+    state: str
+    state_detail: str
+    sandbox: dict[str, Any] = field(compare=False)
+    failures: int
+    created_at: float
+    updated_at: float
+    last_activity_at: float
+    connected_at: float
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "endpoint_id": self.endpoint_id,
+            "name": self.name,
+            "kind": self.kind,
+            "owner_id": self.owner_id,
+            "profile_id": self.profile_id,
+            "desired": self.desired,
+            "state": self.state,
+            "state_detail": self.state_detail,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "last_activity_at": self.last_activity_at,
+        }
+
+
+@dataclass(frozen=True)
+class Share:
+    id: str
+    crew_id: str
+    grantee_type: str
+    grantee: str
+    granted_by: str
+    created_at: float
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "crew_id": self.crew_id,
+            "grantee_type": self.grantee_type,
+            "grantee": self.grantee,
+            "granted_by": self.granted_by,
+            "created_at": self.created_at,
+        }
+
+
+@dataclass(frozen=True)
+class Lease:
+    crew_id: str
+    instance_id: str
+    lease_version: int
+    expires_at: float
+    host_token_jti: str
+    host_token_exp: float
+
+
+@dataclass(frozen=True)
+class ApiToken:
+    id: str
+    member_id: str
+    name: str
+    created_at: float
+    expires_at: float
+    last_used_at: float
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "created_at": self.created_at,
+            "expires_at": self.expires_at or None,
+            "last_used_at": self.last_used_at or None,
+        }
+
+
+@dataclass(frozen=True)
+class WebSession:
+    member_id: str
+    csrf: str = field(repr=False)
+    created_at: float
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class ViewerSession:
+    member_id: str
+    crew_id: str
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class Ticket:
+    member_id: str
+    crew_id: str
+    path: str
+
+
+@dataclass(frozen=True)
+class Runner:
+    id: str
+    name: str
+    labels: tuple[str, ...]
+    capacity: int
+    status: str
+    info: dict[str, Any] = field(compare=False)
+    created_at: float
+    last_seen_at: float
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "labels": list(self.labels),
+            "capacity": self.capacity,
+            "status": self.status,
+            "info": self.info,
+            "created_at": self.created_at,
+            "last_seen_at": self.last_seen_at or None,
+        }
+
+
+@dataclass(frozen=True)
+class RunnerWork:
+    id: int
+    runner_id: str
+    crew_id: str
+    action: str
+    payload: dict[str, Any] = field(compare=False)
+    state: str
+    created_at: float
+    claimed_at: float
+    result: dict[str, Any] = field(compare=False)
+
+
+@dataclass(frozen=True)
+class AuditEntry:
+    id: int
+    at: float
+    actor: str
+    action: str
+    target: str
+    detail: dict[str, Any] = field(compare=False)
+
+    def to_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "at": self.at,
+            "actor": self.actor,
+            "action": self.action,
+            "target": self.target,
+            "detail": self.detail,
+        }
+
+
+def _loads(text: str, default: Any) -> Any:
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return default
+    return value if isinstance(value, type(default)) else default
+
+
+def _member(row: sqlite3.Row) -> Member:
+    return Member(
+        id=row["id"],
+        provider=row["provider"],
+        issuer=row["issuer"],
+        subject=row["subject"],
+        email=row["email"],
+        name=row["name"],
+        role=row["role"],
+        status=row["status"],
+        groups=tuple(str(g) for g in _loads(row["groups_json"], [])),
+        created_at=row["created_at"],
+        last_seen_at=row["last_seen_at"],
+    )
+
+
+def _crew(row: sqlite3.Row) -> Crew:
+    return Crew(
+        id=row["id"],
+        endpoint_id=row["endpoint_id"],
+        name=row["name"],
+        kind=row["kind"],
+        owner_id=row["owner_id"],
+        profile_id=row["profile_id"],
+        desired=row["desired"],
+        state=row["state"],
+        state_detail=row["state_detail"],
+        sandbox=_loads(row["sandbox_json"], {}),
+        failures=row["failures"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        last_activity_at=row["last_activity_at"],
+        connected_at=row["connected_at"],
+    )
+
+
+def _share(row: sqlite3.Row) -> Share:
+    return Share(
+        id=row["id"],
+        crew_id=row["crew_id"],
+        grantee_type=row["grantee_type"],
+        grantee=row["grantee"],
+        granted_by=row["granted_by"],
+        created_at=row["created_at"],
+    )
+
+
+def _runner(row: sqlite3.Row) -> Runner:
+    return Runner(
+        id=row["id"],
+        name=row["name"],
+        labels=tuple(str(x) for x in _loads(row["labels_json"], [])),
+        capacity=row["capacity"],
+        status=row["status"],
+        info=_loads(row["info_json"], {}),
+        created_at=row["created_at"],
+        last_seen_at=row["last_seen_at"],
+    )
+
+
+def _work(row: sqlite3.Row) -> RunnerWork:
+    return RunnerWork(
+        id=row["id"],
+        runner_id=row["runner_id"],
+        crew_id=row["crew_id"],
+        action=row["action"],
+        payload=_loads(row["payload_json"], {}),
+        state=row["state"],
+        created_at=row["created_at"],
+        claimed_at=row["claimed_at"],
+        result=_loads(row["result_json"], {}),
+    )
+
+
+class Store:
+    """The server's database. Thread-safe; see the module docstring."""
+
+    def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
+        self.path = Path(path)
+        self.clock = clock
+        self._lock = threading.RLock()
+        if str(self.path) != ":memory:":
+            mkdirs_owner_only(self.path.parent)
+        self._db = sqlite3.connect(
+            str(self.path), check_same_thread=False, isolation_level=None, timeout=30
+        )
+        self._db.row_factory = sqlite3.Row
+        with self._lock:
+            self._db.execute("PRAGMA foreign_keys = ON")
+            if str(self.path) != ":memory:":
+                self._db.execute("PRAGMA journal_mode = WAL")
+            self._db.execute("PRAGMA synchronous = NORMAL")
+            self._db.executescript(_SCHEMA)
+            row = self._db.execute("SELECT value FROM meta WHERE key = 'schema'").fetchone()
+            if row is None:
+                self._db.execute(
+                    "INSERT INTO meta (key, value) VALUES ('schema', ?)", (str(SCHEMA_VERSION),)
+                )
+            elif row["value"] != str(SCHEMA_VERSION):
+                raise StoreError("schema", f"{self.path} has an unknown schema {row['value']}")
+        if str(self.path) != ":memory:":
+            restrict_file_to_owner_soft(self.path)
+
+    @classmethod
+    def open(cls, home: Path, *, clock: Callable[[], float] = time.time) -> "Store":
+        return cls(Path(home) / DB_FILE, clock=clock)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    async def call(self, method: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+        """Run one of this store's methods on a worker thread."""
+        return await asyncio.to_thread(method, *args, **kwargs)
+
+    # -- plumbing -------------------------------------------------------------------
+    def _tx(self) -> "_Transaction":
+        return _Transaction(self)
+
+    def _one(self, sql: str, args: tuple[Any, ...] = ()) -> Optional[sqlite3.Row]:
+        with self._lock:
+            row: Optional[sqlite3.Row] = self._db.execute(sql, args).fetchone()
+            return row
+
+    def _all(self, sql: str, args: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            return list(self._db.execute(sql, args).fetchall())
+
+    def _run(self, sql: str, args: tuple[Any, ...] = ()) -> int:
+        with self._lock:
+            return int(self._db.execute(sql, args).rowcount)
+
+    # -- members --------------------------------------------------------------------
+    def upsert_member(
+        self,
+        *,
+        provider: str,
+        issuer: str,
+        subject: str,
+        email: str,
+        name: str,
+        groups: tuple[str, ...],
+        make_admin: bool,
+    ) -> Member:
+        """Create the member a sign-in names, or refresh its labels and groups.
+
+        ``make_admin`` promotes; it never demotes, so an admin made in the portal
+        stays one when the provider's group changes.
+        """
+        member_id = ids.member_id_for(provider, issuer, subject)
+        now = self.clock()
+        groups_json = json.dumps(sorted(set(groups)))
+        with self._tx() as db:
+            existing = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+            if existing is None:
+                db.execute(
+                    "INSERT INTO members (id, provider, issuer, subject, email, name, role,"
+                    " status, groups_json, created_at, last_seen_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+                    (
+                        member_id,
+                        provider,
+                        issuer,
+                        subject,
+                        email,
+                        name,
+                        ROLE_ADMIN if make_admin else ROLE_MEMBER,
+                        groups_json,
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                role = ROLE_ADMIN if make_admin else existing["role"]
+                db.execute(
+                    "UPDATE members SET email = ?, name = ?, groups_json = ?, role = ?,"
+                    " last_seen_at = ? WHERE id = ?",
+                    (email, name, groups_json, role, now, member_id),
+                )
+            row = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+        return _member(row)
+
+    def member(self, member_id: str) -> Optional[Member]:
+        row = self._one("SELECT * FROM members WHERE id = ?", (member_id,))
+        return _member(row) if row else None
+
+    def members(self, *, query: str = "", limit: int = 200) -> list[Member]:
+        if query:
+            like = "%" + query.replace("%", "").replace("_", "") + "%"
+            rows = self._all(
+                "SELECT * FROM members WHERE email LIKE ? OR name LIKE ?"
+                " ORDER BY name, email LIMIT ?",
+                (like, like, limit),
+            )
+        else:
+            rows = self._all("SELECT * FROM members ORDER BY name, email LIMIT ?", (limit,))
+        return [_member(r) for r in rows]
+
+    def members_by_email(self, email: str) -> list[Member]:
+        """Every member whose email label is ``email``, compared lower-cased."""
+        rows = self._all(
+            "SELECT * FROM members WHERE email = ? ORDER BY created_at", (email.strip().lower(),)
+        )
+        return [_member(r) for r in rows]
+
+    def has_active_admin(self) -> bool:
+        return (
+            self._one("SELECT 1 FROM members WHERE role = 'admin' AND status = 'active' LIMIT 1")
+            is not None
+        )
+
+    def member_count(self) -> int:
+        row = self._one("SELECT COUNT(*) AS n FROM members")
+        return int(row["n"]) if row else 0
+
+    def set_member_role(self, member_id: str, role: str) -> Optional[Member]:
+        if role not in ROLES:
+            raise StoreError("invalid_role", "role must be member or admin")
+        with self._tx() as db:
+            if role == ROLE_MEMBER:
+                admins = db.execute(
+                    "SELECT COUNT(*) AS n FROM members WHERE role = 'admin' AND status = 'active'"
+                    " AND id != ?",
+                    (member_id,),
+                ).fetchone()
+                if not admins["n"]:
+                    raise StoreError("last_admin", "the server must keep at least one admin")
+            db.execute("UPDATE members SET role = ? WHERE id = ?", (role, member_id))
+        return self.member(member_id)
+
+    def set_member_status(self, member_id: str, status: str) -> Optional[Member]:
+        if status not in MEMBER_STATUSES:
+            raise StoreError("invalid_status", "status must be active or disabled")
+        with self._tx() as db:
+            if status == STATUS_DISABLED:
+                admins = db.execute(
+                    "SELECT COUNT(*) AS n FROM members WHERE role = 'admin' AND status = 'active'"
+                    " AND id != ?",
+                    (member_id,),
+                ).fetchone()
+                me = db.execute("SELECT role FROM members WHERE id = ?", (member_id,)).fetchone()
+                if me is not None and me["role"] == ROLE_ADMIN and not admins["n"]:
+                    raise StoreError("last_admin", "the server must keep at least one admin")
+                # Every way in ends with the status: sessions, tickets and tokens.
+                db.execute("DELETE FROM web_sessions WHERE member_id = ?", (member_id,))
+                db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (member_id,))
+                db.execute("DELETE FROM tickets WHERE member_id = ?", (member_id,))
+            db.execute("UPDATE members SET status = ? WHERE id = ?", (status, member_id))
+        return self.member(member_id)
+
+    def groups(self, *, query: str = "", limit: int = 50) -> list[str]:
+        seen: set[str] = set()
+        for row in self._all("SELECT groups_json FROM members WHERE status = 'active'"):
+            seen.update(str(g) for g in _loads(row["groups_json"], []))
+        needle = query.lower()
+        return sorted(g for g in seen if needle in g.lower())[:limit]
+
+    # -- crews ----------------------------------------------------------------------
+    def create_crew(
+        self, *, name: str, kind: str, owner_id: str, profile_id: str, max_per_owner: int
+    ) -> Crew:
+        if kind not in CREW_KINDS:
+            raise StoreError("invalid_kind", "kind must be personal or team")
+        now = self.clock()
+        crew_id = ids.new_crew_id()
+        with self._tx() as db:
+            owned = db.execute(
+                "SELECT COUNT(*) AS n FROM crews WHERE owner_id = ?", (owner_id,)
+            ).fetchone()
+            if owned["n"] >= max_per_owner:
+                raise StoreError("crew_limit", f"each person may own at most {max_per_owner} Crews")
+            db.execute(
+                "INSERT INTO crews (id, endpoint_id, name, kind, owner_id, profile_id, desired,"
+                " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'stopped', 'stopped',"
+                " ?, ?)",
+                (crew_id, ids.new_endpoint_id(), name, kind, owner_id, profile_id, now, now),
+            )
+            row = db.execute("SELECT * FROM crews WHERE id = ?", (crew_id,)).fetchone()
+        return _crew(row)
+
+    def crew(self, crew_id: str) -> Optional[Crew]:
+        row = self._one("SELECT * FROM crews WHERE id = ?", (crew_id,))
+        return _crew(row) if row else None
+
+    def crew_by_endpoint(self, endpoint_id: str) -> Optional[Crew]:
+        row = self._one("SELECT * FROM crews WHERE endpoint_id = ?", (endpoint_id,))
+        return _crew(row) if row else None
+
+    def all_crews(self) -> list[Crew]:
+        return [_crew(r) for r in self._all("SELECT * FROM crews ORDER BY created_at")]
+
+    def crews_visible_to(self, member: Member) -> list[Crew]:
+        """Crews ``member`` owns, then team Crews shared with them or their groups."""
+        groups = list(member.groups)
+        marks = ",".join("?" for _ in groups) or "''"
+        rows = self._all(
+            "SELECT DISTINCT c.* FROM crews c LEFT JOIN shares s ON s.crew_id = c.id"
+            " WHERE c.owner_id = ? OR (c.kind = 'team' AND ("
+            " (s.grantee_type = 'member' AND s.grantee = ?)"
+            f" OR (s.grantee_type = 'group' AND s.grantee IN ({marks}))))"
+            " ORDER BY c.owner_id = ? DESC, c.name",
+            (member.id, member.id, *groups, member.id),
+        )
+        return [_crew(r) for r in rows]
+
+    def can_open(self, member: Member, crew: Crew) -> bool:
+        """Whether ``member`` may reach ``crew`` through the relay now."""
+        if not member.is_active:
+            return False
+        if crew.owner_id == member.id:
+            return True
+        if crew.kind != KIND_TEAM:
+            return False
+        groups = list(member.groups)
+        marks = ",".join("?" for _ in groups) or "''"
+        row = self._one(
+            "SELECT 1 FROM shares WHERE crew_id = ? AND ((grantee_type = 'member' AND grantee = ?)"
+            f" OR (grantee_type = 'group' AND grantee IN ({marks}))) LIMIT 1",
+            (crew.id, member.id, *groups),
+        )
+        return row is not None
+
+    def update_crew(self, crew_id: str, **fields: Any) -> Optional[Crew]:
+        allowed = {
+            "name",
+            "desired",
+            "state",
+            "state_detail",
+            "failures",
+            "last_activity_at",
+            "connected_at",
+            "profile_id",
+        }
+        sets: list[str] = []
+        args: list[Any] = []
+        for key, value in fields.items():
+            if key == "sandbox":
+                sets.append("sandbox_json = ?")
+                args.append(json.dumps(value, sort_keys=True))
+            elif key in allowed:
+                sets.append(f"{key} = ?")
+                args.append(value)
+            else:
+                raise ValueError(f"not a crew field: {key}")
+        if set(fields) - {"last_activity_at", "connected_at"}:
+            sets.append("updated_at = ?")
+            args.append(self.clock())
+        if sets:
+            self._run(f"UPDATE crews SET {', '.join(sets)} WHERE id = ?", (*args, crew_id))
+        return self.crew(crew_id)
+
+    def touch_crew(self, crew_id: str) -> None:
+        """Record a relayed request now: the idle stop counts from the last one."""
+        self._run("UPDATE crews SET last_activity_at = ? WHERE id = ?", (self.clock(), crew_id))
+
+    def delete_crew(self, crew_id: str) -> bool:
+        return self._run("DELETE FROM crews WHERE id = ?", (crew_id,)) > 0
+
+    # -- shares ---------------------------------------------------------------------
+    def add_share(self, crew_id: str, grantee_type: str, grantee: str, granted_by: str) -> Share:
+        if grantee_type not in (GRANTEE_MEMBER, GRANTEE_GROUP):
+            raise StoreError("invalid_grantee", "a share names a member or a group")
+        with self._tx() as db:
+            crew = db.execute("SELECT kind FROM crews WHERE id = ?", (crew_id,)).fetchone()
+            if crew is None:
+                raise StoreError("not_found", "no such Crew")
+            if crew["kind"] != KIND_TEAM:
+                raise StoreError("personal_crew", "a personal Crew is never shared")
+            existing = db.execute(
+                "SELECT * FROM shares WHERE crew_id = ? AND grantee_type = ? AND grantee = ?",
+                (crew_id, grantee_type, grantee),
+            ).fetchone()
+            if existing is not None:
+                return _share(existing)
+            share_id = ids.new_share_id()
+            db.execute(
+                "INSERT INTO shares (id, crew_id, grantee_type, grantee, granted_by, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (share_id, crew_id, grantee_type, grantee, granted_by, self.clock()),
+            )
+            row = db.execute("SELECT * FROM shares WHERE id = ?", (share_id,)).fetchone()
+        return _share(row)
+
+    def shares(self, crew_id: str) -> list[Share]:
+        rows = self._all("SELECT * FROM shares WHERE crew_id = ? ORDER BY created_at", (crew_id,))
+        return [_share(r) for r in rows]
+
+    def remove_share(self, crew_id: str, share_id: str) -> Optional[Share]:
+        with self._tx() as db:
+            row = db.execute(
+                "SELECT * FROM shares WHERE id = ? AND crew_id = ?", (share_id, crew_id)
+            ).fetchone()
+            if row is None:
+                return None
+            db.execute("DELETE FROM shares WHERE id = ?", (share_id,))
+        return _share(row)
+
+    # -- crew keys and leases --------------------------------------------------------
+    def rotate_crew_key(self, crew_id: str) -> str:
+        """A fresh crew key for one launch; the previous one stops working."""
+        key = ids.new_secret(ids.CREW_KEY_PREFIX)
+        self._run(
+            "INSERT INTO crew_keys (crew_id, digest, created_at) VALUES (?, ?, ?)"
+            " ON CONFLICT (crew_id) DO UPDATE SET digest = excluded.digest,"
+            " created_at = excluded.created_at",
+            (crew_id, ids.secret_digest(key), self.clock()),
+        )
+        return key
+
+    def revoke_crew_key(self, crew_id: str) -> None:
+        with self._tx() as db:
+            db.execute("DELETE FROM crew_keys WHERE crew_id = ?", (crew_id,))
+            db.execute("DELETE FROM leases WHERE crew_id = ?", (crew_id,))
+
+    def crew_for_key(self, key: str) -> Optional[Crew]:
+        row = self._one(
+            "SELECT c.* FROM crews c JOIN crew_keys k ON k.crew_id = c.id WHERE k.digest = ?",
+            (ids.secret_digest(key),),
+        )
+        return _crew(row) if row else None
+
+    def lease(self, crew_id: str) -> Optional[Lease]:
+        row = self._one("SELECT * FROM leases WHERE crew_id = ?", (crew_id,))
+        if row is None:
+            return None
+        return Lease(
+            crew_id=row["crew_id"],
+            instance_id=row["instance_id"],
+            lease_version=row["lease_version"],
+            expires_at=row["expires_at"],
+            host_token_jti=row["host_token_jti"],
+            host_token_exp=row["host_token_exp"],
+        )
+
+    def hold_lease(
+        self, crew_id: str, instance_id: str, ttl: float
+    ) -> tuple[Optional[Lease], Optional[Lease]]:
+        """Take or renew ``crew_id``'s lease for ``instance_id``, atomically.
+
+        Returns ``(held, blocking)``: the lease now held, or ``None`` and the other
+        instance's lease that still holds.
+        """
+        now = self.clock()
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM leases WHERE crew_id = ?", (crew_id,)).fetchone()
+            if row is not None and row["instance_id"] != instance_id and row["expires_at"] > now:
+                blocking = Lease(
+                    crew_id,
+                    row["instance_id"],
+                    row["lease_version"],
+                    row["expires_at"],
+                    row["host_token_jti"],
+                    row["host_token_exp"],
+                )
+                return None, blocking
+            if row is None or row["instance_id"] != instance_id:
+                version = (row["lease_version"] + 1) if row is not None else 1
+                db.execute(
+                    "INSERT INTO leases (crew_id, instance_id, lease_version, expires_at)"
+                    " VALUES (?, ?, ?, ?) ON CONFLICT (crew_id) DO UPDATE SET"
+                    " instance_id = excluded.instance_id, lease_version = excluded.lease_version,"
+                    " expires_at = excluded.expires_at, host_token_jti = '', host_token_exp = 0",
+                    (crew_id, instance_id, version, now + ttl),
+                )
+            else:
+                db.execute(
+                    "UPDATE leases SET expires_at = ? WHERE crew_id = ?", (now + ttl, crew_id)
+                )
+            held = db.execute("SELECT * FROM leases WHERE crew_id = ?", (crew_id,)).fetchone()
+        return (
+            Lease(
+                held["crew_id"],
+                held["instance_id"],
+                held["lease_version"],
+                held["expires_at"],
+                held["host_token_jti"],
+                held["host_token_exp"],
+            ),
+            None,
+        )
+
+    def record_host_token(self, crew_id: str, instance_id: str, jti: str, exp: float) -> None:
+        self._run(
+            "UPDATE leases SET host_token_jti = ?, host_token_exp = ? WHERE crew_id = ?"
+            " AND instance_id = ?",
+            (jti, exp, crew_id, instance_id),
+        )
+
+    def release_lease(self, crew_id: str, instance_id: str) -> bool:
+        return (
+            self._run(
+                "DELETE FROM leases WHERE crew_id = ? AND instance_id = ?", (crew_id, instance_id)
+            )
+            > 0
+        )
+
+    # -- API tokens -----------------------------------------------------------------
+    def create_api_token(
+        self, member_id: str, name: str, *, ttl: float = 0
+    ) -> tuple[ApiToken, str]:
+        secret = ids.new_secret(ids.API_TOKEN_PREFIX)
+        token_id = ids.new_token_id()
+        now = self.clock()
+        expires = now + ttl if ttl else 0.0
+        self._run(
+            "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (token_id, member_id, name, ids.secret_digest(secret), now, expires),
+        )
+        return ApiToken(token_id, member_id, name, now, expires, 0.0), secret
+
+    def api_tokens(self, member_id: str) -> list[ApiToken]:
+        rows = self._all(
+            "SELECT * FROM api_tokens WHERE member_id = ? ORDER BY created_at", (member_id,)
+        )
+        return [
+            ApiToken(
+                r["id"],
+                r["member_id"],
+                r["name"],
+                r["created_at"],
+                r["expires_at"],
+                r["last_used_at"],
+            )
+            for r in rows
+        ]
+
+    def member_for_api_token(self, secret: str) -> Optional[Member]:
+        now = self.clock()
+        digest = ids.secret_digest(secret)
+        row = self._one(
+            "SELECT m.* FROM members m JOIN api_tokens t ON t.member_id = m.id"
+            " WHERE t.digest = ? AND (t.expires_at = 0 OR t.expires_at > ?)",
+            (digest, now),
+        )
+        if row is None:
+            return None
+        self._run("UPDATE api_tokens SET last_used_at = ? WHERE digest = ?", (now, digest))
+        return _member(row)
+
+    def delete_api_token(self, member_id: str, token_id: str) -> bool:
+        return (
+            self._run(
+                "DELETE FROM api_tokens WHERE id = ? AND member_id = ?", (token_id, member_id)
+            )
+            > 0
+        )
+
+    # -- web and viewer sessions, tickets ----------------------------------------------
+    def create_web_session(self, member_id: str, ttl: float) -> tuple[str, WebSession]:
+        session_id = ids.new_secret("")
+        csrf = ids.new_secret("")
+        now = self.clock()
+        self._run(
+            "INSERT INTO web_sessions (digest, member_id, csrf, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (ids.secret_digest(session_id), member_id, csrf, now, now + ttl),
+        )
+        return session_id, WebSession(member_id, csrf, now, now + ttl)
+
+    def web_session(self, session_id: str) -> Optional[WebSession]:
+        row = self._one(
+            "SELECT * FROM web_sessions WHERE digest = ? AND expires_at > ?",
+            (ids.secret_digest(session_id), self.clock()),
+        )
+        if row is None:
+            return None
+        return WebSession(row["member_id"], row["csrf"], row["created_at"], row["expires_at"])
+
+    def end_web_session(self, session_id: str) -> Optional[str]:
+        """End one sign-in and every Crew viewer session of its member; the member id."""
+        digest = ids.secret_digest(session_id)
+        with self._tx() as db:
+            row = db.execute(
+                "SELECT member_id FROM web_sessions WHERE digest = ?", (digest,)
+            ).fetchone()
+            if row is None:
+                return None
+            db.execute("DELETE FROM web_sessions WHERE digest = ?", (digest,))
+            db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (row["member_id"],))
+        return str(row["member_id"])
+
+    def create_ticket(self, member_id: str, crew_id: str, path: str, ttl: float) -> str:
+        ticket = ids.new_secret("")
+        self._run(
+            "INSERT INTO tickets (digest, member_id, crew_id, path, expires_at) VALUES (?, ?, ?, ?, ?)",
+            (ids.secret_digest(ticket), member_id, crew_id, path, self.clock() + ttl),
+        )
+        return ticket
+
+    def redeem_ticket(self, ticket: str, crew_id: str) -> Optional[Ticket]:
+        """Spend a ticket for ``crew_id``: it works once, before it expires."""
+        digest = ids.secret_digest(ticket)
+        with self._tx() as db:
+            row = db.execute(
+                "SELECT * FROM tickets WHERE digest = ? AND crew_id = ? AND expires_at > ?",
+                (digest, crew_id, self.clock()),
+            ).fetchone()
+            db.execute("DELETE FROM tickets WHERE digest = ?", (digest,))
+        if row is None:
+            return None
+        return Ticket(row["member_id"], row["crew_id"], row["path"])
+
+    def create_viewer_session(self, member_id: str, crew_id: str, ttl: float) -> str:
+        session_id = ids.new_secret("")
+        now = self.clock()
+        self._run(
+            "INSERT INTO viewer_sessions (digest, member_id, crew_id, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (ids.secret_digest(session_id), member_id, crew_id, now, now + ttl),
+        )
+        return session_id
+
+    def viewer_session(self, session_id: str, crew_id: str) -> Optional[ViewerSession]:
+        row = self._one(
+            "SELECT * FROM viewer_sessions WHERE digest = ? AND crew_id = ? AND expires_at > ?",
+            (ids.secret_digest(session_id), crew_id, self.clock()),
+        )
+        if row is None:
+            return None
+        return ViewerSession(row["member_id"], row["crew_id"], row["expires_at"])
+
+    # -- runners --------------------------------------------------------------------
+    def create_registration_token(
+        self, created_by: str, labels: tuple[str, ...], ttl: float
+    ) -> str:
+        token = ids.new_secret(ids.REGISTRATION_TOKEN_PREFIX)
+        now = self.clock()
+        self._run(
+            "INSERT INTO registration_tokens (digest, created_by, labels_json, created_at,"
+            " expires_at) VALUES (?, ?, ?, ?, ?)",
+            (ids.secret_digest(token), created_by, json.dumps(list(labels)), now, now + ttl),
+        )
+        return token
+
+    def register_runner(
+        self,
+        registration_token: str,
+        *,
+        name: str,
+        labels: tuple[str, ...],
+        capacity: int,
+        info: dict[str, Any],
+    ) -> tuple[Runner, str]:
+        """Spend a registration token on a new runner; its own token, shown once."""
+        digest = ids.secret_digest(registration_token)
+        now = self.clock()
+        secret = ids.new_secret(ids.RUNNER_TOKEN_PREFIX)
+        runner_id = ids.new_runner_id()
+        with self._tx() as db:
+            row = db.execute(
+                "SELECT * FROM registration_tokens WHERE digest = ? AND used_at = 0"
+                " AND expires_at > ?",
+                (digest, now),
+            ).fetchone()
+            if row is None:
+                raise StoreError("registration_refused", "the registration token is not valid")
+            db.execute("UPDATE registration_tokens SET used_at = ? WHERE digest = ?", (now, digest))
+            merged = sorted(set(labels) | {str(x) for x in _loads(row["labels_json"], [])})
+            db.execute(
+                "INSERT INTO runners (id, name, labels_json, digest, capacity, info_json,"
+                " created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    runner_id,
+                    name,
+                    json.dumps(merged),
+                    ids.secret_digest(secret),
+                    capacity,
+                    json.dumps(info, sort_keys=True),
+                    now,
+                    now,
+                ),
+            )
+            created = db.execute("SELECT * FROM runners WHERE id = ?", (runner_id,)).fetchone()
+        return _runner(created), secret
+
+    def runner_for_token(self, secret: str) -> Optional[Runner]:
+        row = self._one(
+            "SELECT * FROM runners WHERE digest = ? AND status = 'active'",
+            (ids.secret_digest(secret),),
+        )
+        return _runner(row) if row else None
+
+    def runner(self, runner_id: str) -> Optional[Runner]:
+        row = self._one("SELECT * FROM runners WHERE id = ?", (runner_id,))
+        return _runner(row) if row else None
+
+    def runners(self) -> list[Runner]:
+        return [_runner(r) for r in self._all("SELECT * FROM runners ORDER BY name")]
+
+    def runner_seen(self, runner_id: str, info: Optional[dict[str, Any]] = None) -> None:
+        if info is None:
+            self._run("UPDATE runners SET last_seen_at = ? WHERE id = ?", (self.clock(), runner_id))
+        else:
+            self._run(
+                "UPDATE runners SET last_seen_at = ?, info_json = ? WHERE id = ?",
+                (self.clock(), json.dumps(info, sort_keys=True), runner_id),
+            )
+
+    def delete_runner(self, runner_id: str) -> bool:
+        return self._run("DELETE FROM runners WHERE id = ?", (runner_id,)) > 0
+
+    def runner_load(self) -> dict[str, int]:
+        """Crews each runner holds now: placed there and not stopped."""
+        counts: dict[str, int] = {}
+        for crew in self.all_crews():
+            runner_id = crew.sandbox.get("runner_id")
+            if isinstance(runner_id, str) and crew.state != "stopped":
+                counts[runner_id] = counts.get(runner_id, 0) + 1
+        return counts
+
+    def enqueue_work(
+        self, runner_id: str, crew_id: str, action: str, payload: dict[str, Any]
+    ) -> int:
+        """Queue ``action`` for ``crew_id``; an earlier queued item for it is superseded."""
+        with self._tx() as db:
+            db.execute(
+                "UPDATE runner_work SET state = 'failed', result_json = '{\"error\":\"superseded\"}'"
+                " WHERE crew_id = ? AND state = 'queued'",
+                (crew_id,),
+            )
+            cursor = db.execute(
+                "INSERT INTO runner_work (runner_id, crew_id, action, payload_json, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (runner_id, crew_id, action, json.dumps(payload, sort_keys=True), self.clock()),
+            )
+            work_id = int(cursor.lastrowid or 0)
+        return work_id
+
+    def claim_work(self, runner_id: str, limit: int = 10) -> list[RunnerWork]:
+        now = self.clock()
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT * FROM runner_work WHERE runner_id = ? AND state = 'queued'"
+                " ORDER BY id LIMIT ?",
+                (runner_id, limit),
+            ).fetchall()
+            for row in rows:
+                db.execute(
+                    "UPDATE runner_work SET state = 'claimed', claimed_at = ? WHERE id = ?",
+                    (now, row["id"]),
+                )
+        return [_work(r) for r in rows]
+
+    def finish_work(
+        self, runner_id: str, work_id: int, ok: bool, result: dict[str, Any]
+    ) -> Optional[RunnerWork]:
+        with self._tx() as db:
+            row = db.execute(
+                "SELECT * FROM runner_work WHERE id = ? AND runner_id = ? AND state = 'claimed'",
+                (work_id, runner_id),
+            ).fetchone()
+            if row is None:
+                return None
+            db.execute(
+                "UPDATE runner_work SET state = ?, result_json = ? WHERE id = ?",
+                ("done" if ok else "failed", json.dumps(result, sort_keys=True), work_id),
+            )
+            updated = db.execute("SELECT * FROM runner_work WHERE id = ?", (work_id,)).fetchone()
+        return _work(updated)
+
+    def work_for_crew(self, crew_id: str, limit: int = 20) -> list[RunnerWork]:
+        rows = self._all(
+            "SELECT * FROM runner_work WHERE crew_id = ? ORDER BY id DESC LIMIT ?", (crew_id, limit)
+        )
+        return [_work(r) for r in rows]
+
+    # -- audit ----------------------------------------------------------------------
+    def audit(self, actor: str, action: str, target: str = "", **detail: Any) -> None:
+        """Record one access decision. ``detail`` never carries a secret."""
+        self._run(
+            "INSERT INTO audit (at, actor, action, target, detail_json) VALUES (?, ?, ?, ?, ?)",
+            (self.clock(), actor, action, target, json.dumps(detail, sort_keys=True, default=str)),
+        )
+
+    def audit_entries(
+        self, *, before_id: int = 0, limit: int = 100, target: str = ""
+    ) -> list[AuditEntry]:
+        limit = max(1, min(limit, AUDIT_PAGE_MAX))
+        clauses: list[str] = []
+        args: list[Any] = []
+        if before_id:
+            clauses.append("id < ?")
+            args.append(before_id)
+        if target:
+            clauses.append("target = ?")
+            args.append(target)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = self._all(f"SELECT * FROM audit{where} ORDER BY id DESC LIMIT ?", (*args, limit))
+        return [
+            AuditEntry(
+                r["id"], r["at"], r["actor"], r["action"], r["target"], _loads(r["detail_json"], {})
+            )
+            for r in rows
+        ]
+
+    # -- upkeep ---------------------------------------------------------------------
+    def prune(self) -> None:
+        """Drop expired sessions, tickets, registration tokens and old audit rows."""
+        now = self.clock()
+        with self._tx() as db:
+            db.execute("DELETE FROM web_sessions WHERE expires_at <= ?", (now,))
+            db.execute("DELETE FROM viewer_sessions WHERE expires_at <= ?", (now,))
+            db.execute("DELETE FROM tickets WHERE expires_at <= ?", (now,))
+            db.execute("DELETE FROM registration_tokens WHERE expires_at <= ?", (now,))
+            db.execute("DELETE FROM api_tokens WHERE expires_at != 0 AND expires_at <= ?", (now,))
+            db.execute("DELETE FROM leases WHERE expires_at <= ?", (now,))
+            db.execute("DELETE FROM audit WHERE at <= ?", (now - AUDIT_RETENTION_SECONDS,))
+            db.execute(
+                "DELETE FROM runner_work WHERE state IN ('done', 'failed') AND created_at <= ?",
+                (now - 7 * 86400,),
+            )
+
+
+class _Transaction:
+    """``with store._tx() as db``: one ``BEGIN IMMEDIATE`` under the store's lock."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def __enter__(self) -> sqlite3.Connection:
+        self._store._lock.acquire()
+        try:
+            self._store._db.execute("BEGIN IMMEDIATE")
+        except BaseException:
+            self._store._lock.release()
+            raise
+        return self._store._db
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        try:
+            if exc_type is None:
+                self._store._db.execute("COMMIT")
+            else:
+                self._store._db.execute("ROLLBACK")
+        finally:
+            self._store._lock.release()
