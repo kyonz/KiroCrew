@@ -80,6 +80,7 @@ _STATUS = {
     "NOT_A_SERVER": 502,
     "SERVER_ERROR": 502,
     "NOT_FOUND": 404,
+    "NOT_SAVED": 500,
 }
 _T = TypeVar("_T")
 #: This dashboard's connects in progress. They live on the app, so no module
@@ -279,7 +280,13 @@ async def _finish(
     table: Flows, flow: Flow, code: str
 ) -> tuple[Optional[dict[str, Any]], Optional[web.Response]]:
     """Exchange *code* for *flow* and keep the sign-in: ``(server row, None)``, or
-    ``(None, refusal)``. Either way the outcome is settled for the status poll."""
+    ``(None, refusal)``. Either way the outcome is settled for the status poll.
+
+    A token that is not kept is revoked on the server at once, and a reconnect
+    revokes the token it replaces, so a server never holds a live token this
+    gateway has forgotten.
+    """
+    from kiro_crew.config.sections_private_servers import server_id_for
     from kiro_crew.private_servers import client, store
 
     try:
@@ -294,13 +301,20 @@ async def _finish(
         member_name=token.member_name,
         member_email=token.member_email,
     )
+    previous = await _off_loop(store.connection, server_id_for(flow.url))
     try:
         saved = await _off_loop(store.save, flow.url, flow.name, conn)
-    except store.TooManyServers:
+    except Exception as exc:  # noqa: BLE001 - any failure to keep it ends the connect
         await _revoke_quietly(flow.url, token.secret, token.token_id)
-        why = "Disconnect a server before adding another."
-        table.settle(flow.state, {"status": "failed", "error": why, "code": "TOO_MANY_SERVERS"})
-        return None, _error(why, "TOO_MANY_SERVERS")
+        if isinstance(exc, store.TooManyServers):
+            why, code = "Disconnect a server before adding another.", "TOO_MANY_SERVERS"
+        else:
+            logger.warning("private servers: could not keep the sign-in (%s)", type(exc).__name__)
+            why, code = "The sign-in could not be kept on this machine. Try again.", "NOT_SAVED"
+        table.settle(flow.state, {"status": "failed", "error": why, "code": code})
+        return None, _error(why, code)
+    if previous is not None and previous.token_id != token.token_id:
+        await _revoke_quietly(flow.url, previous.token, previous.token_id)
     logger.info("private servers: connected %s", saved["id"])
     row: dict[str, Any] = {
         **saved,

@@ -831,7 +831,11 @@ open (`POST /api/private-servers/{id}/open`) mints with `CreateCrewAccessToken`
 at `<server>/cps` onto the relay viewer's browser origin for a local browser and
 an `https://` Crew, and otherwise answers the server's one-time ticket link.
 Disconnect revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and
-forgets the server.
+forgets the server. A server holds no token the gateway forgot: connecting a
+server again revokes the token it replaces (best effort), and a token the
+gateway cannot keep is revoked at once, settling the connect `failed` with
+`TOO_MANY_SERVERS` (checked before anything is written; at most 16 servers) or
+`NOT_SAVED` (the vault or config could not be written).
 
 The client side is the gateway's (`kiro_crew.private_servers`, described in
 [remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with

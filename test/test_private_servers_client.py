@@ -21,6 +21,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from private_crews_helpers import Browser, Clock, FakeHub, FakeOrchestrator, make_ctx, running
 
 from kiro_crew.config.sections_private_servers import (
+    MAX_PRIVATE_SERVERS,
     normalize_server_url,
     private_server_rows,
     server_id_for,
@@ -187,6 +188,65 @@ async def test_connect_keeps_the_token_in_the_vault_and_the_server_in_config(env
     assert [t.name for t in tokens] == [ps._client_name()]
     status, listed = await env.call("GET", "/api/private-servers")
     assert status == 200 and listed["servers"] == [server]
+
+
+async def _connect_outcome(env: Env) -> Any:
+    """Run one connect through the callback; how it ended."""
+    _, started = await env.call(
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
+    )
+    _, _, headers = await env.approve(started["authorizeUrl"])
+    await env.back(headers["Location"])
+    return await env.status_of(started["state"])
+
+
+def _ada_token_ids(env: Env) -> list[str]:
+    member = env.ctx.store.members_by_email("ada@corp.example")[0]
+    return [t.id for t in env.ctx.store.api_tokens(member.id)]
+
+
+@pytest.mark.asyncio
+async def test_connecting_again_revokes_the_token_it_replaces(env: Env) -> None:
+    server = await env.connect()
+    first = store.connection(server["id"])
+    await env.connect()
+    second = store.connection(server["id"])
+    assert first is not None and second is not None
+    assert first.token_id != second.token_id
+    assert _ada_token_ids(env) == [second.token_id]
+
+
+@pytest.mark.asyncio
+async def test_a_full_list_keeps_nothing_and_revokes_the_new_token(env: Env) -> None:
+    from kiro_crew.config.loader import update_config_locked
+
+    others = [f"https://s{i}.example.com" for i in range(MAX_PRIVATE_SERVERS)]
+
+    def fill(current: dict) -> dict:
+        current["private_servers"] = {
+            "servers": [{"id": server_id_for(u), "url": u, "name": "Other"} for u in others]
+        }
+        return current
+
+    update_config_locked(mutate=fill)
+    outcome = await _connect_outcome(env)
+    assert outcome["status"] == "failed" and outcome["code"] == "TOO_MANY_SERVERS"
+    assert store.connection(server_id_for(env.url)) is None
+    assert server_id_for(env.url) not in [s["id"] for s in store.servers()]
+    assert _ada_token_ids(env) == []
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_that_cannot_be_kept_settles_and_revokes(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any) -> Any:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "save", broken)
+    outcome = await _connect_outcome(env)
+    assert outcome["status"] == "failed" and outcome["code"] == "NOT_SAVED"
+    assert _ada_token_ids(env) == []
 
 
 @pytest.mark.asyncio
