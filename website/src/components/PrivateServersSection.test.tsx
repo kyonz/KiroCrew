@@ -134,7 +134,20 @@ describe('PrivateServersSection: connect', () => {
     fireEvent.click(await screen.findByTestId('private-server-add'))
     fireEvent.change(await screen.findByTestId('private-server-url'), { target: { value: URL_A } })
     fireEvent.click(screen.getByTestId('private-server-continue'))
-    expect(await screen.findByTestId('private-server-connect-error')).toHaveTextContent("doesn't answer as a Private Shared Crews server")
+    expect(await screen.findByTestId('private-server-connect-error')).toHaveTextContent("isn't a Crew server")
+  })
+})
+
+describe('PrivateServersSection: the connect dialog', () => {
+  it('opens on the address field, with its primary action in the footer', async () => {
+    listServers([])
+    renderWithProviders(<PrivateServersSection />)
+    fireEvent.click(await screen.findByTestId('private-server-add'))
+    const field = await screen.findByTestId('private-server-url')
+    await waitFor(() => expect(field).toHaveFocus())
+    const footer = screen.getByTestId('private-server-continue').closest('.border-t')
+    expect(footer).not.toBeNull()
+    expect(footer).not.toContainElement(field)
   })
 })
 
@@ -152,15 +165,24 @@ describe('PrivateServersSection: remote Crews', () => {
     { id: gone.id, name: gone.name, url: gone.url, status: 'UNREACHABLE', crews: [] },
   ]
 
+  it('says a server lists no Crews yet and links to the server to create one', async () => {
+    listServers([serverA], [{ id: serverA.id, name: serverA.name, url: URL_A, status: 'OK', crews: [] }])
+    renderWithProviders(<PrivateServersSection />)
+    expect(await screen.findByTestId('private-server-empty')).toHaveTextContent('You have no Crews on Example Crews yet.')
+    expect(screen.getByTestId('private-server-create')).toHaveAttribute('href', URL_A)
+  })
+
   it("lists each server's Crews under its name and says why a server has none", async () => {
     listServers([serverA, signedOut, gone], crews)
     renderWithProviders(<PrivateServersSection />)
     const list = await screen.findByRole('list', { name: 'Crews on Example Crews' })
     const rows = within(list).getAllByTestId('private-crew-row')
     expect(rows.map(r => r.getAttribute('aria-label'))).toEqual(['Open Platform team', 'Open My sandbox'])
-    expect(rows[0]).toHaveTextContent('online')
+    // The server portal's own state words, as badges.
+    expect(within(rows[0]).getByTestId('private-crew-state')).toHaveTextContent('Running')
     expect(rows[0]).toHaveTextContent('Shared by Grace')
-    expect(rows[1]).toHaveTextContent('Stopped · starts when opened')
+    expect(within(rows[1]).getByTestId('private-crew-state')).toHaveTextContent('Stopped')
+    expect(rows[1]).toHaveTextContent('Starts when you open it')
     const cards = screen.getAllByTestId('private-server-card')
     expect(within(cards[1]).getByTestId('private-server-signed-out')).toHaveTextContent('B Crews no longer accepts this sign-in')
     expect(within(cards[1]).getByTestId('private-server-reconnect')).toBeVisible()

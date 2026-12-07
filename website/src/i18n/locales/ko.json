@@ -4231,6 +4231,7 @@
       "agent_host_cannot_sandbox": "호스트에서 샌드박스 불가",
       "agent_sandbox_turned_off": "샌드박스가 꺼져 있음",
       "secure_setup_on_your_gateway_host": "게이트웨이 호스트에서의 안전한 설정",
+      "secure_setup_on_your_server": "조직의 서버에서 실행됩니다",
       "sessions_are_paused_until_the_gateway_check_succ": "게이트웨이 확인이 성공할 때까지 세션은 일시 중지됩니다. 아티팩트, 설정,\n 기록은 계속 사용할 수 있습니다.",
       "set_up_kiro": "Kiro 설정",
       "setup": "설정",
@@ -8188,9 +8189,9 @@
     "privateServers": {
       "section_title": "비공개 서버",
       "connect_button": "서버 연결",
-      "empty": "조직의 Private Shared Crews 서버에 연결하면 그 서버의 Crew를 여기서 열 수 있습니다.",
+      "empty": "조직의 Crew 서버에 연결하면 내 Crew와 공유받은 Crew를 여기서 열 수 있습니다.",
       "connect_title": "비공개 서버에 연결",
-      "connect_desc": "조직의 Private Shared Crews 서버 주소를 입력하세요.",
+      "connect_desc": "조직의 Crew 서버 주소를 입력하세요. 관리자에게 받을 수 있습니다.",
       "address_label": "서버 주소",
       "continue": "계속",
       "sign_in_desc": "새 탭에서 {{name}}에 로그인한 다음 {{productName}}이(가) 계정을 사용하도록 허용하세요.",
@@ -8211,17 +8212,13 @@
       "signed_out": "{{name}}이(가) 더 이상 이 로그인을 받지 않습니다. 다시 연결하면 Crew를 볼 수 있습니다.",
       "unreachable": "지금은 {{name}}에 연결할 수 없습니다. 응답하면 Crew가 다시 표시됩니다.",
       "server_error": "{{name}}이(가) Crew 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
-      "no_crews": "이 서버에는 아직 Crew가 없습니다.",
+      "no_crews": "아직 {{name}}에 Crew가 없습니다.",
       "loading_crews": "Crew 불러오는 중…",
       "crews_on": "{{name}}의 Crew",
       "shared_by": "{{name}}님이 공유함",
       "list_failed": "비공개 서버를 불러오지 못했습니다.",
-      "state_starting": "시작 중",
-      "state_stopping": "중지 중",
-      "state_failed": "실패",
-      "state_stopped": "중지됨 · 열면 시작됨",
       "refusal_invalid_url": "서버 주소를 입력하세요(예: https://shared.example.com).",
-      "refusal_not_a_server": "이 주소는 Private Shared Crews 서버로 응답하지 않습니다.",
+      "refusal_not_a_server": "이 주소는 Crew 서버가 아닙니다. 관리자에게 확인하세요.",
       "refusal_unreachable": "해당 서버에 연결할 수 없습니다. 주소와 네트워크를 확인하세요.",
       "refusal_signed_out": "서버가 더 이상 이 로그인을 받지 않습니다. 다시 연결하세요.",
       "refusal_flow_expired": "이 로그인이 만료되었습니다. 다시 시작하세요.",
@@ -8229,7 +8226,9 @@
       "refusal_declined": "서버에서 액세스가 허용되지 않았습니다.",
       "refusal_too_many": "다른 서버를 추가하기 전에 서버 하나의 연결을 해제하세요.",
       "refusal_crew_gone": "이 Crew는 더 이상 사용할 수 없습니다.",
-      "refusal_generic": "서버와 통신하는 중에 문제가 발생했습니다. 다시 시도하세요."
+      "refusal_generic": "서버와 통신하는 중에 문제가 발생했습니다. 다시 시도하세요.",
+      "create_on": "{{name}}에서 만들기",
+      "starts_when_opened": "열면 시작됩니다"
     }
   },
   "hooks": {
@@ -12603,12 +12602,11 @@
         "card_summary_safety_notes_other": "안전 참고 {{count}}개",
         "card_summary_runs_without_asking": "일부 도구는 묻지 않고 실행될 수 있음",
         "missing_agent_summary": "에이전트가 보이지 않나요?",
-        "hosted_unavailable": "{{server}}에서는 사용할 수 없음",
-        "hosted_this_server": "이 서버",
-        "hosted_line_local_browser_only": "{{server}}에서는 사용할 수 없음: {{name}}은(는) Crew 자체 머신의 브라우저로만 로그인하며, 이 Crew 사용자는 아무도 그곳에 접근할 수 없습니다.",
-        "hosted_line_no_terminal": "{{server}}에서는 사용할 수 없음: {{name}}은(는) 터미널에서 로그인하는데, 이 Crew에는 열 수 있는 터미널이 없습니다. 개인 Crew에는 있습니다.",
-        "hosted_line_server_managed": "{{server}}에서는 사용할 수 없음: 서버가 이 Crew의 Kiro 계정을 관리하며 {{name}}이(가) 쓸 수 있는 키를 제공하지 않습니다.",
-        "hosted_line_generic": "{{server}}에서는 사용할 수 없음: 브라우저에서 로그인을 마칠 수 없습니다."
+        "hosted_unavailable": "이 호스팅된 Crew에서는 사용할 수 없음",
+        "hosted_line_local_browser_only": "이 호스팅된 Crew에서는 사용할 수 없음: {{name}}은(는) Crew 자체 머신의 브라우저로만 로그인하며, 이 Crew 사용자는 아무도 그곳에 접근할 수 없습니다.",
+        "hosted_line_no_terminal": "이 호스팅된 Crew에서는 사용할 수 없음: {{name}}은(는) 터미널에서 로그인하는데, 이 Crew에는 열 수 있는 터미널이 없습니다. 개인 Crew에는 있습니다.",
+        "hosted_line_server_managed": "이 호스팅된 Crew에서는 사용할 수 없음: 서버가 이 Crew의 Kiro 계정을 관리하며 {{name}}이(가) 쓸 수 있는 키를 제공하지 않습니다.",
+        "hosted_line_generic": "이 호스팅된 Crew에서는 사용할 수 없음: 브라우저에서 로그인을 마칠 수 없습니다."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "실시간 스크롤 및 앵커 진단 정보를 채팅 위에 표시합니다",
@@ -20469,7 +20467,7 @@
         "label": "가져오기 / 내보내기"
       },
       "instances": {
-        "description": "SSH 또는 AWS Session Manager로 원격 크루 관리, 상단 헤더에서 전환",
+        "description": "SSH 또는 AWS Session Manager로 원격 Crew를 관리하고 조직의 비공개 서버에 연결하세요. 상단 헤더에서 전환합니다",
         "label": "원격 크루"
       },
       "memory": {

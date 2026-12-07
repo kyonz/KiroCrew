@@ -63,7 +63,7 @@ interface RowRefusal { text: string; code?: string }
 /** One openable Crew row: the Crew's name, a status line, and an Open mark. The
  *  whole row is the Open button. Shared by the Kiro relay's rows below and a
  *  private server's rows (`PrivateServersSection`), so both read the same. */
-export function CrewOpenRow({ name, online, live = online, statusText, typeLabel, ownWindowMark, onOpen, testId = 'shared-crew-row', detail, busy = false, children }: {
+export function CrewOpenRow({ name, online, live = online, statusText, status, mark, typeLabel, ownWindowMark, onOpen, testId = 'shared-crew-row', detail, busy = false, children }: {
   name: string
   /** Openable now; a row that isn't stays focusable and its tooltip says why. */
   online: boolean
@@ -71,6 +71,10 @@ export function CrewOpenRow({ name, online, live = online, statusText, typeLabel
    *  when opened is openable without being live. Defaults to `online`. */
   live?: boolean
   statusText: string
+  /** Drawn in place of the status dot and `statusText`, such as a state badge. */
+  status?: ReactNode
+  /** Drawn in place of the generic people tile, such as the Crew's own ghost. */
+  mark?: ReactNode
   typeLabel: string
   /** The Crew opens in a window of its own, so the row says so. */
   ownWindowMark: boolean
@@ -99,19 +103,25 @@ export function CrewOpenRow({ name, online, live = online, statusText, typeLabel
         onClick={() => { if (online && !busy) onOpen() }}
         className={`w-full flex items-center gap-3 px-2 py-2 rounded-md text-left ${online ? 'hover:bg-bg-hover' : 'opacity-70 cursor-default'}`}
       >
-        <span className="w-8 h-8 shrink-0 grid place-items-center rounded-md bg-accent-subtle text-accent" aria-hidden>
-          <Users size={16} />
-        </span>
+        {mark ?? (
+          <span className="w-8 h-8 shrink-0 grid place-items-center rounded-md bg-accent-subtle text-accent" aria-hidden>
+            <Users size={16} />
+          </span>
+        )}
         <span className="flex flex-col min-w-0 flex-1">
           <span className="truncate text-sm font-medium text-text-strong">{name}</span>
           <span className="flex items-center gap-1.5 min-w-0 text-[12px] text-muted">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${live ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]'}`} aria-hidden />
-            <span className="truncate">{statusText}</span>
+            {status ?? (
+              <>
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${live ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]'}`} aria-hidden />
+                <span className="truncate">{statusText}</span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span className="shrink-0 text-[11px] px-1.5 rounded border border-border">{typeLabel}</span>
           </span>
           {/* Its own line, so a phone keeps the status words whole. */}
-          {detail && <span className="truncate text-[12px] text-muted">{detail}</span>}
+          {detail && <span className="text-[12px] text-muted break-words">{detail}</span>}
         </span>
         {/* The whole row is the Open button; this is its visible label. */}
         {online && (

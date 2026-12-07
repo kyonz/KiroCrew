@@ -4231,6 +4231,7 @@
       "agent_host_cannot_sandbox": "ホストでサンドボックス不可",
       "agent_sandbox_turned_off": "サンドボックスがオフに設定されています",
       "secure_setup_on_your_gateway_host": "ゲートウェイホストでのセキュアなセットアップ",
+      "secure_setup_on_your_server": "組織のサーバーで動作します",
       "sessions_are_paused_until_the_gateway_check_succ": "ゲートウェイチェックが成功するまで、セッションは一時停止されます。アーティファクト、設定、および履歴は引き続き利用できます。",
       "set_up_kiro": "Kiro をセットアップする",
       "setup": "セットアップ",
@@ -8188,9 +8189,9 @@
     "privateServers": {
       "section_title": "プライベートサーバー",
       "connect_button": "サーバーに接続",
-      "empty": "組織の Private Shared Crews サーバーに接続すると、そのCrewをここで開けます。",
+      "empty": "組織の Crew サーバーに接続すると、自分の Crew と共有された Crew をここで開けます。",
       "connect_title": "プライベートサーバーに接続",
-      "connect_desc": "組織の Private Shared Crews サーバーのアドレスを入力してください。",
+      "connect_desc": "組織の Crew サーバーのアドレスを入力してください。管理者に確認できます。",
       "address_label": "サーバーのアドレス",
       "continue": "続行",
       "sign_in_desc": "新しいタブで {{name}} にサインインし、{{productName}} によるアカウントの使用を許可してください。",
@@ -8211,17 +8212,13 @@
       "signed_out": "{{name}} はこのサインインを受け付けなくなりました。再接続するとCrewが表示されます。",
       "unreachable": "現在 {{name}} に接続できません。応答があればCrewが再び表示されます。",
       "server_error": "{{name}} はCrewを一覧表示できませんでした。しばらくしてからもう一度お試しください。",
-      "no_crews": "このサーバーにはまだCrewがありません。",
+      "no_crews": "{{name}} にはまだ Crew がありません。",
       "loading_crews": "Crewを読み込み中…",
       "crews_on": "{{name}} のCrew",
       "shared_by": "{{name}} が共有",
       "list_failed": "プライベートサーバーを読み込めませんでした。",
-      "state_starting": "起動中",
-      "state_stopping": "停止中",
-      "state_failed": "失敗",
-      "state_stopped": "停止 · 開くと起動",
       "refusal_invalid_url": "サーバーのアドレスを入力してください（例: https://shared.example.com）。",
-      "refusal_not_a_server": "そのアドレスは Private Shared Crews サーバーとして応答しません。",
+      "refusal_not_a_server": "そのアドレスは Crew サーバーではありません。管理者に確認してください。",
       "refusal_unreachable": "そのサーバーに接続できません。アドレスとネットワークを確認してください。",
       "refusal_signed_out": "サーバーはこのサインインを受け付けなくなりました。再接続してください。",
       "refusal_flow_expired": "このサインインは期限切れです。最初からやり直してください。",
@@ -8229,7 +8226,9 @@
       "refusal_declined": "サーバーでアクセスが許可されませんでした。",
       "refusal_too_many": "別のサーバーを追加する前に、いずれかのサーバーの接続を解除してください。",
       "refusal_crew_gone": "そのCrewはもう利用できません。",
-      "refusal_generic": "サーバーとの通信中に問題が発生しました。もう一度お試しください。"
+      "refusal_generic": "サーバーとの通信中に問題が発生しました。もう一度お試しください。",
+      "create_on": "{{name}} で作成",
+      "starts_when_opened": "開くと起動します"
     }
   },
   "hooks": {
@@ -12603,12 +12602,11 @@
         "card_summary_safety_notes_other": "安全上の注意 {{count}} 件",
         "card_summary_runs_without_asking": "一部のツールは確認なしで実行される場合があります",
         "missing_agent_summary": "エージェントが見つかりませんか？",
-        "hosted_unavailable": "{{server}} では利用できません",
-        "hosted_this_server": "このサーバー",
-        "hosted_line_local_browser_only": "{{server}} では利用できません: {{name}} は Crew 自身のマシン上のブラウザーでしかサインインできず、この Crew の利用者は誰もそこにアクセスできません。",
-        "hosted_line_no_terminal": "{{server}} では利用できません: {{name}} はターミナルからサインインしますが、この Crew には開けるターミナルがありません。個人用 Crew にはあります。",
-        "hosted_line_server_managed": "{{server}} では利用できません: この Crew の Kiro アカウントはサーバーが管理しており、{{name}} が使えるキーを提供していません。",
-        "hosted_line_generic": "{{server}} では利用できません: サインインをブラウザーから完了できません。"
+        "hosted_unavailable": "このホスト型 Crew では利用できません",
+        "hosted_line_local_browser_only": "このホスト型 Crew では利用できません: {{name}} は Crew 自身のマシン上のブラウザーでしかサインインできず、この Crew の利用者は誰もそこにアクセスできません。",
+        "hosted_line_no_terminal": "このホスト型 Crew では利用できません: {{name}} はターミナルからサインインしますが、この Crew には開けるターミナルがありません。個人用 Crew にはあります。",
+        "hosted_line_server_managed": "このホスト型 Crew では利用できません: この Crew の Kiro アカウントはサーバーが管理しており、{{name}} が使えるキーを提供していません。",
+        "hosted_line_generic": "このホスト型 Crew では利用できません: サインインをブラウザーから完了できません。"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "チャットにスクロールとアンカーの診断情報をリアルタイムで重ねて表示します",
@@ -20469,7 +20467,7 @@
         "label": "インポート / エクスポート"
       },
       "instances": {
-        "description": "SSH または AWS Session Manager 経由でリモートクルーを管理し、トップヘッダーからそれらを切り替え",
+        "description": "SSH または AWS Session Manager 経由でリモートクルーを管理し、組織のプライベートサーバーに接続。トップヘッダーから切り替え",
         "label": "リモートクルー"
       },
       "memory": {

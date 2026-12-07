@@ -2085,6 +2085,7 @@
       "refresh": "Refresh",
       "retry_the_gateway_check_before_starting_a_sessio": "Retry the gateway check before starting a session.",
       "secure_setup_on_your_gateway_host": "Secure setup on your gateway host",
+      "secure_setup_on_your_server": "Runs on your organization's server",
       "sessions_are_paused_until_the_gateway_check_succ": "Sessions are paused until the gateway check succeeds. Your artifacts, settings, and\n              history remain available.",
       "set_up_kiro": "Set up Kiro",
       "setup": "Setup",
@@ -3782,9 +3783,9 @@
     "privateServers": {
       "section_title": "Private servers",
       "connect_button": "Connect a server",
-      "empty": "Connect to your organization's Private Shared Crews server to open its Crews here.",
+      "empty": "Connect to your organization's Crew server to open your Crews and the ones shared with you here.",
       "connect_title": "Connect to a private server",
-      "connect_desc": "Enter the address of your organization's Private Shared Crews server.",
+      "connect_desc": "Enter the address of your organization's Crew server. Your administrator can give it to you.",
       "address_label": "Server address",
       "continue": "Continue",
       "sign_in_desc": "Sign in to {{name}} in a new tab, then allow {{productName}} to use your account.",
@@ -3805,17 +3806,13 @@
       "signed_out": "{{name}} no longer accepts this sign-in. Connect again to see its Crews.",
       "unreachable": "Can't reach {{name}} right now. Its Crews show again once it answers.",
       "server_error": "{{name}} couldn't list its Crews. Try again in a moment.",
-      "no_crews": "No Crews on this server yet.",
+      "no_crews": "You have no Crews on {{name}} yet.",
       "loading_crews": "Loading Crews…",
       "crews_on": "Crews on {{name}}",
       "shared_by": "Shared by {{name}}",
       "list_failed": "Couldn't load your private servers.",
-      "state_starting": "Starting",
-      "state_stopping": "Stopping",
-      "state_failed": "Failed",
-      "state_stopped": "Stopped · starts when opened",
       "refusal_invalid_url": "Enter the server's address, like https://shared.example.com.",
-      "refusal_not_a_server": "That address doesn't answer as a Private Shared Crews server.",
+      "refusal_not_a_server": "That address isn't a Crew server. Check it with your administrator.",
       "refusal_unreachable": "Can't reach that server. Check the address and your network.",
       "refusal_signed_out": "The server no longer accepts this sign-in. Connect again.",
       "refusal_flow_expired": "This sign-in expired. Start again.",
@@ -3823,7 +3820,9 @@
       "refusal_declined": "Access wasn't allowed on the server.",
       "refusal_too_many": "Disconnect a server before adding another.",
       "refusal_crew_gone": "That Crew is no longer available to you.",
-      "refusal_generic": "Something went wrong talking to the server. Try again."
+      "refusal_generic": "Something went wrong talking to the server. Try again.",
+      "create_on": "Create one on {{name}}",
+      "starts_when_opened": "Starts when you open it"
     }
   },
   "connectedComputers": {
@@ -5871,12 +5870,11 @@
         "card_summary_safety_notes_other": "{{count}} safety notes",
         "card_summary_runs_without_asking": "Some tools may run without asking",
         "missing_agent_summary": "Don't see an agent?",
-        "hosted_unavailable": "Not available on {{server}}",
-        "hosted_this_server": "this server",
-        "hosted_line_local_browser_only": "Not available on {{server}}: {{name}} signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
-        "hosted_line_no_terminal": "Not available on {{server}}: {{name}} signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.",
-        "hosted_line_server_managed": "Not available on {{server}}: the server manages this Crew's Kiro account and delivers no key {{name}} can use.",
-        "hosted_line_generic": "Not available on {{server}}: its sign-in can't be finished from your browser."
+        "hosted_unavailable": "Not available on this hosted Crew",
+        "hosted_line_local_browser_only": "Not available on this hosted Crew: {{name}} signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
+        "hosted_line_no_terminal": "Not available on this hosted Crew: {{name}} signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.",
+        "hosted_line_server_managed": "Not available on this hosted Crew: its server manages this Crew's Kiro account and delivers no key {{name}} can use.",
+        "hosted_line_generic": "Not available on this hosted Crew: its sign-in can't be finished from your browser."
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Overlays the chat with live scroll and anchor diagnostics",

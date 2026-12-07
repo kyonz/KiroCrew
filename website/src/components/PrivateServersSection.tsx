@@ -13,35 +13,67 @@
  * again*; an unreachable server keeps its row and says so; *Disconnect* revokes
  * the token on the server when it can and forgets the server here.
  */
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, RefreshCw, Unplug } from 'lucide-react'
+import { ExternalLink, Plus, RefreshCw, Unplug } from 'lucide-react'
 import { api, type PrivateServer, type PrivateServerCrew, type PrivateServerCrews } from '../api/client'
 import {
   PRIVATE_SERVERS_KEY, PRIVATE_SERVER_CREWS_KEY, openInNewTab, privateServerErrorCode, privateServerRefusalText,
   usePrivateServerCrews, usePrivateServers,
 } from '../hooks/usePrivateServers'
 import { isEmbeddedPane } from '../lib/embedded'
+import { safeHttpUrl } from '../lib/safeUrl'
 import { useConfirm } from './ConfirmDialog'
 import ConnectPrivateServerDialog, { ServerMark } from './ConnectPrivateServerDialog'
 import { CrewOpenRow } from './SharedCrewsCards'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
-import { Btn, Card, PanelSectionHeader } from './ui'
+import { Badge, Btn, Card, PanelSectionHeader } from './ui'
+import CrewAvatar from './CrewAvatar'
+import { defaultLookFor } from '../lib/avatarPoses'
+import { emailInitials } from '../lib/emailInitials'
+import type { AvatarFaceState } from '../lib/crewAvatarState'
+import { useWhiteLabel } from '../whiteLabel/useWhiteLabel'
 import { i18nT } from '../i18n/t'
 
-/** A private Crew's status words, from the server's state and its relay connection. */
-export function privateCrewStatusText(crew: PrivateServerCrew): string {
-  if (crew.connected) return i18nT('components.relayCrews.online')
+type CrewStateView = { label: string; variant: 'ok' | 'err' | 'warn' | 'aim' | 'muted'; face: AvatarFaceState }
+
+/**
+ * A private Crew's state in the server portal's own words and badge colours
+ * (`privateCrews/crews/CrewCard`'s `CrewStateBadge`), so the same Crew reads the
+ * same here and there: Running only once it answers through the relay.
+ */
+export function privateCrewState(crew: Pick<PrivateServerCrew, 'state' | 'connected'>): CrewStateView {
   switch (crew.state) {
     case 'running':
-    case 'provisioning':
-    case 'starting': return i18nT('components.privateServers.state_starting')
-    case 'stopping': return i18nT('components.privateServers.state_stopping')
-    case 'failed': return i18nT('components.privateServers.state_failed')
-    default: return i18nT('components.privateServers.state_stopped')
+      return crew.connected
+        ? { label: i18nT('privateCrews.crew.state_running'), variant: 'ok', face: 'idle' }
+        : { label: i18nT('privateCrews.crew.state_connecting'), variant: 'warn', face: 'working' }
+    case 'provisioning': return { label: i18nT('privateCrews.crew.state_provisioning'), variant: 'aim', face: 'working' }
+    case 'starting': return { label: i18nT('privateCrews.crew.state_starting'), variant: 'aim', face: 'working' }
+    case 'stopping': return { label: i18nT('privateCrews.crew.state_stopping'), variant: 'aim', face: 'working' }
+    case 'failed': return { label: i18nT('privateCrews.crew.state_failed'), variant: 'err', face: 'error' }
+    default: return { label: i18nT('privateCrews.crew.state_stopped'), variant: 'muted', face: 'idle' }
   }
+}
+
+/** The Crew's ghost, seeded from its name as the server seeds it (`crew_look`), or its initials with the mascot off. */
+function PrivateCrewMark({ crew, face }: { crew: PrivateServerCrew; face: AvatarFaceState }) {
+  const { mascot } = useWhiteLabel()
+  const look = useMemo(() => defaultLookFor(crew.name), [crew.name])
+  if (!mascot) {
+    return (
+      <span aria-hidden className="w-8 h-8 shrink-0 grid place-items-center rounded-md bg-accent text-accent-fg text-[12px] font-semibold">
+        {emailInitials(crew.name)}
+      </span>
+    )
+  }
+  return (
+    <span aria-hidden className={`shrink-0 ${crew.state === 'stopped' || !crew.state ? 'opacity-60 grayscale' : ''}`}>
+      <CrewAvatar seed={crew.name} avatar={look} size={32} state={face} working="subtle" />
+    </span>
+  )
 }
 
 function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: PrivateServerCrew }) {
@@ -56,7 +88,12 @@ function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: Pr
       if (!res.ok) setRefusal(privateServerRefusalText(res.error))
     })
   }
-  const shared = crew.access === 'teammate' && crew.ownerName
+  const state = privateCrewState(crew)
+  const details = [
+    crew.access === 'teammate' && crew.ownerName ? t('components.privateServers.shared_by', { name: crew.ownerName }) : '',
+    // The server starts a stopped Crew when it is opened, so the row says so.
+    crew.state === 'stopped' || !crew.state ? t('components.privateServers.starts_when_opened') : '',
+  ].filter(Boolean)
   return (
     <CrewOpenRow
       testId="private-crew-row"
@@ -65,9 +102,11 @@ function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: Pr
       online={crew.state !== 'stopping'}
       live={crew.connected}
       busy={opening}
-      statusText={privateCrewStatusText(crew)}
+      statusText={state.label}
+      status={<Badge variant={state.variant} className="text-[12px] px-1.5 py-0" data-testid="private-crew-state">{state.label}</Badge>}
+      mark={<PrivateCrewMark crew={crew} face={state.face} />}
       typeLabel={crew.kind === 'team' ? t('components.relayCrews.type_team') : t('components.relayCrews.type_personal')}
-      detail={shared ? t('components.privateServers.shared_by', { name: crew.ownerName }) : undefined}
+      detail={details.length ? details.join(' \u00b7 ') : undefined}
       ownWindowMark
       onOpen={open}
     >
@@ -107,6 +146,8 @@ function ServerCard({ server, crews, crewsLoading, onReconnect }: {
   const host = (() => {
     try { return new URL(server.url).host } catch { return server.url }
   })()
+  // The server's own portal, where a Crew is created; only an http(s) address is linked.
+  const portal = safeHttpUrl(server.url)
   return (
     <Card data-testid="private-server-card" data-server={server.id}>
       <div className="flex flex-wrap items-center gap-3">
@@ -143,7 +184,14 @@ function ServerCard({ server, crews, crewsLoading, onReconnect }: {
           <ErrorNotice variant="inline" testId="private-server-disconnect-error" message={privateServerRefusalText(privateServerErrorCode(disconnect.error))} askAgent />
         )}
         {status === 'OK' && list.length === 0 && (
-          <div className="text-[13px] text-muted py-1" data-testid="private-server-empty">{t('components.privateServers.no_crews')}</div>
+          <div className="text-[13px] text-muted py-1" data-testid="private-server-empty">
+            {t('components.privateServers.no_crews', { name: server.name })}{' '}
+            {portal && (
+              <a className="text-accent font-medium hover:underline inline-flex items-center gap-1 focus-ring" href={portal} target="_blank" rel="noreferrer" data-testid="private-server-create">
+                {t('components.privateServers.create_on', { name: server.name })} <ExternalLink className="lucide-inline" aria-hidden />
+              </a>
+            )}
+          </div>
         )}
         {crewsLoading && !crews && server.signedIn && (
           <div className="text-[13px] text-muted py-1">{t('components.privateServers.loading_crews')}</div>
