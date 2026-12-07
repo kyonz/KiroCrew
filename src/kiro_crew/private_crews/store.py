@@ -28,7 +28,8 @@ add a step merge as two steps. The records each step adds have their own module
 when they are a responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
 password accounts; :mod:`.store_credentials` for the identity a Crew runs on and
-the keys members store), mixed into :class:`Store`.
+the keys members store; :mod:`.store_shares` for who a team Crew is shared with),
+mixed into :class:`Store`.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecor
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
 from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
+from kiro_crew.private_crews.store_shares import GROUP_SHARE_SCHEMA, ShareRecords
 from kiro_crew.relay_client.access_token import EmbedGrant
 
 DB_FILE = "state.db"
@@ -248,30 +250,6 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 MEMBER_EMAIL_SCHEMA = """
 ALTER TABLE members ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
 UPDATE members SET email_verified = 1 WHERE email != '' AND provider IN ('local', 'dev');
-"""
-
-#: A group share names its group as ``<provider>:<group>``, because two identity
-#: providers can each send a group with the same name and only one of them is the
-#: group the sharer meant. A share made before groups carried their provider is
-#: copied once for each provider whose members hold that group, which keeps every
-#: grant it made visible as its own share an admin can remove; a share whose group
-#: no member holds matches no one until it is shared again with its provider.
-#: A copy takes a fresh ``s-`` id: 16 hex digits with 0, 1, 8 and 9 mapped into
-#: the base32 letters so it matches ``ids.SHARE_ID_RE``.
-GROUP_SHARE_SCHEMA = """
-INSERT OR IGNORE INTO shares (id, crew_id, grantee_type, grantee, granted_by, created_at)
-SELECT 's-' || replace(replace(replace(replace(lower(hex(randomblob(8))),
-           '0', 'q'), '1', 'r'), '8', 's'), '9', 't'),
-       s.crew_id, 'group', h.provider || ':' || s.grantee, s.granted_by, s.created_at
-FROM shares s
-JOIN (SELECT DISTINCT m.provider AS provider, g.value AS grp
-      FROM members m, json_each(m.groups_json) g) h ON h.grp = s.grantee
-WHERE s.grantee_type = 'group';
-DELETE FROM shares WHERE grantee_type = 'group' AND grantee IN (
-    SELECT DISTINCT g.value FROM members m, json_each(m.groups_json) g
-) AND grantee NOT IN (
-    SELECT DISTINCT m.provider || ':' || g.value FROM members m, json_each(m.groups_json) g
-);
 """
 
 #: Every schema step, in order; a database at version N has taken the first N.
@@ -617,7 +595,7 @@ def _work(row: sqlite3.Row) -> RunnerWork:
     )
 
 
-class Store(SettingsRecords, AccountRecords, CredentialRecords):
+class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
     """The server's database. Thread-safe; see the module docstring."""
 
     def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
@@ -999,45 +977,6 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
 
     def delete_crew(self, crew_id: str) -> bool:
         return self._run("DELETE FROM crews WHERE id = ?", (crew_id,)) > 0
-
-    # -- shares ---------------------------------------------------------------------
-    def add_share(self, crew_id: str, grantee_type: str, grantee: str, granted_by: str) -> Share:
-        if grantee_type not in (GRANTEE_MEMBER, GRANTEE_GROUP):
-            raise StoreError("invalid_grantee", "a share names a member or a group")
-        with self._tx() as db:
-            crew = db.execute("SELECT kind FROM crews WHERE id = ?", (crew_id,)).fetchone()
-            if crew is None:
-                raise StoreError("not_found", "no such Crew")
-            if crew["kind"] != KIND_TEAM:
-                raise StoreError("personal_crew", "a personal Crew is never shared")
-            existing = db.execute(
-                "SELECT * FROM shares WHERE crew_id = ? AND grantee_type = ? AND grantee = ?",
-                (crew_id, grantee_type, grantee),
-            ).fetchone()
-            if existing is not None:
-                return _share(existing)
-            share_id = ids.new_share_id()
-            db.execute(
-                "INSERT INTO shares (id, crew_id, grantee_type, grantee, granted_by, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (share_id, crew_id, grantee_type, grantee, granted_by, self.clock()),
-            )
-            row = db.execute("SELECT * FROM shares WHERE id = ?", (share_id,)).fetchone()
-        return _share(row)
-
-    def shares(self, crew_id: str) -> list[Share]:
-        rows = self._all("SELECT * FROM shares WHERE crew_id = ? ORDER BY created_at", (crew_id,))
-        return [_share(r) for r in rows]
-
-    def remove_share(self, crew_id: str, share_id: str) -> Optional[Share]:
-        with self._tx() as db:
-            row = db.execute(
-                "SELECT * FROM shares WHERE id = ? AND crew_id = ?", (share_id, crew_id)
-            ).fetchone()
-            if row is None:
-                return None
-            db.execute("DELETE FROM shares WHERE id = ?", (share_id,))
-        return _share(row)
 
     # -- crew keys and leases --------------------------------------------------------
     def rotate_crew_key(self, crew_id: str) -> str:
