@@ -2,7 +2,10 @@
 
 ``GET /api/v1/info`` is the one public call: what a sign-in page or an embedding
 console needs before anyone signs in (the product's name and look, the sign-in
-providers, whether developer sign-in and the hosted portal are on).
+providers, whether developer sign-in and the hosted portal are on). Every
+branding field in it is cosmetic; ``kirocrew private-crews join`` seeds each
+hosted Crew's ``dashboard.white_label`` from the same answer. Nothing that
+decides access (the embedding origins among them) is ever part of it.
 
 A member API token (``pcs_pat_...``) is shown once, when it is made, and stored
 as a digest only. Making one needs a browser session: a token that could mint
@@ -55,12 +58,18 @@ CREATE_TOKEN_BODY: dict[str, Any] = {
 
 async def info(request: web.Request) -> web.Response:
     config = ctx_of(request).config
+    branding = config.branding
     return json_ok(
         {
             "api_version": API_VERSION,
-            "product_name": config.branding.product_name,
-            "accent_color": config.branding.accent_color or None,
-            "logo_url": config.branding.logo_url or None,
+            "product_name": branding.product_name,
+            "accent_color": branding.accent_color or None,
+            "logo_url": branding.logo_url or None,
+            "short_name": branding.short_name or None,
+            "lock_theme": branding.lock_theme,
+            "hidden_surfaces": list(branding.hidden_surfaces),
+            "support_url": branding.support_url or None,
+            "show_powered_by": branding.show_powered_by,
             "public_url": config.public_url,
             "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
             "dev_login": config.auth.dev_login,

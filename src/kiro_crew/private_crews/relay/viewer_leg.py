@@ -23,6 +23,16 @@ own cookie, ``Kiro-Relay-Authorization``, hop-by-hop headers, forwarding headers
 every client-sent ``x-kiro-*`` header are dropped; ``/_kiro/relay/`` is the relay's
 and never reaches a Crew. A Crew's ``Set-Cookie`` naming the relay's cookie, or
 carrying a ``Domain`` (which would reach sibling Crews), is dropped.
+
+**Embedded.** A ticket ``open`` minted with an embed grant (a console origin the
+server allows, and the components it may show) makes an embedded viewer session.
+Its cookie is ``SameSite=None; Secure; Partitioned`` so the console's iframe can
+send it (on a loopback ``http`` dev server, which can keep no ``Secure`` cookie, it
+stays ``Lax``); every access token minted for it carries ``embed_origin`` and
+``embed_components``; and the relay's own pages for it may be framed by that
+origin. A relayed response keeps the Crew's own headers: the Crew decides whether
+it may be framed, from the verified token's claims and its own
+``dashboard.embedding``, so the relay never widens a Crew's framing.
 """
 
 from __future__ import annotations
@@ -49,7 +59,7 @@ from kiro_crew.private_crews.relay.streams import (
     is_header_name,
     is_header_value,
 )
-from kiro_crew.private_crews.store import Crew, Member, Store
+from kiro_crew.private_crews.store import Crew, EmbedGrant, Member, Store
 from kiro_crew.private_crews.tokens import TokenRefused
 from kiro_crew.relay_client.protocol import (
     ENDPOINT_ID_RE,
@@ -202,7 +212,15 @@ def _wants_page(request: web.Request) -> bool:
     return request.method == "GET" and "text/html" in request.headers.get("Accept", "")
 
 
-def _page(ctx: ServerContext, status: int, title: str, text: str, **extra: str) -> web.Response:
+def _page(
+    ctx: ServerContext,
+    status: int,
+    title: str,
+    text: str,
+    *,
+    embed: Optional[EmbedGrant] = None,
+    **extra: str,
+) -> web.Response:
     product = html.escape(ctx.config.branding.product_name)
     refresh = extra.get("refresh", "")
     head = f'<meta http-equiv="refresh" content="{int(refresh)}">' if refresh else ""
@@ -220,7 +238,14 @@ def _page(ctx: ServerContext, status: int, title: str, text: str, **extra: str) 
     response.headers["Cache-Control"] = "no-store"
     if refresh:
         response.headers["Retry-After"] = refresh
+    if embed is not None:
+        _allow_framing(response, embed)
     return response
+
+
+def _allow_framing(response: web.StreamResponse, embed: EmbedGrant) -> None:
+    """Let the embedding console, and only it, frame one of the relay's own answers."""
+    response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {embed.origin}"
 
 
 def _json_error(status: int, code: str, message: str) -> web.Response:
@@ -237,10 +262,12 @@ def _refusal(
     return _json_error(status, code, text)
 
 
-def _not_connected(request: web.Request, ctx: ServerContext) -> web.Response:
+def _not_connected(
+    request: web.Request, ctx: ServerContext, embed: Optional[EmbedGrant] = None
+) -> web.Response:
     text = "This Crew is not connected right now. It may still be starting."
     if _wants_page(request):
-        return _page(ctx, 503, "Crew is starting", text, refresh="5")
+        return _page(ctx, 503, "Crew is starting", text, refresh="5", embed=embed)
     return _json_error(502, "crew_not_connected", text)
 
 
@@ -250,24 +277,27 @@ class Viewer:
     member: Member
     crew: Crew
     by_bearer: bool
+    #: The console an embedded viewer session belongs to; ``None`` otherwise.
+    embed: Optional[EmbedGrant] = None
 
 
 def _resolve(
     store: Store, endpoint_id: str, session_id: str, member_id: str
-) -> tuple[Optional[Crew], Optional[Member], str]:
-    """The Crew and the member a request names, or the reason it may not proceed."""
+) -> tuple[Optional[Crew], Optional[Member], str, Optional[EmbedGrant]]:
+    """The Crew, the member and the embed grant a request names, or why it may not proceed."""
     crew = store.crew_by_endpoint(endpoint_id)
     if crew is None:
-        return None, None, "crew_not_found"
+        return None, None, "crew_not_found", None
+    embed: Optional[EmbedGrant] = None
     if not member_id:
         session = store.viewer_session(session_id, crew.id) if session_id else None
         if session is None:
-            return crew, None, "not_signed_in"
-        member_id = session.member_id
+            return crew, None, "not_signed_in", None
+        member_id, embed = session.member_id, session.embed
     member = store.member(member_id)
     if member is None or not member.is_active or not store.can_open(member, crew):
-        return crew, None, "crew_access_not_granted"
-    return crew, member, ""
+        return crew, None, "crew_access_not_granted", None
+    return crew, member, "", embed
 
 
 async def authenticate(
@@ -288,7 +318,7 @@ async def authenticate(
         member_id, token_kind = claims.user, claims.kind
     else:
         session_id = request.cookies.get(viewer_cookie_name(ctx.config), "")
-    crew, member, reason = await ctx.store.call(
+    crew, member, reason, embed = await ctx.store.call(
         _resolve, ctx.store, endpoint_id, session_id, member_id
     )
     if reason == "crew_not_found" or crew is None:
@@ -311,7 +341,17 @@ async def authenticate(
             "No access",
             "You do not have access to this Crew.",
         )
-    return Viewer(member=member, crew=crew, by_bearer=auth is not None)
+    if embed is not None and embed.origin not in ctx.config.embedding.allowed_origins:
+        # The server stopped allowing that console: its sessions end with it.
+        return _refusal(
+            request,
+            ctx,
+            403,
+            "embed_revoked",
+            "No longer embedded",
+            "This console may no longer show this Crew. Open it again.",
+        )
+    return Viewer(member=member, crew=crew, by_bearer=auth is not None, embed=embed)
 
 
 def _origin_refused(request: web.Request, ctx: ServerContext, viewer: Viewer, ws: bool) -> bool:
@@ -328,23 +368,35 @@ class ViewerState:
     """The viewer leg's per-process state: access tokens it may reuse."""
 
     def __init__(self) -> None:
-        self._tokens: dict[tuple[str, str], tuple[str, float]] = {}
+        self._tokens: dict[tuple[str, str, Optional[EmbedGrant]], tuple[str, float]] = {}
 
-    def access_token(self, ctx: ServerContext, member: Member, crew: Crew) -> Optional[str]:
+    def access_token(
+        self,
+        ctx: ServerContext,
+        member: Member,
+        crew: Crew,
+        embed: Optional[EmbedGrant] = None,
+    ) -> Optional[str]:
         """A fresh access token naming *member* for *crew*, or ``None`` when no Crew can check one.
 
         A Crew checks it against ``<iss>/.well-known/jwks.json`` and accepts only an
         ``https`` issuer, so a loopback ``http`` dev server sends none and the Crew
-        hands the request over as the relay named it.
+        hands the request over as the relay named it. An embedded viewer session's
+        token also carries its *embed* grant; tokens are cached per grant, so an
+        ordinary session never reuses an embedded one or the other way round.
         """
         if not ctx.signer.issuer.startswith("https://"):
             return None
-        key = (member.id, crew.id)
+        key = (member.id, crew.id, embed)
         held = self._tokens.pop(key, None)
         now = ctx.clock()
         if held is None or held[1] - now <= ACCESS_TOKEN_REUSE_MARGIN_SECONDS:
             held = ctx.signer.mint_access_token(
-                user=ids.relay_user_id(member.id), endpoint_id=crew.endpoint_id, kind=crew.kind
+                user=ids.relay_user_id(member.id),
+                endpoint_id=crew.endpoint_id,
+                kind=crew.kind,
+                embed_origin=embed.origin if embed else "",
+                embed_components=embed.components if embed else (),
             )
         self._tokens[key] = held
         while len(self._tokens) > ACCESS_TOKENS_CACHED:
@@ -405,7 +457,7 @@ def _person(ctx: ServerContext, request: web.Request, viewer: Viewer) -> dict[st
         fields["userEmail"] = member.email
     if is_display_name(member.name):
         fields["userName"] = member.name
-    token = request.app[VIEWER_STATE_KEY].access_token(ctx, member, viewer.crew)
+    token = request.app[VIEWER_STATE_KEY].access_token(ctx, member, viewer.crew, viewer.embed)
     if token is not None:
         fields["accessToken"] = token
     return fields
@@ -456,7 +508,7 @@ async def serve_crew_host(
     assert isinstance(hub, RelayHubImpl), "relay.install sets the hub"
     conn = hub.connection(endpoint_id)
     if conn is None:
-        return _not_connected(request, ctx)
+        return _not_connected(request, ctx, viewer.embed)
     try:
         headers = forwarded_headers(request, ctx, websocket=websocket)
     except _HeadersTooLarge:
@@ -477,7 +529,7 @@ async def redeem(request: web.Request, ctx: ServerContext, endpoint_id: str) -> 
     ticket = request.query.get("ticket", "")
     if not ticket or len(ticket) > MAX_TICKET_CHARS:
         return _page(ctx, 400, "Link not valid", "This link is not valid. Open the Crew again.")
-    crew, member, session_id, target = await ctx.store.call(
+    crew, member, session_id, target, embed = await ctx.store.call(
         _spend_ticket, ctx.store, ticket, endpoint_id
     )
     if crew is None or member is None or not session_id:
@@ -487,36 +539,66 @@ async def redeem(request: web.Request, ctx: ServerContext, endpoint_id: str) -> 
             "Link expired",
             "This link has expired or was already used. Open the Crew again from the portal.",
         )
-    ctx.audit(member, "crew.viewer.open", crew.id)
+    if embed is None:
+        ctx.audit(member, "crew.viewer.open", crew.id)
+    else:
+        ctx.audit(member, "crew.viewer.open", crew.id, embed_origin=embed.origin)
     response = web.Response(status=303, headers={"Location": safe_redirect_path(target)})
-    response.set_cookie(
-        viewer_cookie_name(ctx.config),
-        session_id,
-        path="/",
-        secure=viewer_cookie_name(ctx.config) == VIEWER_COOKIE,
-        httponly=True,
-        samesite="Lax",
-        max_age=VIEWER_SESSION_SECONDS,
-    )
+    set_viewer_cookie(response, ctx.config, session_id, embed)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
+    if embed is not None:
+        _allow_framing(response, embed)
     return response
+
+
+def set_viewer_cookie(
+    response: web.StreamResponse,
+    config: ServerConfig,
+    session_id: str,
+    embed: Optional[EmbedGrant] = None,
+) -> None:
+    """Set the viewer cookie: ``Lax``, or for an embedded session ``None; Partitioned``.
+
+    A console's iframe is a third-party context, which a ``Lax`` cookie never
+    reaches; ``Partitioned`` (CHIPS) keys the cookie to the console's site, so it
+    never joins the member's own top-level viewer session. ``SameSite=None``
+    needs ``Secure``, so the loopback ``http`` dev cookie stays ``Lax``.
+    """
+    from kiro_crew.embedding.policy import mark_partitioned
+
+    name = viewer_cookie_name(config)
+    secure = name == VIEWER_COOKIE
+    cross_site = embed is not None and secure
+    response.set_cookie(
+        name,
+        session_id,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="None" if cross_site else "Lax",
+        max_age=VIEWER_SESSION_SECONDS,
+    )
+    if cross_site:
+        mark_partitioned(response, name)
 
 
 def _spend_ticket(
     store: Store, ticket: str, endpoint_id: str
-) -> tuple[Optional[Crew], Optional[Member], str, str]:
+) -> tuple[Optional[Crew], Optional[Member], str, str, Optional[EmbedGrant]]:
     crew = store.crew_by_endpoint(endpoint_id)
     if crew is None:
-        return None, None, "", ""
+        return None, None, "", "", None
     spent = store.redeem_ticket(ticket, crew.id)
     if spent is None:
-        return crew, None, "", ""
+        return crew, None, "", "", None
     member = store.member(spent.member_id)
     if member is None or not member.is_active or not store.can_open(member, crew):
-        return crew, None, "", ""
-    session_id = store.create_viewer_session(member.id, crew.id, VIEWER_SESSION_SECONDS)
-    return crew, member, session_id, spent.path
+        return crew, None, "", "", None
+    session_id = store.create_viewer_session(
+        member.id, crew.id, VIEWER_SESSION_SECONDS, spent.embed
+    )
+    return crew, member, session_id, spent.path, spent.embed
 
 
 # -- relaying ----------------------------------------------------------------------------

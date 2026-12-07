@@ -9,6 +9,11 @@ Who may do what (spec section 5):
 * only someone who can open a Crew gets an ``open`` link: an admin manages any
   Crew but sees into one only when it is shared with them.
 
+An ``open`` that names an ``embed_origin`` (one of the server's
+``embedding.allowed_origins``) and a ``component`` from the embed catalogue
+lands on ``/embed/<component>`` and carries an :class:`~.store.EmbedGrant`
+through its ticket to the viewer session, so that console may frame it.
+
 A Crew the caller has no access to answers 404, never 403, so the API does not
 confirm that an id exists. Each Crew object carries the caller's ``access``
 (``owner``, ``admin`` or ``teammate``), ``can_open``, ``connected``, ``url`` and
@@ -22,6 +27,8 @@ from urllib.parse import quote
 
 from aiohttp import web
 
+from kiro_crew.embedding.catalog import COMPONENT_IDS, component_path
+from kiro_crew.embedding.origins import OriginError, normalize_origin
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
     ApiError,
@@ -41,6 +48,7 @@ from kiro_crew.private_crews.store import (
     GRANTEE_MEMBER,
     KIND_TEAM,
     Crew,
+    EmbedGrant,
     Member,
     Share,
     Store,
@@ -90,7 +98,26 @@ OPEN_CREW_BODY: dict[str, Any] = {
             "type": "string",
             "maxLength": MAX_OPEN_PATH_CHARS,
             "description": "Where in the Crew to land, such as a session's path. Default /.",
-        }
+        },
+        "embed_origin": {
+            "type": "string",
+            "maxLength": 255,
+            "description": (
+                "The console origin that will frame the Crew, one of the server's "
+                "embedding.allowed_origins. The link then lands on /embed/<component>."
+            ),
+        },
+        "component": {
+            "type": "string",
+            "enum": list(COMPONENT_IDS),
+            "description": "The embedded component to land on (with embed_origin). Default chat.",
+        },
+        "components": {
+            "type": "array",
+            "maxItems": len(COMPONENT_IDS),
+            "items": {"type": "string", "enum": list(COMPONENT_IDS)},
+            "description": "More components the frame may navigate to (with embed_origin).",
+        },
     },
 }
 ADD_SHARE_BODY: dict[str, Any] = {
@@ -298,17 +325,60 @@ def open_path(value: Optional[str]) -> str:
     return path
 
 
+def embed_grant(ctx: ServerContext, body: dict[str, Any]) -> Optional[EmbedGrant]:
+    """The embed grant an ``open`` body asks for, or ``None`` for an ordinary open.
+
+    ``embed_origin`` must be one of the server's ``embedding.allowed_origins``
+    (403 ``origin_not_allowed``); ``component`` and ``components`` need it, and
+    ``path`` cannot go with it: an embedded open lands on its component.
+    """
+    raw_origin = body.get("embed_origin")
+    if raw_origin is None:
+        if "component" in body or "components" in body:
+            raise ApiError(400, "invalid_request", "component needs embed_origin.")
+        return None
+    if "path" in body:
+        raise ApiError(400, "invalid_request", "An embedded open lands on its component.")
+    try:
+        origin = normalize_origin(raw_origin)
+    except OriginError as exc:
+        raise ApiError(400, "invalid_origin", str(exc)) from None
+    if origin not in ctx.config.embedding.allowed_origins:
+        raise ApiError(
+            403, "origin_not_allowed", "That console is not allowed to embed this server's Crews."
+        )
+    components = [body.get("component") or COMPONENT_IDS[0]]
+    for extra in body.get("components") or ():
+        if extra not in components:
+            components.append(extra)
+    return EmbedGrant(origin=origin, components=tuple(components))
+
+
 async def open_crew(request: web.Request) -> web.Response:
     crew, _access, _ = await load_crew(request, need="open")
     ctx = ctx_of(request)
     member = member_of(request)
     body = await read_body(request, OPEN_CREW_BODY)
-    path = open_path(body.get("path"))
+    embed = embed_grant(ctx, body)
+    path = component_path(embed.components[0]) if embed else open_path(body.get("path"))
     if crew.desired != DESIRED_RUNNING:
         crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
-    ticket = await call(ctx, ctx.store.create_ticket, member.id, crew.id, path, TICKET_TTL_SECONDS)
+    ticket = await call(
+        ctx, ctx.store.create_ticket, member.id, crew.id, path, TICKET_TTL_SECONDS, embed
+    )
     url = f"{ctx.config.crew_url(crew.endpoint_id)}/_kiro/relay/redeem?ticket={quote(ticket)}"
-    await call(ctx, ctx.audit, member, "crew.open", crew.id)
+    if embed is None:
+        await call(ctx, ctx.audit, member, "crew.open", crew.id)
+    else:
+        await call(
+            ctx,
+            ctx.audit,
+            member,
+            "crew.open",
+            crew.id,
+            embed_origin=embed.origin,
+            components=list(embed.components),
+        )
     return json_ok(
         {
             "url": url,

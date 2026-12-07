@@ -4,12 +4,13 @@
 //   #/crews (default)  #/tokens  #/admin/members  #/admin/runners  #/admin/audit
 //   #/open/<crew id>?path=<session path>   opens a Crew for whoever follows it
 //
-// Branding (product name, accent, logo) comes from GET /api/v1/info; an accent
+// Branding (product name, accent, logo, support link and the powered-by
+// credit) comes from GET /api/v1/info; an accent
 // a host page already set with `--kc-accent` wins. Toasts for every component
 // inside it are shown here. Fires `kc-route` on each page change and
 // `kc-signed-out` after sign-out.
 
-import { KcElement, button, errorMessage, h, iconButton, initials, safeHttpUrl, showToast } from './base.js';
+import { KcElement, button, errorMessage, h, iconButton, initials, safeHttpUrl, showPoweredBy, showToast, supportUrl } from './base.js';
 import { openCrew } from './crew-card.js';
 import { product, setProductName, t } from '../strings.js';
 import { icon } from '../icons.js';
@@ -49,6 +50,8 @@ export class KcPortal extends KcElement {
     .nav-link:hover { background: var(--_surface-hover); color: var(--_fg-strong); }
     .nav-link[aria-current="page"] { background: var(--_accent-subtle); color: var(--_accent-text); }
     .nav-link[aria-current="page"] .icon { color: var(--_accent-text); }
+    .support { display: grid; gap: 2px; padding: 0 var(--_s3); font-size: 0.82em; color: var(--_muted); }
+    .support a { color: var(--_accent-text); }
     .user { display: flex; align-items: center; gap: var(--_s3); padding: var(--_s3) var(--_s2) 0; border-top: 1px solid var(--_border); }
     .user .who { flex: 1; min-width: 0; display: grid; }
     .user .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -214,6 +217,7 @@ export class KcPortal extends KcElement {
         h('span', { text: product() }),
       ),
       this._nav,
+      this.buildSupport(),
       h(
         'div',
         { class: 'user', part: 'user' },
@@ -222,6 +226,14 @@ export class KcPortal extends KcElement {
         iconButton('logout', t('nav.sign_out'), { onClick: () => this.signOut(), part: 'sign-out' }),
       ),
     );
+  }
+
+  buildSupport() {
+    const items = [];
+    const help = supportUrl(this._info);
+    if (help) items.push(h('a', { part: 'support-link', href: help, target: '_blank', rel: 'noopener noreferrer', text: t('nav.support') }));
+    if (showPoweredBy(this._info, product(), t('product.default'))) items.push(h('span', { part: 'powered-by', text: t('brand.powered_by') }));
+    return items.length ? h('div', { class: 'support', part: 'support' }, items) : null;
   }
 
   buildNav() {

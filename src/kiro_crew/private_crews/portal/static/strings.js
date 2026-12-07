@@ -37,6 +37,8 @@ const catalog = {
   'nav.sign_out': 'Sign out',
   'nav.menu': 'Menu',
   'nav.signed_in_as': 'Signed in as {name}',
+  'nav.support': 'Help and support',
+  'brand.powered_by': 'Powered by Kiro Crew',
 
   'signin.title': 'Sign in to {product}',
   'signin.subtitle': 'Use your organization account to reach your Crews.',
@@ -49,6 +51,7 @@ const catalog = {
   'signin.dev_submit': 'Sign in',
   'signin.or': 'or',
   'signin.footer': 'Your session stays on this server.',
+  'signin.support': 'Get help signing in',
 
   'crews.title': 'Crews',
   'crews.subtitle': 'Your agents, running in sandboxes your organization controls.',

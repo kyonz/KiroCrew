@@ -116,7 +116,12 @@ One ES256 key pair, created on first start under the server's home
 | Access | `kiro-relay-access+jwt` | `kiro-relay/access` | the member's relay user ID | 300 s |
 
 Both carry `iss`, `rgn`, `ep`, `kind`, `iat`, `nbf`, `exp` and `jti`; the host
-token also `host: "crew"` and `inst` (the leasing instance).
+token also `host: "crew"` and `inst` (the leasing instance). An access token
+minted for an embedded viewer session also carries `embed_origin` (the console's
+origin) and `embed_components` (the comma-joined component ids, the landing one
+first); the Crew's relay client reads them only from a token that verified
+([embedding](embedding.md), "Relay-verified grants"). Every other access token
+carries neither, and a Crew treats it exactly as before.
 
 ### Lease service (`private_crews.lease_service`)
 
@@ -161,6 +166,16 @@ in:
   `http` dev server, where a browser keeps no `Secure` cookie, the cookie is
   `pcs_crew` without `Secure`, and no access token is sent: a Crew verifies only
   an `https` issuer.
+* **Embedded.** An `open` with `embed_origin` mints a ticket that carries an embed
+  grant (the origin and the components), and the viewer session it redeems into
+  keeps it. That session's cookie is `SameSite=None; Secure; Partitioned` (CHIPS),
+  so a browser keeps it inside the console's frame; on a loopback `http` server it
+  stays `SameSite=Lax`. The redeem redirect and the not-connected page answer with
+  `frame-ancestors 'self' <origin>`; the Crew's own pages are framed by the Crew's
+  CSP, which the relay never rewrites. Every access token the session forwards
+  carries the grant. Each request re-checks the origin against
+  `embedding.allowed_origins`, so removing it ends the session at its next request
+  (403 `embed_revoked`).
 * **Machine viewer.** `Kiro-Relay-Authorization: Bearer <access token>`, minted by
   `CreateCrewAccessToken`, as the Kiro relay admits a viewer.
 
@@ -200,6 +215,7 @@ Every backend starts the same thing: a container or VM that runs
 | `KIROCREW_RELAY_LEASE_HOSTS` | the server's host name, so the relay client's lease host check admits it |
 | `KIROCREW_SHARED_CREW_PREVIEW` | `1` for a team Crew |
 | `KIROCREW_HOME` | the Crew's data home on its persistent volume |
+| `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS` | the server's `embedding.allowed_origins`, space-separated; always set, empty when none |
 
 A profile's `env` is added to that table; its secret references are resolved
 only at delivery, and a profile cannot override a contract variable. A backend
@@ -260,13 +276,13 @@ value `GET /api/v1/me` returns); a program authenticates with
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/v1/info` | anyone | product name, sign-in providers, `hosted_ui` |
+| `GET /api/v1/info` | anyone | branding, sign-in providers, `hosted_ui` |
 | `GET /api/v1/me` | member | the member, their role and the CSRF value |
 | `GET /api/v1/crews` | member | Crews they own and Crews shared with them |
 | `POST /api/v1/crews` | member | create (`name`, `kind`, `profile_id`) |
 | `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename, delete |
 | `POST /api/v1/crews/{id}/start`, `/stop` | owner, admin, teammate (start only) | set `desired` |
-| `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew |
+| `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew; embedded with `embed_origin` |
 | `GET/POST /api/v1/crews/{id}/shares`, `DELETE .../shares/{share_id}` | owner, admin | list, add, remove |
 | `GET /api/v1/directory?q=` | member | people and groups to share with |
 | `GET /api/v1/profiles` | member | sandbox profiles |
@@ -306,15 +322,24 @@ in the browser that started it.
 Response shapes the portal codes against (`private_crews.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
-* `GET /api/v1/info` → `{product_name, accent_color, logo_url, providers:[{id,name}], dev_login, hosted_ui}`.
+* `GET /api/v1/info` → `{api_version, product_name, accent_color, logo_url,
+  short_name, lock_theme, hidden_surfaces, support_url, show_powered_by,
+  public_url, providers:[{id,name}], dev_login, hosted_ui}`, a text field `null`
+  when unset. It is public, so it carries cosmetic fields only and never an access
+  decision such as the embedding origins.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
   profile_id, desired, state, state_detail, connected, url, access, share_count,
   created_at, updated_at, last_activity_at}`, `access` being `owner`, `teammate` or
   `admin`; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
 * `POST /api/v1/crews/{id}/open` takes `{path?}` (starts with `/`, no `//`, no
-  `/_kiro/`, no control character) and answers `{url, crew}`, `url` being the Crew's
-  `/_kiro/relay/redeem?ticket=...`.
+  `/_kiro/`, no control character) and answers `{url, expires_in, crew}`, `url`
+  being the Crew's `/_kiro/relay/redeem?ticket=...`. An embedded open takes
+  `{embed_origin, component?, components?}` instead: `embed_origin` must be in
+  `embedding.allowed_origins` (403 `origin_not_allowed`; 400 `invalid_origin` when
+  malformed), `component` (default `chat`) is where it lands and `components` the
+  others it may reach; `component` or `components` without `embed_origin`, or
+  `path` with it, is 400. The audit row names the origin and components.
 * Shares: `{shares:[{id, grantee_type, grantee, label, created_at}]}`; a share is
   added with one of `member_id`, `email` or `group`.
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`.
@@ -324,6 +349,24 @@ that both registers the routes and generates `openapi.json`):
   --token <token>`. `GET /api/v1/admin/audit?before=&limit=` → `{entries,
   next_before}`. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
   default_profile}`.
+
+### Organization branding and embedding (`server.json`)
+
+`branding` carries `product_name`, `accent_color` (`#rrggbb`), `logo_url`
+(`https://` or a path on this server, never `//`), and the Crew's white-label
+fields `short_name`, `lock_theme`, `hidden_surfaces`, `support_url` (`https://`)
+and `show_powered_by`, each validated with the Crew's own white-label rule
+(`check_white_label_field`), so a value the server accepts is one every Crew
+accepts. Every key is optional and an older file reads as before. The portal
+uses them too: the logo, a support link in the sidebar and on the sign-in page,
+and a "powered by" credit when `show_powered_by` is on and the product is
+renamed.
+
+`embedding.allowed_origins` lists the consoles that may embed this server's
+Crews, validated by `kiro_crew.embedding.origins` (the Crew's own rule: scheme,
+host and port only, `https` unless loopback). It feeds the portal's
+`frame-ancestors`, the embedded `open`, the viewer leg's revocation check, and
+the launch contract.
 
 ### Assembly (`private_crews.server`)
 
@@ -345,7 +388,9 @@ seam each part codes against:
 
 Every `install` is `install(app, ctx) -> None`. Public-host responses get their
 security headers from one place (`content_security_policy`, with
-`default-src 'self'` and `frame-ancestors` from `frame_ancestors`), plus HSTS on an
+`default-src 'self'` and `frame-ancestors` from `frame_ancestors`: `'self'` plus
+`embedding.allowed_origins`, so a listed console can frame the portal's elements),
+plus HSTS on an
 `https://` server. Request bodies are capped at 1 MiB.
 
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,

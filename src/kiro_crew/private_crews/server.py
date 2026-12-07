@@ -144,9 +144,12 @@ def forwarded_client(
 
 
 def frame_ancestors(config: ServerConfig) -> str:
-    """Which pages may frame the portal: the CSP ``frame-ancestors`` source list."""
-    del config
-    return "'self'"
+    """Which pages may frame the portal: the CSP ``frame-ancestors`` source list.
+
+    ``'self'`` plus each exact console origin in ``embedding.allowed_origins``;
+    never a wildcard.
+    """
+    return " ".join(("'self'", *config.embedding.allowed_origins))
 
 
 def content_security_policy(config: ServerConfig) -> str:

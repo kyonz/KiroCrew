@@ -20,6 +20,11 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 from urllib.parse import urlsplit
 
+from kiro_crew.config.sections_white_label import (
+    WhiteLabelFieldError,
+    validate_white_label_patch,
+)
+from kiro_crew.embedding.origins import OriginError, normalize_origin_list
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 CONFIG_VERSION = 1
@@ -117,9 +122,33 @@ class SandboxProfile:
 
 @dataclass(frozen=True)
 class Branding:
+    """The organization's look, for the portal and for every Crew it hosts.
+
+    Cosmetic only: every field is public through ``GET /api/v1/info``, and
+    ``kirocrew private-crews join`` seeds each hosted Crew's
+    ``dashboard.white_label`` from it (``accent_color`` becomes ``theme_color``).
+    ``hidden_surfaces`` hides navigation entries; it is not a security control.
+    """
+
     product_name: str = DEFAULT_PRODUCT_NAME
     accent_color: str = ""
     logo_url: str = ""
+    short_name: str = ""
+    lock_theme: bool = False
+    hidden_surfaces: tuple[str, ...] = ()
+    support_url: str = ""
+    show_powered_by: bool = True
+
+
+@dataclass(frozen=True)
+class EmbeddingSettings:
+    """The consoles that may frame the portal and open a Crew component in an iframe.
+
+    Exact origins, the rule of ``kiro_crew.embedding.origins``. An access decision,
+    not a look, so it is never part of the public ``/api/v1/info``.
+    """
+
+    allowed_origins: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,6 +164,7 @@ class ServerConfig:
     trusted_proxies: tuple[str, ...] = ()
     hosted_ui: bool = True
     branding: Branding = Branding()
+    embedding: EmbeddingSettings = EmbeddingSettings()
     auth: AuthConfig = AuthConfig()
     profiles: tuple[SandboxProfile, ...] = ()
     default_profile: str = ""
@@ -451,21 +481,60 @@ def _profile(raw: object, index: int) -> SandboxProfile:
     )
 
 
+#: ``branding`` keys that follow the Crew's own ``dashboard.white_label`` rule.
+_WHITE_LABEL_BRANDING_KEYS = (
+    "short_name",
+    "lock_theme",
+    "hidden_surfaces",
+    "support_url",
+    "show_powered_by",
+)
+
+
+def _white_label_fields(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The white-label ``branding`` keys, checked by the rule a Crew applies to them."""
+    given = {key: data[key] for key in _WHITE_LABEL_BRANDING_KEYS if key in data}
+    try:
+        return validate_white_label_patch(given)
+    except WhiteLabelFieldError as exc:
+        raise ConfigError(f"branding.{exc.field}: {exc}") from None
+
+
 def _branding(raw: object) -> Branding:
     data = _obj(raw, "branding")
-    _known(data, "branding", ("product_name", "accent_color", "logo_url"))
+    _known(
+        data, "branding", ("product_name", "accent_color", "logo_url") + _WHITE_LABEL_BRANDING_KEYS
+    )
     accent = _text(data, "accent_color", "branding", limit=7)
     if accent and not _COLOR_RE.fullmatch(accent):
         raise ConfigError("branding.accent_color must be a #rrggbb color")
     logo = _text(data, "logo_url", "branding", limit=2048)
     if logo and not (logo.startswith("https://") or logo.startswith("/")):
         raise ConfigError("branding.logo_url must be https:// or a path on this server")
+    if logo.startswith("//"):
+        raise ConfigError("branding.logo_url must be https:// or a path on this server")
+    fields = _white_label_fields(data)
     return Branding(
         product_name=_text(data, "product_name", "branding", default=DEFAULT_PRODUCT_NAME, limit=64)
         or DEFAULT_PRODUCT_NAME,
         accent_color=accent,
         logo_url=logo,
+        short_name=fields.get("short_name", ""),
+        lock_theme=fields.get("lock_theme", False),
+        hidden_surfaces=tuple(fields.get("hidden_surfaces", ())),
+        support_url=fields.get("support_url", ""),
+        show_powered_by=fields.get("show_powered_by", True),
     )
+
+
+def _embedding(raw: object) -> EmbeddingSettings:
+    data = _obj(raw, "embedding")
+    _known(data, "embedding", ("allowed_origins",))
+    try:
+        origins = normalize_origin_list(data.get("allowed_origins", []))
+    except OriginError as exc:
+        raise ConfigError(f"embedding.allowed_origins: {exc}") from None
+    return EmbeddingSettings(allowed_origins=tuple(origins))
 
 
 def _trusted_proxies(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -488,6 +557,7 @@ _TOP_KEYS = (
     "trusted_proxies",
     "hosted_ui",
     "branding",
+    "embedding",
     "auth",
     "sandboxes",
     "limits",
@@ -549,6 +619,7 @@ def parse_config(raw: object, home: Path) -> ServerConfig:
         trusted_proxies=_trusted_proxies(data),
         hosted_ui=_bool(data, "hosted_ui", "config", True),
         branding=_branding(data.get("branding")),
+        embedding=_embedding(data.get("embedding")),
         auth=_auth(data.get("auth"), loopback=is_loopback_host(host)),
         profiles=profiles,
         default_profile=default_profile,
