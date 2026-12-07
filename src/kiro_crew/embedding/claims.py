@@ -207,7 +207,7 @@ def embed_refresh_kwargs(carried: Mapping[str, str], session_exp: float, now: fl
     """``generate_refresh_token`` keywords for the chain an embedded exchange opens.
 
     Empty for an ordinary session. For an embedded one: the carried claims, and a
-    lifetime no longer than the session itself, so the chain cannot extend it.
+    lifetime capped at the session's own, so the chain cannot extend it.
     """
     if not carried:
         return {}
