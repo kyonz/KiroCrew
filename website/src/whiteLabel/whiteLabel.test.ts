@@ -31,6 +31,7 @@ describe('readWhiteLabel', () => {
       hiddenSurfaces: ['schedule', 'artifacts'],
       supportUrl: 'https://help.example.test/crew',
       showPoweredBy: false,
+      mascot: true,
     })
   })
 
@@ -60,6 +61,12 @@ describe('readWhiteLabel', () => {
   it('credits the upstream unless the answer turns it off explicitly', () => {
     expect(readWhiteLabel({ show_powered_by: 'no' }).showPoweredBy).toBe(true)
     expect(readWhiteLabel({ show_powered_by: false }).showPoweredBy).toBe(false)
+  })
+
+  it('keeps the ghost mascot unless the answer turns it off explicitly', () => {
+    expect(readWhiteLabel({}).mascot).toBe(true)
+    expect(readWhiteLabel({ mascot: 'no' }).mascot).toBe(true)
+    expect(readWhiteLabel({ mascot: false }).mascot).toBe(false)
   })
 })
 

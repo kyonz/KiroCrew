@@ -14,7 +14,7 @@ import { readWhiteLabel, STOCK_WHITE_LABEL, type WhiteLabel } from '../whiteLabe
  *
  * `instanceLabel` is `dashboard.instance_label`, empty when unset.
  */
-interface Branding {
+export interface Branding {
   botName: string
   instanceLabel: string
   avatar: string
@@ -90,6 +90,18 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
         whiteLabel,
       }
     : { ...defaults, botName: getProductName(), instanceLabel: cachedLabel }
+  return <BrandingContext.Provider value={b}>{children}</BrandingContext.Provider>
+}
+
+/**
+ * Branding a host already holds, for a surface that is not a gateway's
+ * dashboard and so has no `GET /api/dashboard/branding` to read: the Private
+ * Shared Crews portal maps its server's `GET /api/v1/info` onto it. Every
+ * reader (`useBranding`, `useWhiteLabel`, the rail's brand row) then sees the
+ * host's name, logo and white label exactly as a gateway's would.
+ */
+export function BrandingValueProvider({ value, children }: { value: Partial<Branding>; children: ReactNode }) {
+  const b: Branding = { ...defaults, botName: getProductName(), ...value }
   return <BrandingContext.Provider value={b}>{children}</BrandingContext.Provider>
 }
 

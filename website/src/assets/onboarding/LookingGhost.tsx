@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { motion, useMotionValue, useSpring } from 'framer-motion'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useBranding } from '../../hooks/useBranding'
+import { useWhiteLabel } from '../../whiteLabel/useWhiteLabel'
 import bodyUrl from './looking-ghost-body.svg'
 import eyesUrl from './looking-ghost-eyes.svg'
 
@@ -31,7 +33,11 @@ export function LookingGhost({ size = 72 }: { size?: number }) {
   const ref = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile()
   const reducedMotion = useReducedMotion()
-  const still = isMobile || reducedMotion
+  // A white label with the mascot off keeps the accent disc and draws the
+  // product's initial on it instead of the ghost.
+  const { mascot } = useWhiteLabel()
+  const { botName } = useBranding()
+  const still = isMobile || reducedMotion || !mascot
   const eyeX = useMotionValue(0)
   const eyeY = useMotionValue(0)
   const x = useSpring(eyeX, EYE_SPRING)
@@ -61,6 +67,18 @@ export function LookingGhost({ size = 72 }: { size?: number }) {
     window.addEventListener('pointermove', onMove)
     return () => window.removeEventListener('pointermove', onMove)
   }, [still, size, eyeX, eyeY, x, y])
+  if (!mascot) {
+    return (
+      <div
+        className="grid place-items-center rounded-full font-semibold text-accent-fg"
+        style={{ width: size, height: size, background: 'var(--accent)', fontSize: Math.round(size * 0.42) }}
+        aria-hidden="true"
+        data-testid="looking-ghost-plain"
+      >
+        {botName.trim().slice(0, 1).toUpperCase()}
+      </div>
+    )
+  }
   return (
     <div
       ref={ref}

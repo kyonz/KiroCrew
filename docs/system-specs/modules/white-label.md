@@ -191,6 +191,10 @@ The dashboard reads the white label from two places and nowhere else:
   catalog (the About hero, the update rows, the default card author), which used
   to hardcode the stock name. `UPSTREAM_PRODUCT_NAME` stays the stock name
   whatever is set: it is only for attribution.
+- **A host without a gateway**, the Private Shared Crews portal, has no branding
+  route to read: it maps its own server's branding onto the same `Branding`
+  value with `BrandingValueProvider` (`website/src/hooks/useBranding.tsx`), so
+  every reader below sees it unchanged.
 - **After boot**, everything else, from `white_label` on
   `GET /api/dashboard/branding`, the `['branding']` query `BrandingProvider`
   already keeps. `useBranding().whiteLabel` exposes it (readers use
@@ -214,6 +218,7 @@ What each field does in the dashboard:
 | `support_url` | A support link in the About hero, and the target of the prerelease "report it" link there. The other tracker surfaces keep the feedback-tracker seam (`website/docs/extension-seams.md`). |
 | `show_powered_by` | With a product name set that is not the upstream one, the About hero shows `whiteLabel.powered_by` ("Powered by Kiro Crew"); off hides it. |
 | `theme_color` | Pre-boot only (the served `theme-color` meta and manifest). The dashboard shows it in the Branding preview. |
+| `mascot` | Not a gateway field: a gateway never sends it, so the dashboard always reads it on. A Private Shared Crews server's `branding.mascot` reaches it through the portal's `BrandingValueProvider` ([private-crews](private-crews.md), section 5). Off, `LookingGhost` draws the product's initial on its disc, and `FirstRunConfetti` and `OnboardingChapterShell`'s aside draw no ghosts. |
 
 ### Settings > Branding
 

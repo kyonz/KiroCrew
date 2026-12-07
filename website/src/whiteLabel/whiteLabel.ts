@@ -25,6 +25,8 @@ export interface WhiteLabelWire {
   hidden_surfaces?: string[]
   support_url?: string
   show_powered_by?: boolean
+  /** The ghost mascot; a Private Shared Crews server's `branding.mascot`. */
+  mascot?: boolean
   /** The organization manages some fields (a Crew hosted by Private Shared Crews). */
   managed?: boolean
   managed_fields?: string[]
@@ -46,6 +48,9 @@ export interface WhiteLabel {
   /** An absolute https URL, or "". */
   supportUrl: string
   showPoweredBy: boolean
+  /** Draw the Kiro ghost mascot (the onboarding aside, the looking ghost, the
+   *  first-run confetti). Off, those surfaces draw the product's plain mark. */
+  mascot: boolean
 }
 
 export const STOCK_WHITE_LABEL: WhiteLabel = Object.freeze({
@@ -59,6 +64,7 @@ export const STOCK_WHITE_LABEL: WhiteLabel = Object.freeze({
   hiddenSurfaces: Object.freeze([]) as readonly string[],
   supportUrl: '',
   showPoweredBy: true,
+  mascot: true,
 })
 
 /** The same nav-id shape the gateway validates (`hidden_surfaces`). */
@@ -122,6 +128,8 @@ export function readWhiteLabel(wire: unknown): WhiteLabel {
     supportUrl: isSupportUrl(supportUrl) ? supportUrl : '',
     // Default on: only an explicit false turns the credit off.
     showPoweredBy: w.show_powered_by !== false,
+    // Default on, like the credit: only an explicit false hides the ghosts.
+    mascot: w.mascot !== false,
   }
 }
 
