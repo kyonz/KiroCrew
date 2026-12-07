@@ -19972,6 +19972,55 @@
         "mode_hint": "Controlla ogni 6 ore e installa le nuove versioni quando l'app è inattiva. Gli aggiornamenti che chiedono nuove autorizzazioni aspettano te.",
         "save_failed": "Impossibile salvare l'impostazione di aggiornamento delle app.",
         "load_failed": "Impossibile caricare le impostazioni di aggiornamento delle app."
+      },
+      "brandingPanel": {
+        "owner_only": "Solo il proprietario di questa dashboard può cambiarne il marchio.",
+        "load_failed": "Impossibile caricare le impostazioni del marchio.",
+        "retry": "Riprova",
+        "identity_section": "Identità",
+        "identity_description": "Il nome e il link di assistenza che tutti vedono. Un nuovo nome compare in ogni titolo e messaggio dopo aver ricaricato la pagina.",
+        "product_name": "Nome del prodotto",
+        "product_name_hint": "Mostrato al posto del nome originale in titoli, menu e messaggi. Lascialo vuoto per mantenere il nome originale.",
+        "short_name": "Nome breve",
+        "short_name_hint": "Usato dove c’è poco spazio, come sotto l’icona di un’app installata. Se vuoto si usa il nome del prodotto.",
+        "support_url": "Link di assistenza",
+        "support_url_hint": "Dove Impostazioni > Informazioni manda chi ha bisogno di aiuto. Deve iniziare con https://.",
+        "theme_color": "Colore del marchio",
+        "theme_color_hint": "Colora la barra degli strumenti del browser e l’app installata. Un valore esadecimale a sei cifre come #0055aa.",
+        "color_swatch_label": "Campione del colore del marchio",
+        "saved": "Salvato",
+        "save_failed": "Impossibile salvare le impostazioni del marchio.",
+        "save": "Salva",
+        "too_long": "È più lungo di quanto il campo consenta.",
+        "control_chars": "Rimuovi gli a capo e gli altri caratteri di controllo.",
+        "support_url_invalid": "Inserisci un indirizzo completo che inizi con https://.",
+        "theme_color_invalid": "Inserisci un colore esadecimale a sei cifre come #0055aa.",
+        "assets_section": "Logo e icona del browser",
+        "assets_description": "PNG, JPEG, WebP o ICO, fino a {{size}}. I file SVG non sono accettati.",
+        "preview_section": "Anteprima",
+        "preview_description": "La scheda del browser e la riga del marchio nella barra laterale con queste impostazioni, comprese le modifiche non salvate.",
+        "preview_label": "Anteprima della scheda del browser e della riga del marchio nella barra laterale",
+        "appearance_section": "Aspetto",
+        "show_powered_by": "Cita {{upstream}}",
+        "show_powered_by_desc": "Finché è impostato un nome di prodotto personalizzato, Impostazioni > Informazioni mostra Basato su {{upstream}}.",
+        "lock_theme": "Blocca il tema",
+        "lock_theme_desc": "Tutti mantengono il tema e la modalità attuali, e i selettori del tema sono nascosti.",
+        "navigation_section": "Navigazione",
+        "navigation_description": "Nascondi le pagine che la tua organizzazione non usa. Una pagina nascosta esce dalla barra laterale e dalla ricerca, e il suo indirizzo apre la pagina iniziale. Questo non limita l’accesso: per quello usa i profili di governance.",
+        "hidden_pages": "Pagine nascoste",
+        "logo": "Logo",
+        "favicon": "Icona del browser",
+        "asset_preview_alt": "{{name}} attuale",
+        "no_asset": "Si usa l’immagine originale",
+        "upload": "Carica",
+        "replace": "Sostituisci",
+        "remove": "Rimuovi",
+        "remove_named": "Rimuovi {{name}}",
+        "asset_too_large": "Questo file supera {{size}}.",
+        "asset_wrong_type": "Usa un file PNG, JPEG, WebP o ICO.",
+        "upload_failed": "Impossibile caricare l’immagine.",
+        "remove_failed": "Impossibile rimuovere l’immagine.",
+        "no_reason": "Il gateway non ha indicato un motivo."
       }
     },
     "settingsPage": {
@@ -21330,6 +21379,10 @@
         "description": "Accedi a Kiro, cambia account o esci",
         "go_to": "Vai ad Account Kiro",
         "label": "Account Kiro"
+      },
+      "branding": {
+        "label": "Marchio",
+        "description": "Rinomina e personalizza il marchio di questa dashboard per la tua organizzazione"
       }
     },
     "secrets": {
@@ -22917,5 +22970,10 @@
     "task_optional": "Attività (facoltativa)",
     "type_task": "Scrivi un’attività per vedere cosa richiama.",
     "with_message": "Con questo messaggio"
+  },
+  "whiteLabel": {
+    "powered_by": "Basato su {{upstream}}",
+    "support_link": "Ottieni assistenza",
+    "theme_locked": "Il tuo amministratore ha impostato il tema di questa dashboard."
   }
 }

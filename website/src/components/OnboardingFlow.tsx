@@ -19,6 +19,7 @@ import { ROLE_SLUGS, TECH_SLUGS } from '../lib/profileOptions'
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../utils/safeStorage'
 
 import { i18nT } from '../i18n/t'
+import { ThemeLockedNotice, useThemeLocked } from '../whiteLabel/ThemeLockedNotice'
 import { useDocumentImeLatch, useImeGuard } from '../hooks/useImeGuard'
 import { ESCAPE_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer'
 import { escapeFromAnotherDialog } from './chat-input/escapeOwners'
@@ -246,6 +247,7 @@ export default function OnboardingFlow({
   } = useTheme()
   const [open, setOpen] = useState(initialOpen)
   const [step, setStep] = useState(() => (initialOpen ? resumedStep() : 1))
+  const themeLocked = useThemeLocked()
   // Step 1 is the look picker: ready the installed packs once it is idle.
   useThemeSheetsPrewarm(open && step === 1 ? prewarmThemeSheets : undefined)
   // The gateway's word, the one the chat's sign-in prompt reads, read only for the
@@ -658,6 +660,8 @@ export default function OnboardingFlow({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <LookPreview className="w-full shrink-0 sm:w-[52%]" />
         <div className="min-w-0 flex-1">
+        {/* A white label that locks the theme leaves only the glass switch here. */}
+        {themeLocked ? <ThemeLockedNotice /> : (
         <RadioChipGroup className="flex gap-1 border border-border rounded-[10px] p-1" style={{ background: 'var(--panel-strong)' }} ariaLabel={i18nT('components.onboardingFlow.mode_switch_label')}>
           {(['system', 'light', 'dark'] as const).map(m => (
             <button
@@ -675,6 +679,7 @@ export default function OnboardingFlow({
             </button>
           ))}
         </RadioChipGroup>
+        )}
 
         {/* The same Translucent panels switch as Settings -> Display -> View
             (`useLiquidGlass`, browser-local `mc-liquid-glass`): the glass/solid
@@ -686,6 +691,7 @@ export default function OnboardingFlow({
         </div>
         </div>
 
+        {!themeLocked && (<>
         <div className="mt-3 text-[11px] uppercase tracking-wide text-muted mb-1.5">
           {i18nT('components.onboardingFlow.color_theme')}
         </div>
@@ -707,6 +713,7 @@ export default function OnboardingFlow({
             </button>
           ))}
         </RadioChipGroup>
+        </>)}
       </OnboardingChapterShell>
     )
   }

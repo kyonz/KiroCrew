@@ -19972,6 +19972,55 @@
         "mode_hint": "Verifica a cada 6 horas e instala as versões novas quando o app está ocioso. Atualizações que pedem novas permissões esperam por você.",
         "save_failed": "Não foi possível salvar a configuração de atualização de apps.",
         "load_failed": "Não foi possível carregar as configurações de atualização de apps."
+      },
+      "brandingPanel": {
+        "owner_only": "Só o proprietário deste painel pode alterar a marca dele.",
+        "load_failed": "Não foi possível carregar as configurações de marca.",
+        "retry": "Tentar de novo",
+        "identity_section": "Identidade",
+        "identity_description": "O nome e o link de suporte que todos veem. Um nome novo aparece em todos os títulos e mensagens depois que a página recarrega.",
+        "product_name": "Nome do produto",
+        "product_name_hint": "Aparece no lugar do nome original em títulos, menus e mensagens. Deixe vazio para manter o nome original.",
+        "short_name": "Nome curto",
+        "short_name_hint": "Usado onde há pouco espaço, como abaixo do ícone de um app instalado. Vazio usa o nome do produto.",
+        "support_url": "Link de suporte",
+        "support_url_hint": "Para onde Configurações > Sobre manda quem precisa de ajuda. Deve começar com https://.",
+        "theme_color": "Cor da marca",
+        "theme_color_hint": "Colore a barra de ferramentas do navegador e o app instalado. Um valor hexadecimal de seis dígitos como #0055aa.",
+        "color_swatch_label": "Amostra da cor da marca",
+        "saved": "Salvo",
+        "save_failed": "Não foi possível salvar as configurações de marca.",
+        "save": "Salvar",
+        "too_long": "Isto é mais longo do que o campo permite.",
+        "control_chars": "Remova as quebras de linha e outros caracteres de controle.",
+        "support_url_invalid": "Digite um endereço completo que comece com https://.",
+        "theme_color_invalid": "Digite uma cor hexadecimal de seis dígitos como #0055aa.",
+        "assets_section": "Logotipo e ícone do navegador",
+        "assets_description": "PNG, JPEG, WebP ou ICO, até {{size}}. Arquivos SVG não são aceitos.",
+        "preview_section": "Pré-visualização",
+        "preview_description": "A aba do navegador e a linha de marca da barra lateral com estas configurações, incluindo alterações não salvas.",
+        "preview_label": "Pré-visualização da aba do navegador e da linha de marca da barra lateral",
+        "appearance_section": "Aparência",
+        "show_powered_by": "Mencionar {{upstream}}",
+        "show_powered_by_desc": "Enquanto houver um nome de produto personalizado, Configurações > Sobre mostra Desenvolvido com {{upstream}}.",
+        "lock_theme": "Bloquear o tema",
+        "lock_theme_desc": "Todos mantêm o tema e o modo atuais, e os seletores de tema ficam ocultos.",
+        "navigation_section": "Navegação",
+        "navigation_description": "Oculte as páginas que sua organização não usa. Uma página oculta sai da barra lateral e da busca, e o endereço dela abre a página inicial. Isso não restringe o acesso: para isso, use os perfis de governança.",
+        "hidden_pages": "Páginas ocultas",
+        "logo": "Logotipo",
+        "favicon": "Ícone do navegador",
+        "asset_preview_alt": "{{name}} atual",
+        "no_asset": "Usando a imagem original",
+        "upload": "Enviar",
+        "replace": "Substituir",
+        "remove": "Remover",
+        "remove_named": "Remover {{name}}",
+        "asset_too_large": "Este arquivo passa de {{size}}.",
+        "asset_wrong_type": "Use um arquivo PNG, JPEG, WebP ou ICO.",
+        "upload_failed": "Não foi possível enviar a imagem.",
+        "remove_failed": "Não foi possível remover a imagem.",
+        "no_reason": "O gateway não informou o motivo."
       }
     },
     "settingsPage": {
@@ -21330,6 +21379,10 @@
         "description": "Entre no Kiro, troque de conta ou saia",
         "go_to": "Ir para Conta Kiro",
         "label": "Conta Kiro"
+      },
+      "branding": {
+        "label": "Marca",
+        "description": "Renomeie e personalize a marca deste painel para sua organização"
       }
     },
     "secrets": {
@@ -22917,5 +22970,10 @@
     "task_optional": "Tarefa (opcional)",
     "type_task": "Digite uma tarefa para ver o que ela recupera.",
     "with_message": "Com esta mensagem"
+  },
+  "whiteLabel": {
+    "powered_by": "Desenvolvido com {{upstream}}",
+    "support_link": "Obter suporte",
+    "theme_locked": "O administrador definiu o tema deste painel."
   }
 }

@@ -30,6 +30,9 @@ import { LockedByPolicyBadge } from '../../components/settingRef/LockedByPolicyB
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 
 import { i18nT } from '../../i18n/t'
+import { getProductName } from '../../i18n'
+import { AboutWhiteLabelLine } from './AboutPanelWhiteLabel'
+import { useWhiteLabel } from '../../whiteLabel/useWhiteLabel'
 import { fmtDateTimeNumeric, fmtList, fmtPercent } from '../../i18n/format'
 import { feedbackTracker } from '../../feedbackTracker'
 import type { UpdateState } from '../../hooks/useUpdateSubscription'
@@ -180,6 +183,7 @@ export { AppAutoDownloadSwitch, GatewayAutoUpdateSwitch } from './AboutPanelUpda
 
 export function AboutPanel() {
   const { botName, avatar } = useBranding()
+  const whiteLabel = useWhiteLabel()
   const gatewayVersion = useAppSelector(s => s.dashboard.status?.version) || ''
   const buildBranch = useAppSelector(s => s.dashboard.status?.branch) || ''
   const buildCommit = useAppSelector(s => s.dashboard.status?.commit) || ''
@@ -531,7 +535,7 @@ export function AboutPanel() {
         <div className="flex flex-col gap-0.5 min-w-0">
           <span className="text-[13px] font-medium text-text flex items-center gap-1.5">
             <ArrowUp size={13} className="lucide-inline text-accent" />
-            {botName || 'Kiro Crew'} {updateState?.version || i18nT('pages.settings.aboutPanel.update_noun')}
+            {botName || getProductName()} {updateState?.version || i18nT('pages.settings.aboutPanel.update_noun')}
           </span>
           <span className="text-[12px] text-muted">
             {channel ? `${channel} channel` : i18nT('pages.settings.aboutPanel.update_noun')}
@@ -853,7 +857,7 @@ export function AboutPanel() {
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-[19px] font-extrabold tracking-tight text-text-strong">{botName || 'Kiro Crew'}</span>
+              <span className="text-[19px] font-extrabold tracking-tight text-text-strong">{botName || getProductName()}</span>
               <span className="text-[12px] font-mono font-semibold text-accent rounded-full px-2.5 py-0.5 border" style={ACCENT_TINT}
                     title={versionLanesDiffer ? i18nT('pages.settings.aboutPanel.app_lane_title') : undefined}
                     data-testid="about-version" data-setting-label={i18nT('pages.settings.aboutPanel.version_label')}>
@@ -924,6 +928,7 @@ export function AboutPanel() {
               )}
             </div>
             <div className="text-[12.5px] text-muted mt-1">{i18nT('pages.settings.aboutPanel.autonomous_agent_management_runs_locally_open_so')}</div>
+            <AboutWhiteLabelLine whiteLabel={whiteLabel} />
             {/* The gateway's own line, only when it is not the build the shell
                 badge above names. The branch and commit chips live here in that
                 case — they are gateway stamps, so beside the shell badge they
@@ -1037,7 +1042,7 @@ export function AboutPanel() {
                 i18nKey="pages.settings.aboutPanel.prerelease_report_prompt"
                 components={{
                   // eslint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label
-                  report: <a href={reportIssueUrl()} target="_blank" rel="noreferrer" className="text-accent hover:underline" />,
+                  report: <a href={whiteLabel.supportUrl || reportIssueUrl()} target="_blank" rel="noreferrer" className="text-accent hover:underline" />,
                 }}
               />
             </span>
@@ -1395,7 +1400,7 @@ export function AboutPanel() {
                 </div>
               )}
               <p className="text-sm text-muted">
-                {botName || 'Kiro Crew'} {i18nT('pages.settings.aboutPanel.checks_for_updates_automatically_you_can_also_ch')}
+                {botName || getProductName()} {i18nT('pages.settings.aboutPanel.checks_for_updates_automatically_you_can_also_ch')}
               </p>
               {status && <div className="text-[13px]">{status}</div>}
               {/* The followed lane has never published these bytes (the running

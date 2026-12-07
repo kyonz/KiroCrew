@@ -113,6 +113,7 @@ import { useLanguageGeneration } from './i18n/useLanguageGeneration'
 import { isAppNavId } from './appNotificationBadges'
 import { lazyPage, ConnectionsRedirect, McpRedirect, TasksRedirect, ChatRedirect, OrchestratedRedirect, TerminalRoute, ShareTargetRedirect } from './shell/routes'
 import { NAV_ITEMS } from './shell/nav/navItems'
+import { useHiddenSurfaceRoute } from './whiteLabel/useHiddenSurfaceRoute'
 import { RailHeaderGlyph } from './shell/nav/railChrome'
 import { AdaptiveMobileRail } from './shell/nav/adaptiveMobileRail'
 import { guideTarget } from './uiLocations/targetRegistry'
@@ -375,6 +376,8 @@ export { NavItem, NavBadge }
 // are drawn again, not mounted again.
 const MainRoutes = memo(function MainRoutes() {
   useLanguageGeneration()
+  // A surface the white label hides opens home instead of its page.
+  if (useHiddenSurfaceRoute()) return <Navigate to="/" replace />
   return (
     <Routes>
       <Route path="/chat/:slug?" element={<ErrorBoundary><ChatPage /></ErrorBoundary>} />
@@ -554,7 +557,8 @@ export default function App() {
         )
       }
       const settingsSurface = NAV_ITEMS.find(n => n.id === 'settings')!
-      const capabilitiesSurface = NAV_ITEMS.find(n => n.id === 'capabilities')!
+      // From the advertised list: the white label may hide Customize.
+      const capabilitiesSurface = advertisedNavItems.find(n => n.id === 'capabilities')
       const searchLabel = quickSearchLauncher
         ? i18nT('app.open_command_bar')
         : i18nT('app.search_sessions_files_and_commands')
@@ -636,7 +640,7 @@ export default function App() {
                 onClickOverride={() => { onActivate(); if (terminalPoppedOut) focusTerminalPopout(); else toggleBottomTerminal(getActiveSlotProject()) }}
               />
             )}
-            {railRow(capabilitiesSurface)}
+            {capabilitiesSurface && railRow(capabilitiesSurface)}
             {/* The capsule's quiet "Sign in to Kiro" segment, for the phone. A
                 plain guarded route with `replace`, like Settings below: closing
                 the drawer first would pop history after this push lands. */}

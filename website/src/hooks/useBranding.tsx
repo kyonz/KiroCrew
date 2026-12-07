@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../utils/safeStorage'
+import { getProductName } from '../i18n'
+import { readWhiteLabel, STOCK_WHITE_LABEL, type WhiteLabel } from '../whiteLabel/whiteLabel'
 
 /**
  * `directLocal` and `desktopLauncher` are the two halves of the gate on the
@@ -22,16 +24,25 @@ interface Branding {
    *  row in the Markdown panel's ⋯ menu (`MarkdownPanelHeader.tsx`); "" = not set. */
   remoteEditor: string
   remoteEditorHost: string
+  /** `dashboard.white_label`; the stock value until the branding read lands. */
+  whiteLabel: WhiteLabel
 }
 
+/** The stock avatar; the gateway serves the white-label logo here too, so a
+ *  white label only swaps it for its own cache-busted URL. */
+const STOCK_AVATAR = '/logo.png'
+
 const defaults: Branding = {
-  botName: 'Kiro Crew',
+  // Resolved per render instead (see `stockBotName`): a module constant would
+  // freeze the name before the runtime white label applies.
+  botName: '',
   instanceLabel: '',
-  avatar: '/logo.png',
+  avatar: STOCK_AVATAR,
   directLocal: false,
   desktopLauncher: false,
   remoteEditor: '',
   remoteEditorHost: '',
+  whiteLabel: STOCK_WHITE_LABEL,
 }
 const BrandingContext = createContext<Branding>(defaults)
 
@@ -66,18 +77,25 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     if (instanceLabel) safeSetItem(INSTANCE_LABEL_KEY, instanceLabel)
     else safeRemoveItem(INSTANCE_LABEL_KEY)
   }, [data, instanceLabel])
+  const whiteLabel = readWhiteLabel(data?.white_label)
   const b: Branding = data
     ? {
-        botName: data.bot_name || defaults.botName,
+        botName: data.bot_name || whiteLabel.productName || getProductName(),
         instanceLabel,
-        avatar: data.avatar || defaults.avatar,
+        avatar: (data.avatar && data.avatar !== STOCK_AVATAR ? data.avatar : '') || whiteLabel.logoUrl || STOCK_AVATAR,
         directLocal: !!data.direct_local,
         desktopLauncher: !!data.desktop_launcher,
         remoteEditor: data.remote_editor?.editor ?? '',
         remoteEditorHost: data.remote_editor?.host ?? '',
+        whiteLabel,
       }
-    : { ...defaults, instanceLabel: cachedLabel }
+    : { ...defaults, botName: getProductName(), instanceLabel: cachedLabel }
   return <BrandingContext.Provider value={b}>{children}</BrandingContext.Provider>
 }
 
-export const useBranding = () => useContext(BrandingContext)
+/** The branding in effect. Outside a `BrandingProvider` (a test, a pane) it is
+ *  the stock branding under the current product name. */
+export function useBranding(): Branding {
+  const b = useContext(BrandingContext)
+  return b.botName ? b : { ...b, botName: getProductName() }
+}

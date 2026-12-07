@@ -19060,6 +19060,55 @@
         "mode_hint": "每 6 小时检查一次，并在应用空闲时安装新版本。需要新权限的更新会等待你确认。",
         "save_failed": "无法保存应用更新设置。",
         "load_failed": "无法加载应用更新设置。"
+      },
+      "brandingPanel": {
+        "owner_only": "只有此仪表板的所有者可以更改其品牌。",
+        "load_failed": "无法加载品牌设置。",
+        "retry": "重试",
+        "identity_section": "标识",
+        "identity_description": "所有人看到的名称和支持链接。页面重新加载后，新名称会出现在每个标题和消息中。",
+        "product_name": "产品名称",
+        "product_name_hint": "在标题、菜单和消息中代替原有产品名称显示。留空则保留原有名称。",
+        "short_name": "简称",
+        "short_name_hint": "用于空间有限的地方，例如已安装应用图标下方的标签。留空则使用产品名称。",
+        "support_url": "支持链接",
+        "support_url_hint": "设置 > 关于 将需要帮助的人引导到这里。必须以 https:// 开头。",
+        "theme_color": "品牌颜色",
+        "theme_color_hint": "用于浏览器工具栏和已安装的应用。六位十六进制值，例如 #0055aa。",
+        "color_swatch_label": "品牌颜色样例",
+        "saved": "已保存",
+        "save_failed": "无法保存品牌设置。",
+        "save": "保存",
+        "too_long": "超出了此字段允许的长度。",
+        "control_chars": "请删除换行符和其他控制字符。",
+        "support_url_invalid": "请输入以 https:// 开头的完整地址。",
+        "theme_color_invalid": "请输入六位十六进制颜色，例如 #0055aa。",
+        "assets_section": "徽标和浏览器图标",
+        "assets_description": "PNG、JPEG、WebP 或 ICO，最大 {{size}}。不接受 SVG 文件。",
+        "preview_section": "预览",
+        "preview_description": "使用这些设置（包括尚未保存的更改）时的浏览器标签页和侧边栏品牌行。",
+        "preview_label": "浏览器标签页和侧边栏品牌行的预览",
+        "appearance_section": "外观",
+        "show_powered_by": "注明 {{upstream}}",
+        "show_powered_by_desc": "设置了自定义产品名称时，设置 > 关于 会显示由 {{upstream}} 提供支持。",
+        "lock_theme": "锁定主题",
+        "lock_theme_desc": "所有人保持当前主题和模式，主题选择器会被隐藏。",
+        "navigation_section": "导航",
+        "navigation_description": "隐藏你的组织不使用的页面。隐藏的页面会从侧边栏和搜索中移除，其地址会打开主页。这不会限制访问：如需限制，请使用治理配置文件。",
+        "hidden_pages": "隐藏的页面",
+        "logo": "徽标",
+        "favicon": "浏览器图标",
+        "asset_preview_alt": "当前{{name}}",
+        "no_asset": "正在使用默认图片",
+        "upload": "上传",
+        "replace": "替换",
+        "remove": "移除",
+        "remove_named": "移除{{name}}",
+        "asset_too_large": "此文件超过 {{size}}。",
+        "asset_wrong_type": "请使用 PNG、JPEG、WebP 或 ICO 文件。",
+        "upload_failed": "无法上传图片。",
+        "remove_failed": "无法移除图片。",
+        "no_reason": "网关未给出原因。"
       }
     },
     "settingsPage": {
@@ -20348,6 +20397,10 @@
         "description": "登录 Kiro、切换账户或退出登录",
         "go_to": "前往 Kiro 账户",
         "label": "Kiro 账户"
+      },
+      "branding": {
+        "label": "品牌",
+        "description": "为你的组织重命名此仪表板并更换品牌"
       }
     },
     "secrets": {
@@ -21907,5 +21960,10 @@
     "task_optional": "任务（可选）",
     "type_task": "输入任务即可查看会召回什么。",
     "with_message": "随这条消息"
+  },
+  "whiteLabel": {
+    "powered_by": "由 {{upstream}} 提供支持",
+    "support_link": "获取支持",
+    "theme_locked": "管理员已为此仪表板设定主题。"
   }
 }

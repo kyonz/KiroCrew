@@ -19060,6 +19060,55 @@
         "mode_hint": "6 時間ごとに確認し、アプリがアイドル状態になったら新しいバージョンをインストールします。新しい権限を求める更新はあなたの確認を待ちます。",
         "save_failed": "アプリの更新設定を保存できませんでした。",
         "load_failed": "アプリの更新設定を読み込めませんでした。"
+      },
+      "brandingPanel": {
+        "owner_only": "このダッシュボードのブランディングを変更できるのはオーナーだけです。",
+        "load_failed": "ブランディング設定を読み込めませんでした。",
+        "retry": "再試行",
+        "identity_section": "アイデンティティ",
+        "identity_description": "全員に表示される名前とサポートリンクです。新しい名前は、ページを再読み込みするとすべてのタイトルとメッセージに表示されます。",
+        "product_name": "製品名",
+        "product_name_hint": "タイトル、メニュー、メッセージで標準の製品名の代わりに表示されます。標準の名前のままにするには空欄にしてください。",
+        "short_name": "短い名前",
+        "short_name_hint": "インストールしたアプリのアイコンの下など、スペースが限られる場所で使います。空欄なら製品名を使います。",
+        "support_url": "サポートリンク",
+        "support_url_hint": "設定 > バージョン情報 からヘルプを求める人の案内先です。https:// で始まる必要があります。",
+        "theme_color": "ブランドカラー",
+        "theme_color_hint": "ブラウザーのツールバーとインストールしたアプリの色です。#0055aa のような 6 桁の 16 進値です。",
+        "color_swatch_label": "ブランドカラーの見本",
+        "saved": "保存しました",
+        "save_failed": "ブランディング設定を保存できませんでした。",
+        "save": "保存",
+        "too_long": "この欄に入力できる長さを超えています。",
+        "control_chars": "改行やその他の制御文字を削除してください。",
+        "support_url_invalid": "https:// で始まる完全なアドレスを入力してください。",
+        "theme_color_invalid": "#0055aa のような 6 桁の 16 進カラーを入力してください。",
+        "assets_section": "ロゴとブラウザーアイコン",
+        "assets_description": "PNG、JPEG、WebP、ICO で、{{size}} まで。SVG ファイルは使えません。",
+        "preview_section": "プレビュー",
+        "preview_description": "未保存の変更も含め、この設定でのブラウザーのタブとサイドバーのブランド行です。",
+        "preview_label": "ブラウザーのタブとサイドバーのブランド行のプレビュー",
+        "appearance_section": "外観",
+        "show_powered_by": "{{upstream}} を表記",
+        "show_powered_by_desc": "独自の製品名を設定している間、設定 > バージョン情報 に {{upstream}} で動作 と表示します。",
+        "lock_theme": "テーマを固定",
+        "lock_theme_desc": "全員が現在のテーマとモードのままになり、テーマの選択肢は表示されません。",
+        "navigation_section": "ナビゲーション",
+        "navigation_description": "組織で使わないページを非表示にします。非表示のページはサイドバーと検索から消え、そのアドレスはホームページを開きます。これはアクセス制限ではありません。制限するにはガバナンスプロファイルを使ってください。",
+        "hidden_pages": "非表示のページ",
+        "logo": "ロゴ",
+        "favicon": "ブラウザーアイコン",
+        "asset_preview_alt": "現在の{{name}}",
+        "no_asset": "標準の画像を使用中",
+        "upload": "アップロード",
+        "replace": "置き換え",
+        "remove": "削除",
+        "remove_named": "{{name}}を削除",
+        "asset_too_large": "このファイルは {{size}} を超えています。",
+        "asset_wrong_type": "PNG、JPEG、WebP、ICO のいずれかのファイルを使ってください。",
+        "upload_failed": "画像をアップロードできませんでした。",
+        "remove_failed": "画像を削除できませんでした。",
+        "no_reason": "ゲートウェイは理由を返しませんでした。"
       }
     },
     "settingsPage": {
@@ -20348,6 +20397,10 @@
         "description": "Kiro へのサインイン、アカウントの切り替え、サインアウト",
         "go_to": "Kiro アカウントへ移動",
         "label": "Kiro アカウント"
+      },
+      "branding": {
+        "label": "ブランディング",
+        "description": "このダッシュボードの名前とブランドを組織に合わせて変更します"
       }
     },
     "secrets": {
@@ -21907,5 +21960,10 @@
     "task_optional": "タスク（任意）",
     "type_task": "タスクを入力すると、呼び出される内容が表示されます。",
     "with_message": "このメッセージで"
+  },
+  "whiteLabel": {
+    "powered_by": "{{upstream}} で動作",
+    "support_link": "サポートを受ける",
+    "theme_locked": "このダッシュボードのテーマは管理者が設定しています。"
   }
 }

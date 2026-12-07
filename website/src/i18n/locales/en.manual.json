@@ -10739,6 +10739,55 @@
         "badge_installed": "Installed",
         "read_all_notes": "Read all notes",
         "lts_note": "This install is on the LTS line. LTS has its own version numbers and updates only from the LTS channel, so open-source releases with higher numbers are a separate line, not updates for it. This build carries no release notes for LTS versions."
+      },
+      "brandingPanel": {
+        "owner_only": "Only the owner of this dashboard can change its branding.",
+        "load_failed": "Couldn't load the branding settings.",
+        "retry": "Try again",
+        "identity_section": "Identity",
+        "identity_description": "The name and support link people see. A new name appears in every title and message after the page reloads.",
+        "product_name": "Product name",
+        "product_name_hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
+        "short_name": "Short name",
+        "short_name_hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
+        "support_url": "Support link",
+        "support_url_hint": "Where Settings > About sends people for help. It must start with https://.",
+        "theme_color": "Brand color",
+        "theme_color_hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
+        "color_swatch_label": "Brand color sample",
+        "saved": "Saved",
+        "save_failed": "Couldn't save the branding settings.",
+        "save": "Save",
+        "too_long": "This is longer than the field allows.",
+        "control_chars": "Remove the line breaks and other control characters.",
+        "support_url_invalid": "Enter a full address that starts with https://.",
+        "theme_color_invalid": "Enter a six-digit hex color such as #0055aa.",
+        "assets_section": "Logo and browser icon",
+        "assets_description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
+        "preview_section": "Preview",
+        "preview_description": "The browser tab and the sidebar's brand row with these settings, including changes you have not saved.",
+        "preview_label": "Preview of the browser tab and sidebar brand row",
+        "appearance_section": "Appearance",
+        "show_powered_by": "Credit {{upstream}}",
+        "show_powered_by_desc": "While a custom product name is set, Settings > About shows Powered by {{upstream}}.",
+        "lock_theme": "Lock the theme",
+        "lock_theme_desc": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
+        "navigation_section": "Navigation",
+        "navigation_description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that.",
+        "hidden_pages": "Hidden pages",
+        "logo": "Logo",
+        "favicon": "Browser icon",
+        "asset_preview_alt": "Current {{name}}",
+        "no_asset": "Using the stock image",
+        "upload": "Upload",
+        "replace": "Replace",
+        "remove": "Remove",
+        "remove_named": "Remove {{name}}",
+        "asset_too_large": "This file is larger than {{size}}.",
+        "asset_wrong_type": "Use a PNG, JPEG, WebP or ICO file.",
+        "upload_failed": "Couldn't upload the image.",
+        "remove_failed": "Couldn't remove the image.",
+        "no_reason": "The gateway gave no reason."
       }
     },
     "developer": {
@@ -11416,6 +11465,10 @@
       "connections": {
         "label": "Connections",
         "description": "Connect official services and set up their OAuth apps"
+      },
+      "branding": {
+        "label": "Branding",
+        "description": "Rename and rebrand this dashboard for your organization"
       }
     }
   },
@@ -12690,5 +12743,10 @@
     "task_optional": "Task (optional)",
     "type_task": "Type a task to see what it recalls.",
     "with_message": "With this message"
+  },
+  "whiteLabel": {
+    "powered_by": "Powered by {{upstream}}",
+    "support_link": "Get support",
+    "theme_locked": "Your administrator has set the theme for this dashboard."
   }
 }
