@@ -291,9 +291,9 @@ def test_a_ticket_is_spent_once_and_only_for_its_crew(store: Store) -> None:
 
 def test_a_registration_token_registers_one_runner(store: Store) -> None:
     admin = _member(store, "ana", admin=True)
-    token = store.create_registration_token(admin.id, ("gpu",), 600)
+    token = store.create_registration_token(admin.id, ("gpu", "linux"), 600)
     runner, secret = store.register_runner(token, name="r1", labels=("linux",), capacity=4, info={})
-    assert runner.labels == ("gpu", "linux")
+    assert runner.labels == ("linux",)
     assert store.runner_for_token(secret).id == runner.id
     with pytest.raises(StoreError):
         store.register_runner(token, name="r2", labels=(), capacity=1, info={})

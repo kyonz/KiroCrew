@@ -374,7 +374,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"a registration token (pcreg_...) or runner token; or set {TOKEN_ENV}",
     )
     parser.add_argument("--name", default=platform.node() or "runner", help="this runner's name")
-    parser.add_argument("--labels", default="", help="comma-separated labels profiles can ask for")
+    parser.add_argument(
+        "--labels",
+        default="",
+        help="comma-separated labels profiles can ask for, each one the registration token grants",
+    )
     parser.add_argument(
         "--capacity",
         type=int,

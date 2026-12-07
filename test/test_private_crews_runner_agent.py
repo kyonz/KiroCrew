@@ -214,7 +214,7 @@ async def test_the_agent_registers_runs_stops_and_deletes_a_container(
 ) -> None:
     async with Server(tmp_path) as server:
         state_dir = tmp_path / "runner"
-        token = server.store.create_registration_token(server.owner.id, (), 3600)
+        token = server.store.create_registration_token(server.owner.id, ("site-a",), 3600)
         agent = _agent(server, state_dir, token, ContainerEngine("docker", state_dir))
         async with aiohttp.ClientSession() as http:
             await agent.register(http)
@@ -264,7 +264,9 @@ async def test_the_agent_registers_runs_stops_and_deletes_a_container(
             await agent.cycle(http, wait=0)
             volume = [r["argv"] for r in _records(fake_docker) if r["argv"][0] == "volume"]
             assert volume == [["volume", "rm", "-f", f"{name}-data"]]
-            removed = [r["argv"] for r in _records(fake_docker) if r["argv"][:2] == ["network", "rm"]]
+            removed = [
+                r["argv"] for r in _records(fake_docker) if r["argv"][:2] == ["network", "rm"]
+            ]
             assert removed == [["network", "rm", f"{name}-net"]]
 
         # A restart reuses the stored identity; the spent registration token is not sent.
@@ -372,7 +374,7 @@ async def test_the_process_engine_runs_join_under_its_own_data_home(
             encoding="utf-8",
         )
         engine = ProcessEngine(state_dir, join_command=[sys.executable, str(script)])
-        token = server.store.create_registration_token(server.owner.id, (), 3600)
+        token = server.store.create_registration_token(server.owner.id, ("site-a",), 3600)
         monkeypatch.setenv("PC_TEST_RUNNER_GITHUB_TOKEN", "ghp_runner_only")
         agent = _agent(server, state_dir, token, engine, isolation="process")
         async with aiohttp.ClientSession() as http:

@@ -1317,7 +1317,11 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         capacity: int,
         info: dict[str, Any],
     ) -> tuple[Runner, str]:
-        """Spend a registration token on a new runner; its own token, shown once."""
+        """Spend a registration token on a new runner; its own token, shown once.
+
+        The runner holds ``labels`` when it names some, else the token's; every
+        label it names must be one the token grants.
+        """
         digest = ids.secret_digest(registration_token)
         now = self.clock()
         secret = ids.new_secret(ids.RUNNER_TOKEN_PREFIX)
@@ -1330,8 +1334,18 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
             ).fetchone()
             if row is None:
                 raise StoreError("registration_refused", "the registration token is not valid")
+            # The token's labels are what an admin granted: a runner takes them, or
+            # names some of them, never one more, because a label decides which
+            # Crews, and so whose launch secrets, the runner is sent.
+            granted = {str(x) for x in _loads(row["labels_json"], [])}
+            extra = set(labels) - granted
+            if extra:
+                raise StoreError(
+                    "labels_not_allowed",
+                    "the registration token does not grant the labels " + ", ".join(sorted(extra)),
+                )
             db.execute("UPDATE registration_tokens SET used_at = ? WHERE digest = ?", (now, digest))
-            merged = sorted(set(labels) | {str(x) for x in _loads(row["labels_json"], [])})
+            merged = sorted(set(labels) or granted)
             db.execute(
                 "INSERT INTO runners (id, name, labels_json, digest, capacity, info_json,"
                 " created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

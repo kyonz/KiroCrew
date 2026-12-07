@@ -748,10 +748,10 @@ async def test_runner_registration_list_and_removal(tmp_path: Path) -> None:
             f"kirocrew private-crews runner --server {PUBLIC_URL} --token {body['token']}"
         )
         runner, _secret = e.ctx.store.register_runner(
-            body["token"], name="box-1", labels=("linux",), capacity=2, info={}
+            body["token"], name="box-1", labels=(), capacity=2, info={}
         )
         _s, listed, _h = await admin.get("/api/v1/admin/runners")
-        assert listed["runners"][0]["labels"] == ["eu-1", "gpu", "linux"]
+        assert listed["runners"][0]["labels"] == ["eu-1", "gpu"]
         assert listed["runners"][0]["online"] is True and listed["runners"][0]["load"] == 0
         e.clock.now += 121
         _s, listed, _h = await admin.get("/api/v1/admin/runners")

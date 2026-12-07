@@ -143,7 +143,7 @@ class World:
         status, body = await self.post(
             REGISTER_PATH,
             {
-                "registration_token": self.registration(),
+                "registration_token": self.registration(tuple(x.lower() for x in labels)),
                 "name": name,
                 "labels": labels,
                 "capacity": capacity,
@@ -181,14 +181,25 @@ def _model_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PC_TEST_RUNNER_BOT", BOT_KEY)
 
 
+async def test_a_runner_takes_only_the_labels_its_token_grants(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        token = world.registration(("dev",))
+        body = {"registration_token": token, "name": "box-1", "labels": ["dev", "prod"]}
+        status, answer = await world.post(REGISTER_PATH, {**body, "capacity": 1})
+        assert status == 403 and answer["error"]["code"] == "labels_not_allowed"
+        # The refusal spends nothing; naming no labels takes the token's.
+        status, answer = await world.post(REGISTER_PATH, {**body, "labels": [], "capacity": 1})
+        assert status == 200 and answer["labels"] == ["dev"]
+
+
 async def test_a_registration_token_registers_one_runner_and_is_audited(tmp_path: Path) -> None:
     async with World(tmp_path) as world:
-        token = world.registration(("site-a",))
+        token = world.registration(("gpu", "site-a"))
         body = {"registration_token": token, "name": "box-1", "labels": ["GPU"], "capacity": 3}
         status, answer = await world.post(REGISTER_PATH, body)
         assert status == 200
         assert answer["runner_token"].startswith("pcr_")
-        assert answer["labels"] == ["gpu", "site-a"]
+        assert answer["labels"] == ["gpu"]
         assert answer["capacity"] == 3
         runner = world.store.runner_for_token(answer["runner_token"])
         assert runner is not None and runner.name == "box-1"

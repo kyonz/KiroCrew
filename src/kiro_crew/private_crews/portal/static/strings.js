@@ -210,7 +210,7 @@ const catalog = {
   'runners.subtitle': 'Machines your organization runs to host Crews. A runner registers once with a one-time token, then picks up work.',
   'runners.register': 'Register runner',
   'runners.labels': 'Labels',
-  'runners.labels_hint': 'Comma-separated. A profile sends Crews only to runners carrying all of its labels.',
+  'runners.labels_hint': 'Comma-separated. The runner carries these, never a label you did not grant. A profile sends Crews only to runners carrying all of its labels.',
   'runners.labels_placeholder': 'e.g. gpu, eu-west',
   'runners.create_token': 'Create registration token',
   'runners.command_title': 'Run this on the new machine',
