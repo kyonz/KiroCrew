@@ -45,13 +45,17 @@ def install(app: web.Application, ctx: ServerContext) -> None:
     queue = RunnerQueue()
     backends = build_backends(ctx, queue)
     orchestrator = SandboxOrchestrator(ctx, backends)
-    ctx.orchestrator = orchestrator
+    # A context that already names an orchestrator (a test's fake) keeps it; the
+    # runner API still serves, so runners can register against it.
+    if ctx.orchestrator is None:
+        ctx.orchestrator = orchestrator
     ctx.extras[__name__] = {"queue": queue, "backends": backends}
     app[ORCHESTRATOR_KEY] = orchestrator
     RunnerApi(ctx, queue).install(app)
 
     async def on_startup(_app: web.Application) -> None:
-        orchestrator.begin()
+        if ctx.orchestrator is orchestrator:
+            orchestrator.begin()
 
     async def on_cleanup(_app: web.Application) -> None:
         await orchestrator.close()

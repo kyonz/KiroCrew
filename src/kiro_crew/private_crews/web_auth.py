@@ -438,7 +438,11 @@ async def dev_login(request: web.Request) -> web.StreamResponse:
         provider=DEV_PROVIDER,
         issuer=ctx.config.public_url,
         identity=identity,
-        make_admin=email in ctx.config.auth.admins,
+        # A local trial that names no admins has nobody to promote the first
+        # person, so while no active admin exists the developer sign-in makes
+        # one. Dev sign-in is loopback-only (config refuses it elsewhere).
+        make_admin=email in ctx.config.auth.admins
+        or (not ctx.config.auth.admins and not await ctx.store.call(ctx.store.has_active_admin)),
         next_path=safe_next(str(form.get("next", "")) or None),
     )
 

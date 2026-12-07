@@ -50,9 +50,10 @@ def install(
 ) -> RelayHubImpl:
     """Register the relay's routes, its first middleware and its shutdown on ``app``.
 
-    :func:`crew_host_middleware` goes first, so a request for a Crew's host name is
-    relayed before any other layer reads it; a server that assembles its own
-    middleware list puts it first itself.
+    :func:`crew_host_middleware` is appended to the middlewares registered so far,
+    so it runs before every layer added after this call: on a bare app it is the
+    first, and the server assembly installs the relay right after its front
+    layer (the Host check and trusted-proxy handling), ahead of sign-in.
     """
     if CONTEXT_KEY not in app:
         app[CONTEXT_KEY] = ctx
@@ -64,7 +65,7 @@ def install(
     app.router.add_get(KEY_SET_PATH, _key_set)
     lease_service.install(app)
     if crew_host_middleware not in app.middlewares:
-        app.middlewares.insert(0, crew_host_middleware)
+        app.middlewares.append(crew_host_middleware)
 
     async def _close_host_connections(_app: web.Application) -> None:
         await hub.close_all()

@@ -91,7 +91,8 @@ async def test_a_crew_host_never_reaches_the_portal(tmp_path: Path) -> None:
         crew_host = Browser(client, host=f"{ENDPOINT}.crews.localhost:8443")
         for path in ("/api/v1/info", "/auth/login", "/.well-known/jwks.json"):
             status, body, headers = await crew_host.get(path)
-            assert status == 404 and body == "Not found."
+            # The viewer leg answers for an endpoint no Crew holds.
+            assert status == 404 and body["error"]["code"] == "crew_not_found"
             assert "Content-Security-Policy" not in headers
 
 
@@ -371,3 +372,14 @@ def test_the_access_log_never_carries_a_query(caplog: pytest.LogCaptureFixture) 
 
 def test_tls_is_off_without_a_certificate(tmp_path: Path) -> None:
     assert server.tls_context(make_ctx(tmp_path).config) is None
+
+
+@pytest.mark.asyncio
+async def test_dev_sign_in_makes_the_first_person_an_admin_only(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path, auth={"dev_login": True})
+    async with running(ctx) as client:
+        for email in ("first@corp.example", "second@corp.example"):
+            browser = Browser(client)
+            await browser.dev_login(email)
+        roles = {m.email: m.role for m in ctx.store.members()}
+    assert roles == {"first@corp.example": "admin", "second@corp.example": "member"}

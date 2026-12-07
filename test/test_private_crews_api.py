@@ -67,8 +67,10 @@ async def env(tmp_path: Path, **over: Any) -> AsyncIterator[Env]:
     orchestrator = FakeOrchestrator(ctx)
     hub = FakeHub()
     ctx.orchestrator = orchestrator
-    ctx.hub = hub
     async with running(ctx) as client:
+        # The relay part installs its own hub; the API reads ctx.hub per request,
+        # so the fake replaces it once the app is built.
+        ctx.hub = hub
         yield Env(ctx, client, orchestrator, hub, clock)
 
 

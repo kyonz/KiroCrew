@@ -608,6 +608,12 @@ class Store:
         )
         return [_member(r) for r in rows]
 
+    def has_active_admin(self) -> bool:
+        return (
+            self._one("SELECT 1 FROM members WHERE role = 'admin' AND status = 'active' LIMIT 1")
+            is not None
+        )
+
     def member_count(self) -> int:
         row = self._one("SELECT COUNT(*) AS n FROM members")
         return int(row["n"]) if row else 0
