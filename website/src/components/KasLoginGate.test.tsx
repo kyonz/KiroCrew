@@ -851,6 +851,23 @@ describe('KasLoginGate', () => {
     expect(prompt).toContain('invalid_start_url')
   })
 
+  it.each([
+    [403, 'sign_in_owner_only', "Only this Crew's owner can sign it in", "You use the owner's sign-in."],
+    [409, 'sign_in_managed_by_server', "This Crew uses your organization's Kiro sign-in", 'Nobody signs in to Kiro inside it.'],
+  ])('a hosted Crew\'s %i %s says who may sign in, not that the connection failed', async (status, code, headline, line) => {
+    const detail = 'gateway English'
+    kasLoginBeginDevice.mockRejectedValueOnce(new ApiError(status, detail, JSON.stringify({ error: detail, code })))
+    renderWithProviders(<KasLoginEmbedded renderAuthenticated={() => null} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Builder ID/ }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(headline)
+    expect(alert).toHaveTextContent(line)
+    expect(alert).not.toHaveTextContent(detail)
+    expect(alert).not.toHaveTextContent('Check your connection')
+    // The agent cannot change who owns the Crew, so it is not offered.
+    expect(within(alert).queryByRole('button', { name: 'Ask the agent' })).toBeNull()
+  })
+
   describe('company SSO in German', () => {
     afterEach(async () => {
       await act(async () => { await i18next.changeLanguage('en') })

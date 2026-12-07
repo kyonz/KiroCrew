@@ -481,6 +481,12 @@ function Chooser({
   const eitherBad = beginErrorCode === 'start_url_or_region_rejected'
   const startUrlBad = eitherBad || beginErrorCode === 'invalid_start_url'
   const regionBad = eitherBad || beginErrorCode === 'invalid_region'
+  // A hosted Crew's refusal says who may sign in, not that the connection failed.
+  // Its words come from the catalog, and the agent cannot change it, so the
+  // agent is not offered under it.
+  const ownerOnly = beginErrorCode === 'sign_in_owner_only'
+  const serverManaged = beginErrorCode === 'sign_in_managed_by_server'
+  const notYours = ownerOnly || serverManaged
   const chrome = useChrome()
   return (
     <ViewShell
@@ -665,17 +671,27 @@ function Chooser({
       <ErrorNotice
         id={SSO_ERROR_ID}
         className={chrome.card ? 'mt-3 max-w-lg' : 'mt-4 max-w-md'}
-        askAgent={chrome.card && !ssoOpen}
+        askAgent={chrome.card && !ssoOpen && !notYours}
         title={
-          eitherBad
-            ? i18nT('components.kasLogin.sso_start_url_or_region_invalid')
-            : regionBad
-              ? i18nT('components.kasLogin.sso_region_invalid')
-              : startUrlBad
-                ? i18nT('components.kasLogin.sso_start_url_invalid')
-                : i18nT('components.kasLogin.could_not_start_sign_in')
+          ownerOnly
+            ? i18nT('components.kasLogin.sign_in_not_yours')
+            : serverManaged
+              ? i18nT('components.kasLogin.sign_in_managed_by_server')
+              : eitherBad
+              ? i18nT('components.kasLogin.sso_start_url_or_region_invalid')
+              : regionBad
+                ? i18nT('components.kasLogin.sso_region_invalid')
+                : startUrlBad
+                  ? i18nT('components.kasLogin.sso_start_url_invalid')
+                  : i18nT('components.kasLogin.could_not_start_sign_in')
         }
-        message={ssoRefusalText(beginErrorCode, beginErrorReason) || beginError || null}
+        message={
+          ownerOnly
+            ? i18nT('components.kasLogin.sign_in_not_yours_detail')
+            : serverManaged
+              ? i18nT('components.kasLogin.sign_in_managed_by_server_detail')
+              : ssoRefusalText(beginErrorCode, beginErrorReason) || beginError || null
+        }
         report={beginErrorReport}
         testId="kas-login-begin-error"
       />

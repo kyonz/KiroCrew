@@ -201,7 +201,9 @@ works on the owner's sign-in and cannot start, replace or sign out the Kiro sign
 (403 `sign_in_owner_only`) or store a harness key (403 `harness_key_not_allowed`).
 On a Crew that runs on a service account the Kiro identity is the organization's:
 nobody signs in to Kiro inside it (409 `sign_in_managed_by_server`); its owner can
-still store a harness key.
+still store a harness key. The Kiro sign-in card words each refusal from its
+catalog ("Only this Crew's owner can sign it in"; "This Crew uses your
+organization's Kiro sign-in") and does not offer the agent, which cannot change it.
 
 **What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
 (`supported`, the offered `methods`, and a `reason`: `local_browser_only`,

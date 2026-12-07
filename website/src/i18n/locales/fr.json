@@ -4326,7 +4326,11 @@
       "card_intro": "Kiro Agent et les autres fonctions de Kiro s’exécutent avec ce compte Kiro, quel que soit le harness de l’agent utilisé. Kiro CLI garde sa propre connexion kiro-cli, donc te connecter ici ne la change pas.",
       "previous_sign_in_not_removed": "Connecté, mais la connexion précédente n’a pas pu être supprimée",
       "previous_sign_in_not_removed_body": "Le nouveau compte est enregistré, mais celui que vous quittiez est toujours là et reste prioritaire. Déconnectez-vous de celui-ci, puis vérifiez la connexion affichée ici.",
-      "use_another_way": "Utiliser un autre moyen"
+      "use_another_way": "Utiliser un autre moyen",
+      "sign_in_not_yours": "Seul le propriétaire de cette Crew peut la connecter",
+      "sign_in_managed_by_server": "Cette Crew utilise la connexion Kiro de votre organisation",
+      "sign_in_not_yours_detail": "Vous utilisez la connexion du propriétaire. Demandez-lui si elle doit changer.",
+      "sign_in_managed_by_server_detail": "Personne ne se connecte à Kiro à l'intérieur. Un administrateur choisit l'identité avec laquelle elle s'exécute."
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "Copier la commande de connexion",

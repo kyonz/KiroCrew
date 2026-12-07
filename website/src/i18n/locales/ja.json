@@ -4156,7 +4156,11 @@
       "card_intro": "Kiro Agent やその他の Kiro の機能は、どのエージェントハーネスを使っていてもこの Kiro アカウントとして動作します。Kiro CLI は独自の kiro-cli ログインを使い続けるため、ここでサインインしても変わりません。",
       "previous_sign_in_not_removed": "サインインしましたが、以前のサインインを削除できませんでした",
       "previous_sign_in_not_removed_body": "新しいアカウントは保存されましたが、切り替え前のアカウントも残っており、そちらが優先されます。そのアカウントからサインアウトしてから、ここに表示されるサインインを確認してください。",
-      "use_another_way": "別の方法を使う"
+      "use_another_way": "別の方法を使う",
+      "sign_in_not_yours": "この Crew にサインインできるのはオーナーだけです",
+      "sign_in_managed_by_server": "この Crew は組織の Kiro サインインを使います",
+      "sign_in_not_yours_detail": "オーナーのサインインを使っています。変更が必要ならオーナーに頼んでください。",
+      "sign_in_managed_by_server_detail": "この中では誰も Kiro にサインインしません。どの ID で動かすかは管理者が決めます。"
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "サインインのコマンドをコピー",

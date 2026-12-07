@@ -4326,7 +4326,11 @@
       "card_intro": "Kiro Agent y otras funciones de Kiro se ejecutan con esta cuenta de Kiro, uses el harness del agente que uses. Kiro CLI mantiene su propio inicio de sesión de kiro-cli, así que iniciar sesión aquí no lo cambia.",
       "previous_sign_in_not_removed": "Sesión iniciada, pero no se pudo eliminar el inicio de sesión anterior",
       "previous_sign_in_not_removed_body": "La cuenta nueva está guardada, pero la cuenta de la que cambiaste sigue ahí y tiene prioridad. Cierra esa sesión y luego comprueba el inicio de sesión que se muestra aquí.",
-      "use_another_way": "Usar otro método"
+      "use_another_way": "Usar otro método",
+      "sign_in_not_yours": "Solo quien es dueño de esta Crew puede iniciar su sesión",
+      "sign_in_managed_by_server": "Esta Crew usa el inicio de sesión de Kiro de tu organización",
+      "sign_in_not_yours_detail": "Usas el inicio de sesión de quien es dueño. Pídele que lo cambie si hace falta.",
+      "sign_in_managed_by_server_detail": "Nadie inicia sesión en Kiro dentro de ella. Un administrador elige con qué identidad se ejecuta."
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "Copiar el comando de inicio de sesión",

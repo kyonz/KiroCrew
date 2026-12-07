@@ -4156,7 +4156,11 @@
       "card_intro": "Kiro Agent 和其他 Kiro 功能都以这个 Kiro 账号运行，无论你使用哪个代理运行框架。Kiro CLI 仍沿用自己的 kiro-cli 登录，在此登录不会改变它。",
       "previous_sign_in_not_removed": "已登录，但无法移除之前的登录",
       "previous_sign_in_not_removed_body": "新账号已保存，但你切换前的那个账号仍然存在且优先生效。请先将其登出，再确认此处显示的登录。",
-      "use_another_way": "使用其他方式"
+      "use_another_way": "使用其他方式",
+      "sign_in_not_yours": "只有此 Crew 的所有者可以为它登录",
+      "sign_in_managed_by_server": "此 Crew 使用你所在组织的 Kiro 登录",
+      "sign_in_not_yours_detail": "你使用的是所有者的登录。如需更改，请联系所有者。",
+      "sign_in_managed_by_server_detail": "其中没有人登录 Kiro。由管理员决定它以谁的身份运行。"
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "复制登录命令",

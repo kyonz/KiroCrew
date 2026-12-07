@@ -4326,7 +4326,11 @@
       "card_intro": "O Kiro Agent e outros recursos do Kiro funcionam com esta conta Kiro, qualquer que seja o harness do agente que você use. O Kiro CLI mantém o próprio login do kiro-cli, então entrar aqui não o altera.",
       "previous_sign_in_not_removed": "Conectado, mas não foi possível remover o login anterior",
       "previous_sign_in_not_removed_body": "A nova conta foi salva, mas a conta da qual você estava saindo ainda está lá e tem prioridade. Saia dela e depois confira o login mostrado aqui.",
-      "use_another_way": "Usar outro método"
+      "use_another_way": "Usar outro método",
+      "sign_in_not_yours": "Só o dono desta Crew pode conectá-la",
+      "sign_in_managed_by_server": "Esta Crew usa o login do Kiro da sua organização",
+      "sign_in_not_yours_detail": "Você usa o login do dono. Peça a ele se precisar mudar.",
+      "sign_in_managed_by_server_detail": "Ninguém entra no Kiro dentro dela. Um administrador escolhe com qual identidade ela é executada."
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "Copiar o comando de entrada",

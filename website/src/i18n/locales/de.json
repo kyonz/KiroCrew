@@ -4241,7 +4241,11 @@
       "card_intro": "Kiro Agent und andere Kiro-Funktionen laufen mit diesem Kiro-Konto, egal welchen Agent-Harness du nutzt. Kiro CLI behält seine eigene kiro-cli-Anmeldung, daher ändert eine Anmeldung hier sie nicht.",
       "previous_sign_in_not_removed": "Angemeldet, aber die vorherige Anmeldung konnte nicht entfernt werden",
       "previous_sign_in_not_removed_body": "Das neue Konto ist gespeichert, aber das Konto, von dem du gewechselt hast, ist noch da und hat Vorrang. Melde dich dort ab und prüfe dann die hier angezeigte Anmeldung.",
-      "use_another_way": "Anderen Weg wählen"
+      "use_another_way": "Anderen Weg wählen",
+      "sign_in_not_yours": "Nur die Person, der diese Crew gehört, kann sie anmelden",
+      "sign_in_managed_by_server": "Diese Crew nutzt die Kiro-Anmeldung deiner Organisation",
+      "sign_in_not_yours_detail": "Du nutzt die Anmeldung der Person, der sie gehört. Frag sie, wenn sie sich ändern soll.",
+      "sign_in_managed_by_server_detail": "Niemand meldet sich darin bei Kiro an. Eine Administratorin oder ein Administrator legt fest, mit wessen Identität sie läuft."
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "Anmeldebefehl kopieren",
