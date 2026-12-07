@@ -69,6 +69,51 @@
       "guidable": true
     },
     {
+      "id": "branding.brand-color",
+      "label": "Brand color",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.theme_color",
+      "hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
+      "configKey": "dashboard.white_label.theme_color",
+      "guidable": true
+    },
+    {
+      "id": "branding.lock-the-theme",
+      "label": "Lock the theme",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.lock_theme",
+      "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
+      "configKey": "dashboard.white_label.lock_theme",
+      "guidable": true
+    },
+    {
+      "id": "branding.product-name",
+      "label": "Product name",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.product_name",
+      "hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
+      "configKey": "dashboard.white_label.product_name",
+      "guidable": true
+    },
+    {
+      "id": "branding.short-name",
+      "label": "Short name",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.short_name",
+      "hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
+      "configKey": "dashboard.white_label.short_name",
+      "guidable": true
+    },
+    {
+      "id": "branding.support-link",
+      "label": "Support link",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.support_url",
+      "hint": "Where Settings > About sends people for help. It must start with https://.",
+      "configKey": "dashboard.white_label.support_url",
+      "guidable": true
+    },
+    {
       "id": "browser.browser-isolation",
       "label": "Browser isolation",
       "tab": "browser",

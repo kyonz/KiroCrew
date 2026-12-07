@@ -260,6 +260,12 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // decision model picker. Governed like the card it belongs to.
   'DecisionsHostedKeyField.tsx': DEVELOPER_PREVIEWS,
   'AboutPanel.tsx': 'about',
+  // Its white-label line (the upstream credit and the support link).
+  'AboutPanelWhiteLabel.tsx': 'about',
+  // Settings > Branding, the owner's white label, and its image fields.
+  'BrandingPanel.tsx': 'branding',
+  'BrandingAssetField.tsx': 'branding',
+  'BrandingPreview.tsx': 'branding',
   // The Installed app updates group AboutPanel mounts below the gateway's own update rows.
   'AppUpdatesSection.tsx': 'about',
   // AboutPanel.tsx's owners (the in-app update step-up and request card; a gateway

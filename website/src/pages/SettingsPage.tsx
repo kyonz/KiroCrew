@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Brain, Code, Cpu, Fingerprint, Globe, Import, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Palette, PanelsTopLeft, Plug, Server, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
+import { Bell, Brain, Code, Cpu, Fingerprint, Globe, Import, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Paintbrush, Palette, PanelsTopLeft, Plug, Server, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
 import { KiroGhostMark } from '../components/KiroGhostMark'
 import { useAppSelector } from '../store'
 import SidePanelLayout from '../components/SidePanelLayout'
@@ -9,7 +9,7 @@ import { useSettingHighlight } from '../hooks/useSettingHighlight'
 import { useRenderedLocationIsCurrent } from '../hooks/useRenderedLocationIsCurrent'
 import { RemoteControlCard } from './settings/RemoteControlCard'
 import { RemoteCrewPanel } from './settings/RemoteCrewPanel'
-import { useSharedCrewCapabilities } from '../hooks/sharedCrew/useSharedCrew'
+import { useSharedCrewCapabilities, useViewerIsNotOwner } from '../hooks/sharedCrew/useSharedCrew'
 import { sharedCrewPreviewOn } from '../api/sharedCrewUi'
 import { isEmbeddedPane } from '../lib/embedded'
 import { DisplayPanel } from './settings/DisplayPanel'
@@ -72,6 +72,10 @@ const SessionEnvironmentsCard = lazy(() =>
 /** Lazy: the People tab (connection sources, invites, the people list) is only needed when that tab opens. */
 const PeoplePanel = lazy(() =>
   import('./settings/PeoplePanel').then(m => ({ default: m.PeoplePanel })),
+)
+/** Lazy: the owner's Branding tab (the white label) is only needed when that tab opens. */
+const BrandingPanel = lazy(() =>
+  import('./settings/BrandingPanel').then(m => ({ default: m.BrandingPanel })),
 )
 /** Lazy: the About tab (version, update flow, release notes) is only needed when that tab opens. */
 const AboutPanel = lazy(() =>
@@ -138,6 +142,8 @@ function buildTabs() {
     { key: 'instances', tile: 'var(--tile-gray)', label: i18nT('settings.tabs.instances.label'), icon: <Server size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.instances.description') },
     { key: 'people', tile: 'var(--tile-teal)', label: i18nT('sharedCrew.settings_tab_label'), icon: <Users size={16} />, group: GROUP_SYSTEM, description: i18nT('sharedCrew.settings_tab_description') },
     { key: 'privacy', tile: 'var(--tile-blue)', label: i18nT('privacyDisclosure.settingsLabel'), icon: <Fingerprint className="lucide-inline" />, group: GROUP_SYSTEM, description: i18nT('privacyDisclosure.settingsDescription') },
+    // Owner only: the white label rebrands the dashboard for everyone on it.
+    { key: 'branding', tile: 'var(--tile-pink)', label: i18nT('settings.tabs.branding.label'), icon: <Paintbrush size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.branding.description') },
     { key: 'security', tile: 'var(--tile-red)', label: i18nT('settings.tabs.security.label'), icon: <ShieldCheck size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.security.description'), hostsSubNav: true },
     { key: 'connections', tile: 'var(--tile-green)', label: i18nT('settings.tabs.connections.label'), icon: <Plug size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.connections.description') },
     { key: 'secrets', tile: 'var(--tile-gray)', label: i18nT('settings.tabs.secrets.label'), icon: <KeyRound size={16} />, group: GROUP_SYSTEM, description: i18nT('settings.tabs.secrets.description'), hostsSubNav: true },
@@ -295,11 +301,14 @@ export default function SettingsPage() {
   // schema hides nothing, so a deep link never lands on a missing tab.
   const kiroSignInOffered = useKiroSignInOffered() !== false
   const { kiroUsageState, kiroAccountEntry } = useKiroAccountReading()
+  // Branding is the owner's: a teammate gets no tab (the panel also says so).
+  const { notOwner } = useViewerIsNotOwner()
   const allTabs = buildTabs().filter(t =>
     (t.key !== 'webhooks' || webhooksPreview)
     && (t.key !== 'kiro-account' || kiroSignInOffered || kiroAccountEntry)
     && (t.key !== 'session-environments' || sessionEnvironmentsPreview)
-    && (t.key !== 'people' || sharedCrewPreview),
+    && (t.key !== 'people' || sharedCrewPreview)
+    && (t.key !== 'branding' || !notOwner),
   )
   // Review nudge: dot on the Security entry while a settings file edited outside
   // the dashboard waits for Apply or Discard there.
@@ -425,6 +434,11 @@ export default function SettingsPage() {
         {tab === 'people' && sharedCrewPreview && (
           <Suspense fallback={<ContentSkeleton rows={6} />}>
             <PeoplePanel />
+          </Suspense>
+        )}
+        {tab === 'branding' && (
+          <Suspense fallback={<ContentSkeleton rows={6} />}>
+            <BrandingPanel />
           </Suspense>
         )}
         {tab === 'privacy' && <PrivacyPanel />}
