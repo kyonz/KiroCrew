@@ -194,24 +194,53 @@ Every backend starts the same thing: a container or VM that runs
 | `KIROCREW_SHARED_CREW_PREVIEW` | `1` for a team Crew |
 | `KIROCREW_HOME` | the Crew's data home on its persistent volume |
 
-`join` writes the crew key to an owner-only file in the data home, sets
-`tunnel.relay_enabled`, `tunnel.relay_lease_url` (`<public_url>/cps`),
-`tunnel.relay_lease_credential` (that file) and `tunnel.relay_lease_token_type`
-(`API_KEY`), and runs the gateway in the foreground. It never prints the key.
+A profile's `env` is added to that table; its secret references are resolved
+only at delivery, and a profile cannot override a contract variable. A backend
+gets the public part as `LaunchSpec.env` and the secret part (the crew key, minted
+by `store.rotate_crew_key`, and the resolved references) only by calling
+`LaunchSpec.secrets()` at the moment it hands them to the sandbox, so a key is
+never stored in plain text and a launch that never happened leaves no working key.
+`repr` of a launch shows no secret. Every resource is named `kc-<crew id tail>`
+(`sandbox_name`), and a backend refuses a name it did not mint.
+
+`join` checks the environment (`https://` unless loopback, the key's shape, an
+absolute data home) and stores the crew key in the Crew's secrets vault in the
+owner-only data home (`secret://private-crews-crew-key`): the vault is a
+sandbox-hidden leaf, so the agent the Crew runs cannot read the key that leases
+its endpoint, where a plain file in the data home would be readable to it. On a
+first run it seeds `agent.sandbox: auto`, plus the unsandboxed opt-in only when
+`KIROCREW_ALLOW_UNSANDBOXED=1`. It then sets `tunnel.relay_enabled`,
+`tunnel.relay_lease_url` (`<public_url>/cps`), `tunnel.relay_lease_credential`
+(that `secret://` reference) and `tunnel.relay_lease_token_type` (`API_KEY`)
+through the locked config writer, and runs `kirocrew gateway` in the foreground
+with the key removed from its environment, `KIROCREW_RELAY_LEASE_HOSTS` naming
+the server and, for a team Crew, `KIROCREW_SHARED_CREW_PREVIEW=1`. It never prints
+the key.
 
 | Backend | Module | How a Crew runs |
 |---|---|---|
-| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token, then long-polls for work. It runs each Crew as a container (`docker`/`podman`) or, with `isolation: process`, a child process under its own data home. The server picks the least-loaded online runner whose labels match the profile's. |
-| Kubernetes | `sandboxes.kubernetes` | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account or a kubeconfig), with no client library. The crew key is a Secret owned by the Pod. Stop deletes the Pod and keeps the claim; delete removes both. |
-| E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL with its template and the launch environment; the sandbox's start command runs `join`. Stop pauses the sandbox (its disk is kept), start resumes it, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
+| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. It runs each Crew as a container (`docker`/`podman`; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. The agent backs off on failure and speaks `https://` to anything but loopback. |
+| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod and keeps the claim; delete removes all three. |
+| E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
 
 ### Reconciler (`private_crews.sandboxes.orchestrator`)
 
 One loop compares each Crew's `desired` with what its backend reports and acts:
 start a missing sandbox, stop one that should be stopped, mark a Crew `failed` with
-the backend's reason after three failed starts. A running Crew with no relayed
-request for `idle_stop_minutes` is stopped and its `desired` set to `stopped`; the
-next `open` starts it again.
+the backend's reason after three failed starts in a row (and stop its sandbox);
+only an explicit start resets the count. Each Crew is reconciled under its own
+lock, so a pass and a start, stop or delete never interleave on it. The loop
+runs on `wake()` and every 30 s; its clock and the sleeper between passes are
+injected. A Crew is `running` only while it holds a host connection
+(`hub.is_connected`, which the relay hub decides); a sandbox up without one is
+`provisioning` or `starting`. A connected Crew with no relayed request (and no
+new connection) for `idle_stop_minutes` is stopped and its `desired` set to
+`stopped` (`0` turns this off); the next `open` starts it again. While connected,
+a backend whose sandboxes end on their own (E2B) is kept alive. An unknown profile
+or backend makes the Crew `failed` with a detail that names it. Delete removes the
+sandbox and its storage, closes the host connection, revokes the crew key and
+drops the record; a backend that fails keeps the record, `failed` with the reason,
+so nothing the server created is forgotten. Every lifecycle step is an audit row.
 
 ## 5. API
 
@@ -267,7 +296,11 @@ config and keys under `--home` (default `~/.kiro/private-crews`).
 `kirocrew private-crews serve` runs the server; TLS is terminated by the server
 (`tls_cert`, `tls_key`) or by a proxy in front of it (`trusted_proxies`). The
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
-certificate. `deploy/private-crews/` carries a container image recipe, a Compose
-file and Kubernetes manifests.
+certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
+the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), a
+Compose file with the server and a process-isolated runner, Kubernetes manifests
+(namespaces, the server's least-privilege RBAC on Crew Pods, Secrets and claims,
+the server, and an ingress for the portal and the wildcard Crew names) and an E2B
+template example.
 
 Tests: `test/test_private_crews_*.py`.

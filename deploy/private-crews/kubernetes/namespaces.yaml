@@ -1,0 +1,19 @@
+# Two namespaces: the server's own, and the one its Crews run in. Keeping the
+# Crews apart means the server's service account is granted Pods, Secrets and
+# claims only where Crews live, never next to its own state.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kirocrew-crews-server
+  labels:
+    app.kubernetes.io/part-of: kirocrew-private-crews
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kirocrew-crews
+  labels:
+    app.kubernetes.io/part-of: kirocrew-private-crews
+    # Crew Pods run non-root with every capability dropped
+    # (private_crews/sandboxes/kubernetes.py), which the restricted standard admits.
+    pod-security.kubernetes.io/enforce: restricted

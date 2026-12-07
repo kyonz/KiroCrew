@@ -1,0 +1,42 @@
+# The portal at crews.example.com and every Crew at <endpoint>.crews.example.com,
+# both to the one server. The certificate in the Secret must cover both names
+# (a wildcard needs a DNS-01 challenge with cert-manager). Viewer streams and the
+# Crews' host connections are long-lived WebSockets, so the proxy's read timeout
+# is raised; the annotations below are for ingress-nginx, adapt them to yours.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kirocrew-crews-server
+  namespace: kirocrew-crews-server
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - crews.example.com
+        - "*.crews.example.com"
+      secretName: kirocrew-crews-tls
+  rules:
+    - host: crews.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kirocrew-crews-server
+                port:
+                  name: http
+    - host: "*.crews.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kirocrew-crews-server
+                port:
+                  name: http
