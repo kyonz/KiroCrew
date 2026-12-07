@@ -19975,6 +19975,8 @@
       },
       "brandingPanel": {
         "owner_only": "Só o proprietário deste painel pode alterar a marca dele.",
+        "managed_notice": "Sua organização gerencia essas configurações para os Crews que hospeda. Aqui elas são somente leitura e são atualizadas quando este Crew reinicia.",
+        "managed_field": "Gerenciado pela sua organização",
         "load_failed": "Não foi possível carregar as configurações de marca.",
         "retry": "Tentar de novo",
         "identity_section": "Identidade",

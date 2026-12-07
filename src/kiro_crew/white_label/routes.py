@@ -11,6 +11,11 @@
 Every write goes through ``update_config_locked`` under both config locks
 (``run_config_write``) and runs one live-config cycle before answering, so the
 branding read and the served shell reflect it at once.
+
+A field the organization manages for a hosted Crew (``managed_fields``, written by
+``kirocrew private-crews join``) is refused whole, before anything is written:
+409 ``{"error", "field", "code": "white_label_managed"}``. The organization's value
+would win again at the next start, so a local edit is never silently undone.
 """
 
 from __future__ import annotations
@@ -47,6 +52,28 @@ def _field_error(exc: WhiteLabelFieldError) -> web.Response:
     return web.json_response(
         {"error": str(exc), "field": exc.field, "code": "invalid_field"}, status=400
     )
+
+
+def _managed_refusal(fields: Any) -> web.Response | None:
+    """409 for the first of *fields* the organization manages, else ``None``.
+
+    An unreadable config manages nothing here: the write then reports it itself.
+    """
+    try:
+        managed = set(_load_white_label().managed_fields)
+    except Exception:  # noqa: BLE001 (the write that follows answers config_unreadable)
+        return None
+    for name in fields:
+        if name in managed:
+            return web.json_response(
+                {
+                    "error": f"{name} is managed by your organization",
+                    "field": name,
+                    "code": "white_label_managed",
+                },
+                status=409,
+            )
+    return None
 
 
 def _load_white_label() -> WhiteLabelConfig:
@@ -163,6 +190,9 @@ async def api_white_label(request: web.Request) -> web.Response:
             updates = validate_white_label_patch(body)
         except WhiteLabelFieldError as exc:
             return _field_error(exc)
+        managed = await asyncio.to_thread(_managed_refusal, updates)
+        if managed is not None:
+            return managed
         if updates:
             failed = await _run_write(_write_fields, updates)
             if failed is not None:
@@ -198,6 +228,9 @@ async def api_white_label_asset(request: web.Request) -> web.StreamResponse:
     denied = await _owner(request, "white_label.write")
     if denied is not None:
         return denied
+    managed = await asyncio.to_thread(_managed_refusal, (kind,))
+    if managed is not None:
+        return managed
     if request.method == "PUT":
         data = await _read_body(request)
         if data is None:

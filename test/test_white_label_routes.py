@@ -246,6 +246,8 @@ async def test_branding_reports_the_white_label_object(client: TestClient) -> No
         "hidden_surfaces": ["a"],
         "support_url": "",
         "show_powered_by": True,
+        "managed": False,
+        "managed_fields": [],
     }
 
 
@@ -408,3 +410,41 @@ def test_the_asset_directory_is_sealed_read_only_and_write_protected() -> None:
     assert "white_label" in sandbox._CREW_CHILD_READABLE_LEAVES
     assert security.is_sensitive_write_path(str(assets.asset_dir() / "logo-0123456789ab.png"))
     assert not security.is_sensitive_path(str(assets.asset_dir() / "logo-0123456789ab.png"))
+
+
+# ── fields an organization manages (Private Shared Crews) ──
+
+
+async def test_a_managed_field_is_refused_and_nothing_is_written(client: TestClient) -> None:
+    _write_config(
+        {"dashboard": {"white_label": {"product_name": "Org", "managed_fields": ["product_name"]}}}
+    )
+    resp = await client.put("/api/white-label", json={"short_name": "Mine", "product_name": "Mine"})
+    assert resp.status == 409
+    assert await resp.json() == {
+        "error": "product_name is managed by your organization",
+        "field": "product_name",
+        "code": "white_label_managed",
+    }
+    assert _stored_config() == {"product_name": "Org", "managed_fields": ["product_name"]}
+    resp = await client.put("/api/white-label", json={"short_name": "Mine"})
+    assert resp.status == 200
+    assert (await resp.json())["config"]["managed_fields"] == ["product_name"]
+
+
+async def test_a_managed_logo_cannot_be_replaced_or_removed(client: TestClient) -> None:
+    _write_config({"dashboard": {"white_label": {"managed_fields": ["logo"]}}})
+    for method in ("PUT", "DELETE"):
+        resp = await client.request(method, "/api/white-label/assets/logo", data=PNG)
+        assert resp.status == 409 and (await resp.json())["code"] == "white_label_managed"
+    resp = await client.put("/api/white-label/assets/favicon", data=ICO)
+    assert resp.status == 200
+
+
+async def test_branding_says_which_fields_the_organization_manages(client: TestClient) -> None:
+    _write_config(
+        {"dashboard": {"white_label": {"product_name": "Org", "managed_fields": ["product_name"]}}}
+    )
+    white_label = (await (await client.get("/api/dashboard/branding")).json())["white_label"]
+    assert white_label["managed"] is True
+    assert white_label["managed_fields"] == ["product_name"]

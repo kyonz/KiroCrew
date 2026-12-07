@@ -19063,6 +19063,8 @@
       },
       "brandingPanel": {
         "owner_only": "只有此仪表板的所有者可以更改其品牌。",
+        "managed_notice": "这些设置由你的组织为其托管的 Crew 统一管理。此处为只读，并会在此 Crew 重启时更新。",
+        "managed_field": "由你的组织管理",
         "load_failed": "无法加载品牌设置。",
         "retry": "重试",
         "identity_section": "标识",

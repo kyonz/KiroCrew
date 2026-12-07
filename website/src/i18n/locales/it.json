@@ -19975,6 +19975,8 @@
       },
       "brandingPanel": {
         "owner_only": "Solo il proprietario di questa dashboard può cambiarne il marchio.",
+        "managed_notice": "La tua organizzazione gestisce queste impostazioni per i suoi Crew ospitati. Qui sono di sola lettura e vengono aggiornate al riavvio di questo Crew.",
+        "managed_field": "Gestito dalla tua organizzazione",
         "load_failed": "Impossibile caricare le impostazioni del marchio.",
         "retry": "Riprova",
         "identity_section": "Identità",

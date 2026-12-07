@@ -19063,6 +19063,8 @@
       },
       "brandingPanel": {
         "owner_only": "이 대시보드의 브랜딩은 소유자만 바꿀 수 있습니다.",
+        "managed_notice": "이 설정은 조직이 호스팅하는 Crew를 위해 조직에서 관리합니다. 여기서는 읽기 전용이며 이 Crew가 다시 시작될 때 업데이트됩니다.",
+        "managed_field": "조직에서 관리함",
         "load_failed": "브랜딩 설정을 불러오지 못했습니다.",
         "retry": "다시 시도",
         "identity_section": "아이덴티티",

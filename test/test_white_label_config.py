@@ -71,6 +71,7 @@ def test_a_full_valid_section_reads_back_normalised() -> None:
             "hidden_surfaces": ["memory", "apps", "memory"],
             "support_url": "https://help.example.com/kb",
             "show_powered_by": False,
+            "managed_fields": ["support_url", "product_name"],
         }
     )
     assert white_label_to_dict(cfg) == {
@@ -83,6 +84,7 @@ def test_a_full_valid_section_reads_back_normalised() -> None:
         "hidden_surfaces": ["memory", "apps"],
         "support_url": "https://help.example.com/kb",
         "show_powered_by": False,
+        "managed_fields": ["product_name", "support_url"],
     }
 
 
@@ -155,7 +157,16 @@ def test_the_editable_fields_exclude_the_assets() -> None:
     assert set(WHITE_LABEL_EDITABLE_FIELDS) == set(WhiteLabelConfig.__dataclass_fields__) - {
         "logo",
         "favicon",
+        "managed_fields",
     }
+
+
+def test_managed_fields_are_never_owner_editable_and_read_leniently() -> None:
+    with pytest.raises(WhiteLabelFieldError) as refused:
+        validate_white_label_patch({"managed_fields": []})
+    assert refused.value.field == "managed_fields"
+    assert white_label_config_from({"managed_fields": ["favicon"]}).managed_fields == []
+    assert white_label_config_from({"managed_fields": "logo"}).managed_fields == []
 
 
 def test_the_loader_builds_the_section_from_config_json() -> None:

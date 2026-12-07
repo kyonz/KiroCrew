@@ -19519,6 +19519,8 @@
       },
       "brandingPanel": {
         "owner_only": "Nur der Besitzer dieses Dashboards kann sein Branding ändern.",
+        "managed_notice": "Ihre Organisation verwaltet diese Einstellungen für ihre gehosteten Crews. Sie sind hier schreibgeschützt und werden beim Neustart dieser Crew aktualisiert.",
+        "managed_field": "Von Ihrer Organisation verwaltet",
         "load_failed": "Die Branding-Einstellungen konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
         "identity_section": "Identität",

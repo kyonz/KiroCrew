@@ -171,6 +171,26 @@ describe('BrandingPanel', () => {
     expect(screen.getByTestId('branding-preview-toolbar').style.background).toBeTruthy()
   })
 
+  it('shows the organization-managed fields read-only under a notice', async () => {
+    stored = { ...stored, config: { ...stored.config, managed_fields: ['product_name', 'logo', 'lock_theme', 'hidden_surfaces'] } }
+    mount()
+    expect((await screen.findByTestId('branding-managed')).textContent).toContain('Your organization manages')
+    expect(field('Product name').disabled).toBe(true)
+    expect(field('Support link').disabled).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Lock the theme' }).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByRole('switch', { name: 'Credit Kiro Crew' }).getAttribute('aria-disabled')).toBeNull()
+    const list = screen.getByTestId('branding-hidden-surfaces')
+    expect((within(list).getByLabelText('Schedule') as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getAllByTitle('Managed by your organization').length).toBeGreaterThan(0)
+  })
+
+  it('shows no managed notice when the organization manages nothing', async () => {
+    mount()
+    await screen.findByLabelText('Product name')
+    expect(screen.queryByTestId('branding-managed')).toBeNull()
+    expect(field('Product name').disabled).toBe(false)
+  })
+
   it('says when the settings cannot be read', async () => {
     server.use(http.get('*/api/white-label', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
     mount()

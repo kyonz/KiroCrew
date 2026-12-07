@@ -50,6 +50,8 @@ def branding_payload(cfg: WhiteLabelConfig) -> dict[str, Any]:
         "hidden_surfaces": list(cfg.hidden_surfaces),
         "support_url": cfg.support_url,
         "show_powered_by": cfg.show_powered_by,
+        "managed": bool(cfg.managed_fields),
+        "managed_fields": list(cfg.managed_fields),
     }
 
 

@@ -25,6 +25,9 @@ export interface WhiteLabelWire {
   hidden_surfaces?: string[]
   support_url?: string
   show_powered_by?: boolean
+  /** The organization manages some fields (a Crew hosted by Private Shared Crews). */
+  managed?: boolean
+  managed_fields?: string[]
 }
 
 /** The white label as the dashboard uses it. */
