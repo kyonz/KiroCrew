@@ -12,14 +12,16 @@ import StatusNotice from '../../components/StatusNotice'
 import Modal from '../../components/Modal'
 import SegmentedControl from '../../components/SegmentedControl'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { SettingsCard, SettingsField, SettingsSection } from '../../components/settings'
-import { Badge, Btn, ContentSkeleton, EmptyState, IconButton, Input } from '../../components/ui'
+import { SettingsCard, SettingsField } from '../../components/settings'
+import { Badge, Btn, IconButton, Input } from '../../components/ui'
+import { ART, CardSkeletons, PortalEmpty } from '../art'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
 import { MemberInitials } from '../shell/AccountMenu'
 import { ago, when } from '../time'
 import type { LocalAccount, MemberRole, PasswordLink } from '../types'
+import { PortalSettingsSection, requiredLabel } from './fields'
 
 const USERNAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
@@ -54,7 +56,7 @@ function NewAccountDialog({ open, onClose, onCreated }: { open: boolean; onClose
         <p className="mb-2 text-[13px] text-muted">{i18nT('privateCrews.users.new_body')}</p>
         {/* No hand-off: the dialog holds the account being typed. */}
         <ErrorNotice message={create.isError ? errorText(create.error, i18nT('privateCrews.users.create_failed')) : null} noHandoffReason="unsaved account form" />
-        <SettingsField label={i18nT('privateCrews.users.username')} description={i18nT('privateCrews.users.username_hint')} controlId="pcs-acct-username">
+        <SettingsField label={requiredLabel(i18nT('privateCrews.users.username'))} description={i18nT('privateCrews.users.username_hint')} controlId="pcs-acct-username">
           <Input id="pcs-acct-username" value={form.username} onChange={set('username')} autoFocus autoComplete="off" />
         </SettingsField>
         <SettingsField label={i18nT('privateCrews.users.name')} controlId="pcs-acct-name">
@@ -92,7 +94,14 @@ function AccountRow({ account, onReset }: { account: LocalAccount; onReset: () =
           {account.member?.role === 'admin' && <Badge variant="aim">{i18nT('privateCrews.members.role_admin')}</Badge>}
           {disabled && <Badge variant="err">{i18nT('privateCrews.members.disabled')}</Badge>}
         </div>
-        <div className="truncate font-mono text-[12px] text-muted">{account.username}{account.email ? ` · ${account.email}` : ''}</div>
+        <div className="truncate text-[12px] text-muted">
+          <span className="font-mono">{account.username}</span>
+          {account.email ? ` · ${account.email}` : ''}
+          {' · '}
+          <span title={when(account.member?.last_seen_at)} data-testid="account-last-seen">
+            {account.member?.last_seen_at ? i18nT('privateCrews.members.seen', { when: ago(account.member.last_seen_at) }) : i18nT('privateCrews.members.never_seen')}
+          </span>
+        </div>
       </div>
       <div className="hidden shrink-0 sm:block" title={when(account.password_set_at)}>
         {account.has_password
@@ -130,22 +139,22 @@ export function UsersSection() {
   const rows = accounts.data?.accounts ?? []
   return (
     <div className="pb-8" data-testid="settings-section">
-      <SettingsSection title={i18nT('privateCrews.settingsNav.users')} description={i18nT('privateCrews.users.body')}>
+      <PortalSettingsSection title={i18nT('privateCrews.settingsNav.users')} description={i18nT('privateCrews.users.body')}>
         <div className="mb-3 flex justify-end">
           <Btn primary onClick={() => setCreating(true)} data-testid="new-account"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.users.new')}</Btn>
         </div>
         {accounts.data && !accounts.data.local_login && <StatusNotice className="mb-3" message={i18nT('privateCrews.users.local_off')} />}
-        <ErrorNotice message={reset.isError ? errorText(reset.error, i18nT('privateCrews.users.reset_failed')) : null} className="mb-3" askAgent />
-        {accounts.isPending ? <ContentSkeleton rows={3} /> : accounts.isError ? (
-          <ErrorNotice message={errorText(accounts.error, i18nT('privateCrews.users.load_failed'))} askAgent />
+        <ErrorNotice message={reset.isError ? errorText(reset.error, i18nT('privateCrews.users.reset_failed')) : null} className="mb-3" noHandoffReason="the portal runs no agent" />
+        {accounts.isPending ? <CardSkeletons count={3} /> : accounts.isError ? (
+          <ErrorNotice message={errorText(accounts.error, i18nT('privateCrews.users.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : rows.length === 0 ? (
-          <EmptyState icon={<UserRound size={26} />} title={i18nT('privateCrews.users.empty_title')} subtitle={i18nT('privateCrews.users.empty_body')} />
+          <PortalEmpty art={ART.users} icon={<UserRound size={26} />} title={i18nT('privateCrews.users.empty_title')} body={i18nT('privateCrews.users.empty_body')} />
         ) : (
           <SettingsCard>
             {rows.map(a => <AccountRow key={a.member_id} account={a} onReset={() => { void askReset(a) }} />)}
           </SettingsCard>
         )}
-      </SettingsSection>
+      </PortalSettingsSection>
       <NewAccountDialog
         open={creating}
         onClose={() => setCreating(false)}
@@ -159,7 +168,7 @@ export function UsersSection() {
         <div className="flex flex-col gap-3" data-testid="password-link">
           <p className="text-[13px] text-text">{link?.body}</p>
           <CopyCommand><code>{link?.link}</code></CopyCommand>
-          <p className="text-[12px] text-muted" title={when(link?.expires_at)}>{i18nT('privateCrews.users.link_expires', { when: ago(link?.expires_at) })}</p>
+          <p className="text-[12px] text-muted">{i18nT('privateCrews.users.link_expires_at', { when: when(link?.expires_at), ago: ago(link?.expires_at) })}</p>
         </div>
       </Modal>
       {confirmDialog}

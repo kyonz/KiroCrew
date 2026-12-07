@@ -108,9 +108,9 @@ export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
         {profiles.isPending || runAs.isPending ? <FormSkeleton rows={['field', 'field']} /> : (
           <>
             {(profiles.data?.profiles.length ?? 0) > 1 && (
-              <SettingsField label={i18nT('privateCrews.create.runs_on')} description={i18nT('privateCrews.create.runs_on_hint')}>
+              <SettingsField label={i18nT('privateCrews.create.sandbox')} description={i18nT('privateCrews.create.sandbox_hint')}>
                 <SimpleSelect
-                  aria-label={i18nT('privateCrews.create.runs_on')}
+                  aria-label={i18nT('privateCrews.create.sandbox')}
                   options={profiles.data!.profiles.map(p => p.id)}
                   optionLabels={profiles.data!.profiles.map(p => p.name || p.id)}
                   optionSublines={profiles.data!.profiles.map(p => p.backend)}
@@ -132,6 +132,7 @@ export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
               </SettingsField>
             )}
             {ownerKeyMissing && <StatusNotice message={i18nT('privateCrews.runAs.no_key_yet')} />}
+            {kind === 'team' && <StatusNotice tone="info" message={i18nT('privateCrews.runAs.team_usage')} />}
           </>
         )}
       </form>

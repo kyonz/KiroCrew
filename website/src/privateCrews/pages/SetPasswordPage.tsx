@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, KeyRound } from 'lucide-react'
-import { LookingGhost } from '../../assets/onboarding/LookingGhost'
+import { OrgMark } from '../GhostLoader'
 import { Btn, FormSkeleton, Input } from '../../components/ui'
 import ErrorNotice from '../../components/ErrorNotice'
 import { i18nT } from '../../i18n/t'
@@ -60,7 +60,7 @@ export function SetPasswordPage({ minLength = 12 }: { minLength?: number }) {
       }}
     >
       <GateHeading
-        mark={<LookingGhost size={64} />}
+        mark={<OrgMark size={64} />}
         eyebrow={i18nT('privateCrews.setPassword.eyebrow')}
         title={account.data ? i18nT('privateCrews.setPassword.title_named', { name: account.data.username }) : i18nT('privateCrews.setPassword.title')}
         hint={account.data?.email || undefined}

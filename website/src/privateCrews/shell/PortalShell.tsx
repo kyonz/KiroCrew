@@ -52,9 +52,10 @@ function isActive(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`)
 }
 
-function RailBody({ member, collapsed, onToggle, onNavigate }: {
+function RailBody({ member, collapsed, onToggle, onNavigate, showAccount = true }: {
   member: Member
   collapsed: boolean
+  showAccount?: boolean
   onToggle: () => void
   onNavigate?: () => void
 }) {
@@ -86,6 +87,13 @@ function RailBody({ member, collapsed, onToggle, onNavigate }: {
           </div>
         )}
       </div>
+      {/* The account row stays pinned under the destinations, as the
+          dashboard's Account & Settings row does. */}
+      {showAccount && (
+        <div className="shrink-0 border-t border-border px-2 py-2" data-testid="portal-rail-account">
+          <AccountMenu member={member} collapsed={collapsed} />
+        </div>
+      )}
     </NavRowLayoutKey.Provider>
   )
 }
@@ -112,21 +120,23 @@ export function PortalShell({ member, children }: { member: Member; children: Re
   return (
     <div
       data-testid="portal-shell"
-      className={`relative z-[1] h-dvh grid animate-rise overflow-hidden bg-bg p-safe ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(42px,auto)_minmax(0,1fr)]' : 'grid-rows-[42px_minmax(0,1fr)]'}`}
+      className={`relative z-[1] h-dvh grid animate-rise overflow-hidden bg-bg p-safe ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(42px,auto)_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}
       style={{
-        gridTemplateAreas: isMobile ? '"topbar" "content"' : '"topbar topbar" "nav content"',
+        gridTemplateAreas: isMobile ? '"topbar" "content"' : '"nav content"',
         ...(!isMobile && {
           gridTemplateColumns: `${railWidthFor({ isMobile, collapsed })}px minmax(0,1fr)`,
           transition: 'grid-template-columns 150ms cubic-bezier(0.2, 0, 0, 1)',
         }),
       }}
     >
-      <header
-        className={`topbar topbar-glass relative pl-2 pr-3 ${isMobile ? 'topbar-phone' : 'topbar-no-search'}`}
-        style={{ gridArea: 'topbar', zIndex: 40 }}
-      >
-        <div className="relative h-full flex items-center gap-1.5 min-w-0">
-          {isMobile && (
+      {/* Desktop has no top bar: the rail carries the brand and the account,
+          as the dashboard's does, so an empty band never sits over the page. */}
+      {isMobile && (
+        <header
+          className="topbar topbar-glass topbar-phone relative pl-2 pr-3"
+          style={{ gridArea: 'topbar', zIndex: 40 }}
+        >
+          <div className="relative h-full flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               className="group p-2 rounded-md bg-transparent border-none cursor-pointer text-muted hover:text-text shrink-0 focus-visible:outline-offset-[-2px]"
@@ -137,13 +147,13 @@ export function PortalShell({ member, children }: { member: Member; children: Re
             >
               <MobileNavGlyph avatar={avatar} />
             </button>
-          )}
-        </div>
-        <span aria-hidden="true" className="w-0" />
-        <div className="flex items-center justify-end gap-1.5 min-w-0">
-          <AccountMenu member={member} />
-        </div>
-      </header>
+          </div>
+          <span aria-hidden="true" className="w-0" />
+          <div className="flex items-center justify-end gap-1.5 min-w-0">
+            <AccountMenu member={member} compact />
+          </div>
+        </header>
+      )}
 
       {isMobile ? (
         <AnimatePresence>
@@ -170,14 +180,14 @@ export function PortalShell({ member, children }: { member: Member; children: Re
                 aria-label={i18nT('app.main_navigation')}
                 data-testid="portal-drawer"
               >
-                <RailBody member={member} collapsed={false} onToggle={() => setDrawerOpen(false)} onNavigate={() => setDrawerOpen(false)} />
+                <RailBody member={member} collapsed={false} showAccount={false} onToggle={() => setDrawerOpen(false)} onNavigate={() => setDrawerOpen(false)} />
               </motion.nav>
             </>
           )}
         </AnimatePresence>
       ) : (
         <nav
-          className="bg-bg-elevated border border-border rounded-xl flex flex-col mx-2 mt-0 mb-2 shadow-sm z-50 overflow-hidden"
+          className="bg-bg-elevated border border-border rounded-xl flex flex-col mx-2 mt-2 mb-2 shadow-sm z-50 overflow-hidden"
           style={{ gridArea: 'nav', width: 'auto' }}
           role="navigation"
           aria-label={i18nT('app.main_navigation')}
@@ -187,7 +197,7 @@ export function PortalShell({ member, children }: { member: Member; children: Re
         </nav>
       )}
 
-      <main className="relative flex min-h-0 min-w-0 flex-col overflow-hidden" style={{ gridArea: 'content' }}>
+      <main className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${isMobile ? '' : 'pt-4'}`} style={{ gridArea: 'content' }}>
         {children}
       </main>
       <FileMenuResultToastFrame />

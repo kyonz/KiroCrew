@@ -201,12 +201,13 @@ export class PrivateCrewsApi {
     return answer.member ?? answer
   }
   listRunners = async () => (await this.request<{ runners?: Runner[] }>('GET', '/api/v1/admin/runners')).runners ?? []
-  createRegistrationToken = (labels: string[]) =>
-    this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: labels.length ? { labels } : {} })
+  createRegistrationToken = (labels: string[], isolation: 'container' | 'process' = 'container') =>
+    this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: { ...(labels.length ? { labels } : {}), isolation } })
   removeRunner = (id: string) => this.request<void>('DELETE', `/api/v1/admin/runners/${enc(id)}`)
-  audit = async (before?: number | null, limit = 50) => {
-    const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null }>('GET', '/api/v1/admin/audit', { query: { before, limit } })
-    return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null }
+  audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string } = {}) => {
+    const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined }
+    const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })
+    return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null, labels: answer.labels ?? {} }
   }
 
   settingsSections = () => this.request<SettingsList>('GET', '/api/v1/admin/settings')

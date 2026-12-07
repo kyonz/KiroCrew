@@ -7,6 +7,7 @@ import { useMutation } from '@tanstack/react-query'
 import { CheckCircle2, RefreshCw } from 'lucide-react'
 import Modal from '../../components/Modal'
 import ErrorNotice from '../../components/ErrorNotice'
+import { useConfirm } from '../../components/ConfirmDialog'
 import SegmentedControl from '../../components/SegmentedControl'
 import { SettingsGroupHeader, SettingsToggle } from '../../components/settings'
 import { Btn } from '../../components/ui'
@@ -50,13 +51,14 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
   const existing = editingId !== null
   const [draft, setDraft] = useState<Doc>({})
   const [source, setSource] = useState<Source>('url')
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const { confirm, confirmDialog } = useConfirm()
   const test = useMutation({ mutationFn: (p: Doc) => portalApi.testProvider(p) })
   useEffect(() => {
     if (!open || !initial) return
     setDraft(clone(initial))
     setSource(samlSource(initial))
-    setError('')
+    setErrors({})
     test.reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset once per opening
   }, [open, initial])
@@ -73,11 +75,32 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
       if (next !== 'inline') { delete d.sso_url; delete d.idp_certificate }
     })
   }
-  const apply = () => {
-    if (!ID_PATTERN.test(id)) return setError(i18nT('privateCrews.settings.id_invalid'))
-    if (takenIds.includes(id)) return setError(i18nT('privateCrews.settings.id_taken'))
+  const required = saml
+    ? (source === 'url' ? ['metadata_url'] : source === 'file' ? ['metadata_file'] : ['sso_url', 'idp_certificate'])
+    : ['issuer', 'client_id']
+  const apply = async () => {
+    const found: Record<string, string> = {}
+    if (!id) found.id = i18nT('privateCrews.settings.field_required')
+    else if (!ID_PATTERN.test(id)) found.id = i18nT('privateCrews.settings.id_invalid')
+    else if (takenIds.includes(id)) found.id = i18nT('privateCrews.settings.id_taken')
+    for (const field of required) if (!str(draft[field]).trim()) found[field] = i18nT('privateCrews.settings.field_required')
+    setErrors(found)
+    if (Object.keys(found).length) return
+    // A provider whose last test failed would lock people out at sign-in:
+    // keeping it anyway is a choice made on purpose.
+    if (test.isError) {
+      const ok = await confirm({
+        title: i18nT('privateCrews.signInSettings.test_failed_title'),
+        body: i18nT('privateCrews.signInSettings.test_failed_body'),
+        confirmLabel: existing ? i18nT('privateCrews.settings.apply') : i18nT('privateCrews.signInSettings.add'),
+        danger: false,
+        primary: true,
+      })
+      if (!ok) return
+    }
     onApply(draft)
   }
+  const req = (field: string) => ({ required: required.includes(field), error: errors[field] })
 
   return (
     <Modal
@@ -93,14 +116,12 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
             {i18nT('privateCrews.signInSettings.test')}
           </Btn>
           <Btn onClick={onClose}>{i18nT('privateCrews.common.cancel')}</Btn>
-          <Btn primary onClick={apply} data-testid="provider-apply">{existing ? i18nT('privateCrews.settings.apply') : i18nT('privateCrews.signInSettings.add')}</Btn>
+          <Btn primary onClick={() => { void apply() }} data-testid="provider-apply">{existing ? i18nT('privateCrews.settings.apply') : i18nT('privateCrews.signInSettings.add')}</Btn>
         </>
       )}
     >
       <div className="flex flex-col gap-1" data-testid="provider-dialog">
         <p className="mb-2 text-[13px] text-muted">{i18nT('privateCrews.settings.dialog_hint')}</p>
-        {/* No hand-off: the dialog holds the provider being configured. */}
-        <ErrorNotice message={error} noHandoffReason="unsaved provider draft" />
         {!existing && (
           <SegmentedControl<'oidc' | 'saml'>
             layoutId="pcs-provider-type"
@@ -114,8 +135,8 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
             ]}
           />
         )}
-        <div className="grid gap-x-4 sm:grid-cols-2">
-          <TextField doc={draft} field="id" onEdit={edit} label={i18nT('privateCrews.settings.field_id')} description={existing ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.signInSettings.id_hint')} disabled={existing} />
+        <div className="grid items-start gap-x-4 sm:grid-cols-2">
+          <TextField doc={draft} field="id" onEdit={edit} required error={errors.id} label={i18nT('privateCrews.settings.field_id')} description={existing ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.signInSettings.id_hint')} disabled={existing} />
           <TextField doc={draft} field="name" onEdit={edit} label={i18nT('privateCrews.settings.field_name')} description={i18nT('privateCrews.signInSettings.name_hint')} />
         </div>
         {saml ? (
@@ -132,12 +153,12 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
                 { key: 'inline', label: i18nT('privateCrews.signInSettings.source_inline') },
               ]}
             />
-            {source === 'url' && <TextField doc={draft} field="metadata_url" onEdit={edit} label={i18nT('privateCrews.signInSettings.metadata_url')} description={i18nT('privateCrews.signInSettings.metadata_url_hint')} />}
-            {source === 'file' && <TextField doc={draft} field="metadata_file" onEdit={edit} label={i18nT('privateCrews.signInSettings.metadata_file')} description={i18nT('privateCrews.signInSettings.metadata_file_hint')} />}
+            {source === 'url' && <TextField doc={draft} field="metadata_url" onEdit={edit} {...req('metadata_url')} label={i18nT('privateCrews.signInSettings.metadata_url')} description={i18nT('privateCrews.signInSettings.metadata_url_hint')} />}
+            {source === 'file' && <TextField doc={draft} field="metadata_file" onEdit={edit} {...req('metadata_file')} label={i18nT('privateCrews.signInSettings.metadata_file')} description={i18nT('privateCrews.signInSettings.metadata_file_hint')} />}
             {source === 'inline' && (
               <>
-                <TextField doc={draft} field="sso_url" onEdit={edit} label={i18nT('privateCrews.signInSettings.sso_url')} />
-                <TextField doc={draft} field="idp_certificate" onEdit={edit} multiline label={i18nT('privateCrews.signInSettings.idp_certificate')} description={i18nT('privateCrews.signInSettings.idp_certificate_hint')} />
+                <TextField doc={draft} field="sso_url" onEdit={edit} {...req('sso_url')} label={i18nT('privateCrews.signInSettings.sso_url')} />
+                <TextField doc={draft} field="idp_certificate" onEdit={edit} {...req('idp_certificate')} multiline label={i18nT('privateCrews.signInSettings.idp_certificate')} description={i18nT('privateCrews.signInSettings.idp_certificate_hint')} />
               </>
             )}
             <TextField doc={draft} field="idp_entity_id" onEdit={edit} label={i18nT('privateCrews.signInSettings.idp_entity_id')} description={i18nT('privateCrews.signInSettings.idp_entity_id_hint')} />
@@ -160,9 +181,9 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
           </>
         ) : (
           <>
-            <TextField doc={draft} field="issuer" onEdit={edit} label={i18nT('privateCrews.signInSettings.issuer')} description={i18nT('privateCrews.signInSettings.issuer_hint')} />
-            <div className="grid gap-x-4 sm:grid-cols-2">
-              <TextField doc={draft} field="client_id" onEdit={edit} label={i18nT('privateCrews.signInSettings.client_id')} />
+            <TextField doc={draft} field="issuer" onEdit={edit} {...req('issuer')} label={i18nT('privateCrews.signInSettings.issuer')} description={i18nT('privateCrews.signInSettings.issuer_hint')} />
+            <div className="grid items-start gap-x-4 sm:grid-cols-2">
+              <TextField doc={draft} field="client_id" onEdit={edit} {...req('client_id')} label={i18nT('privateCrews.signInSettings.client_id')} />
               <SecretDocField doc={draft} field="client_secret" onEdit={edit} label={i18nT('privateCrews.signInSettings.client_secret')} secrets={secrets} />
             </div>
             <SettingsGroupHeader size="sm" title={i18nT('privateCrews.signInSettings.register_title')} description={i18nT('privateCrews.signInSettings.register_oidc')} />
@@ -195,6 +216,7 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
           </div>
         )}
       </div>
+      {confirmDialog}
     </Modal>
   )
 }

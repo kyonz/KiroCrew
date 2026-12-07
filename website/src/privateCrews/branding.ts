@@ -9,6 +9,8 @@
  *   `useWhiteLabel`): `brandingFromInfo` feeds `BrandingValueProvider`;
  * - the ghost mascot: `whiteLabel.mascot`, which the onboarding aside, the
  *   looking ghost and the first-run confetti read;
+ * - before the info answers, the same three from the page's metas
+ *   (`pageBranding`), which the server writes as it serves the page;
  * - the accent colour: the dashboard's own brand accent
  *   (`whiteLabel/brandAccent.ts`), painted per mode by `applyBrandAccent`, so an
  *   organization colour derives the same accent family here, on a hosted Crew's
@@ -17,6 +19,14 @@
 import type { Branding } from '../hooks/useBranding'
 import { readWhiteLabel } from '../whiteLabel/whiteLabel'
 import type { ServerInfo } from './types'
+
+/** The stock mascot mark the server serves, the dashboard's own rail logo. */
+export const STOCK_LOGO = '/logo.png'
+
+/** The organization's own logo, else the mascot mark, else (mascot off) none. */
+function railLogo(logoUrl: string | null | undefined, mascot: boolean): string {
+  return safeLogoUrl(logoUrl) || (mascot ? STOCK_LOGO : '')
+}
 
 /** A same-origin path or an `https://` URL; anything else draws no logo. */
 export function safeLogoUrl(value: string | null | undefined): string {
@@ -29,8 +39,26 @@ export function safeLogoUrl(value: string | null | undefined): string {
   }
 }
 
+function meta(name: string): string {
+  return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content?.trim() ?? ''
+}
+
+/**
+ * The branding the server wrote into the page (`kirocrew-mascot`,
+ * `kirocrew-logo`), for the boot screen before `GET /api/v1/info` answers: an
+ * organization that turned the ghosts off never sees one flash on load.
+ */
+export function pageBranding(productName: string): Partial<Branding> {
+  const mascot = meta('kirocrew-mascot') !== 'off'
+  return {
+    botName: productName,
+    avatar: railLogo(meta('kirocrew-logo'), mascot),
+    whiteLabel: readWhiteLabel({ active: !mascot, mascot }),
+  }
+}
+
 export function brandingFromInfo(info: ServerInfo | undefined, productName: string): Partial<Branding> {
-  if (!info) return { botName: productName }
+  if (!info) return pageBranding(productName)
   const whiteLabel = readWhiteLabel({
     active: Boolean(info.logo_url || info.accent_color || info.product_name),
     product_name: info.product_name,
@@ -44,7 +72,7 @@ export function brandingFromInfo(info: ServerInfo | undefined, productName: stri
   })
   return {
     botName: info.product_name || productName,
-    avatar: safeLogoUrl(info.logo_url),
+    avatar: railLogo(info.logo_url, info.mascot !== false),
     whiteLabel,
   }
 }

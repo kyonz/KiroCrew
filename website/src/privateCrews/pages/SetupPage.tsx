@@ -7,7 +7,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
-import { LookingGhost } from '../../assets/onboarding/LookingGhost'
+import { OrgMark } from '../GhostLoader'
 import { Btn, FormSkeleton, Input } from '../../components/ui'
 import ErrorNotice from '../../components/ErrorNotice'
 import { i18nT } from '../../i18n/t'
@@ -66,7 +66,7 @@ export function SetupPage() {
       }}
     >
       <GateHeading
-        mark={<LookingGhost size={64} />}
+        mark={<OrgMark size={64} />}
         eyebrow={i18nT('privateCrews.setup.eyebrow')}
         title={i18nT('privateCrews.setup.title')}
         hint={i18nT('privateCrews.setup.hint')}

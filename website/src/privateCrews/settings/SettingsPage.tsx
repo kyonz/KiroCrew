@@ -18,19 +18,21 @@ import { SandboxesSection } from './SandboxesSection'
 import { SignInSection } from './SignInSection'
 import { BrandingSection, JsonSection, LimitsSection, ServerSection } from './SimpleSections'
 import { UsersSection } from './UsersSection'
+import { SectionArtContext } from './fields'
+import { ART, type Art } from '../art'
 
 const SERVER = 'server'
 
-interface Known { label: string; icon: ReactNode; tile: string; render: () => ReactNode }
+interface Known { label: string; icon: ReactNode; tile: string; art: Art; render: () => ReactNode }
 
 function known(): Record<string, Known> {
   return {
-    sign_in: { label: i18nT('privateCrews.settingsNav.sign_in'), icon: <ShieldCheck size={16} />, tile: 'var(--tile-blue)', render: () => <SignInSection /> },
-    users: { label: i18nT('privateCrews.settingsNav.users'), icon: <Users size={16} />, tile: 'var(--tile-green)', render: () => <UsersSection /> },
-    branding: { label: i18nT('privateCrews.settingsNav.branding'), icon: <Palette size={16} />, tile: 'var(--tile-pink)', render: () => <BrandingSection /> },
-    sandboxes: { label: i18nT('privateCrews.settingsNav.sandboxes'), icon: <Boxes size={16} />, tile: 'var(--tile-teal)', render: () => <SandboxesSection /> },
-    run_as: { label: i18nT('privateCrews.settingsNav.run_as'), icon: <KeyRound size={16} />, tile: 'var(--tile-orange)', render: () => <RunAsSection /> },
-    limits: { label: i18nT('privateCrews.settingsNav.limits'), icon: <Gauge size={16} />, tile: 'var(--tile-purple)', render: () => <LimitsSection /> },
+    sign_in: { art: ART.signIn, label: i18nT('privateCrews.settingsNav.sign_in'), icon: <ShieldCheck size={16} />, tile: 'var(--tile-blue)', render: () => <SignInSection /> },
+    users: { art: ART.users, label: i18nT('privateCrews.settingsNav.users'), icon: <Users size={16} />, tile: 'var(--tile-green)', render: () => <UsersSection /> },
+    branding: { art: ART.branding, label: i18nT('privateCrews.settingsNav.branding'), icon: <Palette size={16} />, tile: 'var(--tile-pink)', render: () => <BrandingSection /> },
+    sandboxes: { art: ART.sandboxes, label: i18nT('privateCrews.settingsNav.sandboxes'), icon: <Boxes size={16} />, tile: 'var(--tile-teal)', render: () => <SandboxesSection /> },
+    run_as: { art: ART.runAs, label: i18nT('privateCrews.settingsNav.run_as'), icon: <KeyRound size={16} />, tile: 'var(--tile-orange)', render: () => <RunAsSection /> },
+    limits: { art: ART.limits, label: i18nT('privateCrews.settingsNav.limits'), icon: <Gauge size={16} />, tile: 'var(--tile-purple)', render: () => <LimitsSection /> },
   }
 }
 
@@ -43,23 +45,26 @@ export function SettingsPage() {
   const list = useQuery({ queryKey: QK.settings, queryFn: portalApi.settingsSections })
   const sections = useMemo(() => known(), [])
   const ids = (list.data?.sections ?? []).map(s => s.id)
+  const artOf = (tab: string) => (tab === SERVER
+    ? { art: ART.server, icon: <Server /> }
+    : sections[tab] ? { art: sections[tab].art, icon: sections[tab].icon } : { art: ART.settings, icon: <FileJson /> })
   const tabs: SidePanelTab[] = [
     ...ids.map(id => {
       const k = sections[id]
       return k
-        ? { key: id, label: k.label, icon: k.icon, tile: k.tile }
-        : { key: id, label: readable(id), icon: <FileJson size={16} />, tile: 'var(--tile-gray)' }
+        ? { key: id, label: k.label, icon: k.icon, tile: k.tile, ownHeader: true }
+        : { key: id, label: readable(id), icon: <FileJson size={16} />, tile: 'var(--tile-gray)', ownHeader: true }
     }),
-    { key: SERVER, label: i18nT('privateCrews.settingsNav.server'), icon: <Server size={16} />, tile: 'var(--tile-gray)', dividerBefore: true },
+    { key: SERVER, label: i18nT('privateCrews.settingsNav.server'), icon: <Server size={16} />, tile: 'var(--tile-gray)', dividerBefore: true, ownHeader: true },
   ]
 
-  if (list.isPending) return <div className="p-6"><ContentSkeleton rows={6} /></div>
+  if (list.isPending) return <div className="p-4 md:p-6"><ContentSkeleton rows={6} /></div>
   if (list.isError) {
     return (
       <div className="p-6">
         <ErrorNotice
           message={errorText(list.error, i18nT('privateCrews.settings.load_failed'))}
-          askAgent
+          noHandoffReason="the portal runs no agent"
           actions={<Btn onClick={() => { void list.refetch() }}>{i18nT('privateCrews.common.retry')}</Btn>}
         />
       </div>
@@ -70,11 +75,13 @@ export function SettingsPage() {
       <SidePanelLayout title={i18nT('privateCrews.nav.settings')} tabs={tabs} basePath={ROUTES.settings} rememberKey="pcs-settings">
         {tab => (
           <CardFrameContext.Provider value="grouped">
+            <SectionArtContext.Provider value={artOf(tab)}>
             {tab === SERVER
               ? <ServerSection bootstrap={list.data.bootstrap} />
               : sections[tab]
                 ? <div key={tab}>{sections[tab].render()}</div>
                 : <JsonSection key={tab} id={tab} title={readable(tab)} />}
+            </SectionArtContext.Provider>
           </CardFrameContext.Provider>
         )}
       </SidePanelLayout>

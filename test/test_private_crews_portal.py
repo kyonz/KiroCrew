@@ -48,6 +48,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta name="kirocrew-product-name" content="" />
+  <meta name="kirocrew-brand-accent" content="" />
+  <meta name="kirocrew-mascot" content="" />
+  <meta name="kirocrew-logo" content="" />
   <title>Kiro Crew</title>
   <script type="module" crossorigin src="/assets/private-crews-abc123.js"></script>
 </head>
@@ -131,6 +134,16 @@ def test_the_page_carries_the_product_name_escaped(tmp_path: Path) -> None:
         assert "<b>" not in body
 
     run(page_app(tmp_path, product_name='Acme "Crews" <b>'), check)
+
+
+def test_the_page_carries_the_branding_the_boot_screen_draws() -> None:
+    page = portal.render_page(
+        PAGE_TEMPLATE, "Acme", accent="#0f766e", mascot=False, logo='https://x.example/a"b.png'
+    )
+    assert '<meta name="kirocrew-brand-accent" content="#0f766e" />' in page
+    assert '<meta name="kirocrew-mascot" content="off" />' in page
+    assert '<meta name="kirocrew-logo" content="https://x.example/a&quot;b.png" />' in page
+    assert '<meta name="kirocrew-mascot" content="on" />' in portal.render_page(PAGE_TEMPLATE, "A")
 
 
 def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:

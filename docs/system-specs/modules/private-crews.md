@@ -528,7 +528,11 @@ by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
 `/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/admin/...`)
 with that page, the organization's `product_name` HTML-escaped into its
-`kirocrew-product-name` meta and its title, under the page's own
+`kirocrew-product-name` meta and its title, and its `accent_color`, `mascot`
+(`on`/`off`) and `logo_url` into the `kirocrew-brand-accent`,
+`kirocrew-mascot` and `kirocrew-logo` metas, so the boot screen and the first
+paint already wear the organization's colour, mark and ghost before the
+branding read lands, under the page's own
 Content-Security-Policy (`portal.page_policy`: scripts and connections
 same-origin with no inline script, inline styles allowed for the app's motion
 and overlay libraries, images from `data:`, `blob:` and the logo's `https`
@@ -539,13 +543,23 @@ logo. With no build on disk the page is a short plain notice saying to build
 the frontend; the API and the components work without it.
 
 The page is the dashboard's own components, not a copy: the shell is the
-dashboard's topbar, rail (`RailBrandToggle`, its nav rows and card classes) and
-phone drawer (`MobileNavGlyph`, `MOBILE_NAV_WIDTH`); the gate screens compose
+dashboard's rail (`RailBrandToggle`, its nav rows and card classes, the
+account row pinned at its foot as the dashboard's Account & Settings row) and,
+on a phone, its topbar and drawer (`MobileNavGlyph`, `MOBILE_NAV_WIDTH`);
+every page header leads with that page's own ghost (`CrewAvatar` over the
+avatar poses and tiles, `privateCrews/art.tsx`), with `StatCard` rows, the
+dashboard's empty-roster hero for an empty page and card-shaped skeletons while
+loading; with the mascot off the ghosts become the page's icon on an accent
+tile and the empty states the plain `EmptyState`; the gate screens compose
 `KasLoginGate`'s scrim, panel and `ShellAside`; pages use `PageHeader`, `Btn`,
 `SearchInput`, `PanelSectionHeader`, `EmptyState`, `ErrorNotice`,
 `ConfirmDialog`, `Modal`, `SegmentedControl`, `SimpleSelect`, `SecretField`,
 `CopyCommand`, `StatusNotice` and `Badge`; Settings is `SidePanelLayout` with
-`SettingsSection` and `SettingsCard`; Crew faces are `CrewAvatar`; the account
+`SettingsCard`, each tab under its own ghost header, a leave guard
+(`useSidePanelLeaveGuard` plus `beforeunload`) asking before unsaved edits are
+dropped, and dialogs that mark required fields and say under the field why a
+value was refused (a SAML or OIDC provider whose last test failed asks before
+it is kept); Crew faces are `CrewAvatar`; the account
 menu is the Radix dropdown the dashboard uses; toasts are
 `FileMenuResultToastFrame`. Every string is in the web app's catalog under
 `privateCrews.*`, data comes through React Query, dates through
@@ -559,6 +573,17 @@ browser; a link from before this page (`#/crews`, `#/tokens`,
 `#/admin/settings/<section>`, `#/open/<id>?path=`, `#/set-password?token=`) is
 moved onto today's path on load, so the one-time password link keeps its token
 in the fragment, out of the server's and a proxy's logs.
+
+Opening a Crew from the Crews page opens a new tab on the portal's own
+`/crews/<id>/open`, which holds the portal's themed loader while a stopped Crew
+starts and only then hands the tab to the Crew's one-time link. An
+administrator whose server is not ready yet sees a setup card on the Crews page
+instead of a welcome: sign-in providers, a sandbox profile, an online runner
+(when a profile uses runners) and a first Crew, each ticked from the server's
+own state and linking to where it is done; it leaves once every step is done
+or it is dismissed on that browser. The audit log reads each entry as a
+sentence with the names from the response's `labels`, keeps the raw action and
+ids on hover, and filters by actor and action category.
 
 **The components** are framework-free Web Components (ES modules, shadow DOM, no
 build step) under `portal/static/`. `/portal/<file>` serves them always, with

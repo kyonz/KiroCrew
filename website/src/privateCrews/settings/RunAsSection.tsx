@@ -49,17 +49,21 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
   onApply: (a: Doc) => void
 }) {
   const [draft, setDraft] = useState<Doc>({})
-  const [error, setError] = useState('')
-  useEffect(() => { if (initial) { setDraft(clone(initial)); setError('') } }, [initial])
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  useEffect(() => { if (initial) { setDraft(clone(initial)); setErrors({}) } }, [initial])
   const edit = (fn: (d: Doc) => void) => setDraft(d => { const n = clone(d); fn(n); return n })
   const env = obj(draft.env)
   const editEnv = (fn: (e: Doc) => void) => edit(d => { const e = obj(d.env); fn(e); if (Object.keys(e).length) d.env = e; else delete d.env })
   const others = Object.keys(env).filter(k => k !== KEY_VAR)
   const id = str(draft.id)
   const apply = () => {
-    if (!ID_PATTERN.test(id)) return setError(i18nT('privateCrews.settings.id_invalid'))
-    if (takenIds.includes(id)) return setError(i18nT('privateCrews.settings.id_taken'))
-    if (kindsOf(draft.kinds).length === 0) return setError(i18nT('privateCrews.runAsSettings.kinds_required'))
+    const found: Record<string, string> = {}
+    if (!id) found.id = i18nT('privateCrews.settings.field_required')
+    else if (!ID_PATTERN.test(id)) found.id = i18nT('privateCrews.settings.id_invalid')
+    else if (takenIds.includes(id)) found.id = i18nT('privateCrews.settings.id_taken')
+    if (kindsOf(draft.kinds).length === 0) found.kinds = i18nT('privateCrews.runAsSettings.kinds_required')
+    setErrors(found)
+    if (Object.keys(found).length) return
     const out = clone(draft)
     if (kindsOf(out.kinds).length === KINDS.length) delete out.kinds
     onApply(out)
@@ -79,10 +83,8 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
       )}
     >
       <div className="flex flex-col gap-1" data-testid="service-account-dialog">
-        {/* No hand-off: the dialog holds the account being configured. */}
-        <ErrorNotice message={error} noHandoffReason="unsaved service account draft" />
-        <div className="grid gap-x-4 sm:grid-cols-2">
-          <TextField doc={draft} field="id" onEdit={edit} disabled={!!editingId} label={i18nT('privateCrews.settings.field_id')} description={editingId ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.runAsSettings.id_hint')} />
+        <div className="grid items-start gap-x-4 sm:grid-cols-2">
+          <TextField doc={draft} field="id" onEdit={edit} required error={errors.id} disabled={!!editingId} label={i18nT('privateCrews.settings.field_id')} description={editingId ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.runAsSettings.id_hint')} />
           <TextField doc={draft} field="name" onEdit={edit} label={i18nT('privateCrews.settings.field_name')} />
         </div>
         <TextField doc={draft} field="description" onEdit={edit} label={i18nT('privateCrews.runAsSettings.description')} description={i18nT('privateCrews.runAsSettings.description_hint')} />
@@ -90,6 +92,8 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
         {others.length > 0 && <p className="text-[12px] text-muted">{i18nT('privateCrews.runAsSettings.other_env', { names: others.join(', ') })}</p>}
         <SettingsGroupHeader size="sm" title={i18nT('privateCrews.runAsSettings.kinds')} />
         <KindToggles value={kindsOf(draft.kinds)} onChange={k => edit(d => { d.kinds = k })} />
+        {/* No hand-off: the dialog holds the account being configured. */}
+        <ErrorNotice variant="inline" message={errors.kinds ?? null} testId="field-error" noHandoffReason="unsaved service account draft" />
         <ListField doc={draft} field="groups" onEdit={edit} label={i18nT('privateCrews.runAsSettings.groups')} description={i18nT('privateCrews.runAsSettings.groups_hint')} />
       </div>
     </Modal>
@@ -146,7 +150,7 @@ export function RunAsSection() {
         <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.accounts')} description={i18nT('privateCrews.runAsSettings.accounts_hint')} />
         <span className="flex-1" />
         <div className="mb-2 pr-4">
-          <Btn primary onClick={() => setDialog({ initial: { id: '', name: '' }, index: null })} data-testid="add-service-account">
+          <Btn primary className="shrink-0 whitespace-nowrap" onClick={() => setDialog({ initial: { id: '', name: '' }, index: null })} data-testid="add-service-account">
             <Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.runAsSettings.add')}
           </Btn>
         </div>

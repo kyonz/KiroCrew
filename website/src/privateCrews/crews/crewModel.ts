@@ -6,6 +6,7 @@ import type { AvatarFaceState } from '../../lib/crewAvatarState'
 import { safeHttpUrl } from '../../lib/safeUrl'
 import { safeGetItem, safeSetItem } from '../../utils/safeStorage'
 import { PortalApiError, portalApi } from '../api'
+import { openCrewPath } from '../routes'
 import type { Crew, CrewState } from '../types'
 
 export interface CrewPermissions {
@@ -69,34 +70,35 @@ export class PopupBlocked extends Error {
 }
 
 /**
- * Open `crew` (at `path`) for this browser: the server mints a one-time link
- * that signs the browser in to the Crew. A new tab is opened synchronously,
- * inside the click, so a popup blocker lets it through; it is pointed at the
- * link once the server answers. `sameTab` (the open route) replaces this page.
- * Resolves to the URL opened; throws `PopupBlocked` after sending this tab
- * there when no new tab could be opened.
+ * Open `crew` (at `path`) for this browser.
+ *
+ * From a page (`sameTab` false): a new tab is opened synchronously, inside the
+ * click, so a popup blocker lets it through, on the portal's own open address
+ * (`/crews/<id>/open`). That page holds the portal's themed ghost loader while
+ * a stopped Crew starts and only then hands the tab to the Crew, so the person
+ * never sits on the Crew's own boot shell. Throws `PopupBlocked` after sending
+ * this tab there when no new tab could be opened.
+ *
+ * On the open page itself (`sameTab`): the server mints a one-time link that
+ * signs the browser in to the Crew, and this page is replaced by it.
+ * Resolves to the URL opened.
  */
 export async function openCrewInBrowser(crew: Pick<Crew, 'id'>, { path = '', sameTab = false } = {}): Promise<string> {
-  let tab: Window | null = null
   if (!sameTab) {
-    tab = window.open('about:blank', '_blank')
-    if (tab) tab.opener = null
-  }
-  try {
-    const answer = await portalApi.openCrew(crew.id, path)
-    const url = safeHttpUrl(answer.url)
-    if (!url) throw new PortalApiError(0, 'bad_url', '')
-    if (tab) tab.location.href = url
-    else if (sameTab) window.location.replace(url)
-    else {
-      window.location.assign(url)
+    const target = openCrewPath(crew.id, path || undefined)
+    const tab = window.open(target, '_blank')
+    if (!tab) {
+      window.location.assign(target)
       throw new PopupBlocked()
     }
-    return url
-  } catch (err) {
-    if (tab) tab.close()
-    throw err
+    tab.opener = null
+    return target
   }
+  const answer = await portalApi.openCrew(crew.id, path)
+  const url = safeHttpUrl(answer.url)
+  if (!url) throw new PortalApiError(0, 'bad_url', '')
+  window.location.replace(url)
+  return url
 }
 
 /** The portal address that opens `crew` for whoever follows it. */

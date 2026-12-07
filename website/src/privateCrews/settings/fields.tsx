@@ -4,22 +4,57 @@
  * `SettingsToggle`, `SecretField`): the frame with its source badge and save
  * bar, and the fields that edit a section's JSON document.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Settings } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
 import { SecretField } from '../../components/SecretField'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { SETTINGS_CONTENT_MAX_W, SettingsField, SettingsInput, SettingsSection } from '../../components/settings'
+import { useSidePanelLeaveGuard } from '../../components/SidePanelLayout'
+import { SETTINGS_CONTENT_MAX_W, SettingsField, SettingsInput } from '../../components/settings'
 import { Badge, Btn, FormSkeleton } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import { notify } from '../notify'
 import { errorText } from '../queries'
 import { ago, when } from '../time'
+import { ART, ArtMark, type Art } from '../art'
 import type { StoredSecret } from '../types'
 import { type Doc, type SectionEditor, isStored, list, secretValue, setOrDelete, str } from './useSectionEditor'
+
+/** The page's ghost and icon for the settings tab on screen; `SettingsPage` provides it. */
+export const SectionArtContext = createContext<{ art: Art; icon: ReactNode }>({ art: ART.settings, icon: <Settings /> })
+
+/**
+ * One settings tab's body, under its own header: the tab's ghost, its title,
+ * the line saying what it is for, and where its values come from. The layout
+ * keeps only a hidden heading (`ownHeader`), so the title is said once.
+ */
+export function PortalSettingsSection({ title, description, badge, children }: {
+  title: string
+  description: string
+  badge?: ReactNode
+  children: ReactNode
+}) {
+  const { art, icon } = useContext(SectionArtContext)
+  return (
+    <>
+      <div className={`mb-5 flex items-start gap-3 px-4 pt-2 ${SETTINGS_CONTENT_MAX_W}`} data-testid="settings-hero">
+        <ArtMark art={art} icon={icon} size={48} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* The layout's hidden h2 names the tab for a screen reader. */}
+            <div aria-hidden="true" className="text-2xl font-bold tracking-tight text-text-strong">{title}</div>
+            {badge}
+          </div>
+          <p className="m-0 mt-1 text-sm text-muted">{description}</p>
+        </div>
+      </div>
+      <div className={`${SETTINGS_CONTENT_MAX_W} [&>:not([data-settings-card]):not(:has([data-settings-box]))]:px-4`}>{children}</div>
+    </>
+  )
+}
 
 function SourceBadge({ editor }: { editor: SectionEditor }) {
   const view = editor.view
@@ -39,16 +74,19 @@ function SourceBadge({ editor }: { editor: SectionEditor }) {
  * `outgoing` tidies the draft before it is sent; `extraDirty` counts edits the
  * draft does not hold yet.
  */
-export function SectionFrame({ editor, title, description, children, outgoing, readOnly = false }: {
+export function SectionFrame({ editor, title, description, children, outgoing, readOnly = false, fieldLabels }: {
   editor: SectionEditor
   title: string
   description: string
   children: ReactNode
   outgoing?: (doc: Doc) => Doc
   readOnly?: boolean
+  /** The section's labels by setting key, to word a refusal from the server. */
+  fieldLabels?: Record<string, string>
 }) {
   const { confirm, confirmDialog } = useConfirm()
   const view = editor.view
+  useUnsavedGuard(editor, confirm)
   const save = async () => {
     if (await editor.save(outgoing ? outgoing(editor.doc) : editor.doc)) notify(i18nT('privateCrews.settings.saved'))
   }
@@ -62,11 +100,11 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
   }
   return (
     <div data-testid="settings-section" className="pb-24">
-      <SettingsSection title={title} description={description} badge={<SourceBadge editor={editor} />}>
+      <PortalSettingsSection title={title} description={description} badge={<SourceBadge editor={editor} />}>
         {editor.isPending ? <FormSkeleton rows={['field', 'field', 'toggle', 'field']} /> : editor.loadError && !view ? (
           <ErrorNotice
             message={errorText(editor.loadError, i18nT('privateCrews.settings.load_failed'))}
-            askAgent
+            noHandoffReason="the portal runs no agent"
             actions={<Btn onClick={editor.refetch}>{i18nT('privateCrews.common.retry')}</Btn>}
           />
         ) : (
@@ -77,17 +115,17 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
             {children}
           </div>
         )}
-      </SettingsSection>
+      </PortalSettingsSection>
       {view && !readOnly && (
         <div className={`sticky bottom-3 z-10 mt-4 px-4 ${SETTINGS_CONTENT_MAX_W}`}>
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 px-4 py-2.5 shadow-lg backdrop-blur-xs">
-            <span className="min-w-0 flex-1 text-[12px] text-muted">
+            <span className="min-w-0 basis-full text-[12px] text-muted sm:basis-auto sm:flex-1">
               {editor.dirty
                 ? i18nT('privateCrews.settings.unsaved')
                 : view.updated_at ? i18nT('privateCrews.settings.saved_when', { when: ago(view.updated_at) }) : i18nT('privateCrews.settings.applies_now')}
             </span>
             {/* No hand-off: the form above holds unsaved settings. */}
-            <ErrorNotice variant="inline" message={editor.saveError ? errorText(editor.saveError, i18nT('privateCrews.settings.save_failed')) : null} noHandoffReason="unsaved settings draft" />
+            <ErrorNotice variant="inline" message={editor.saveError ? readableSettingsError(errorText(editor.saveError, i18nT('privateCrews.settings.save_failed')), fieldLabels) : null} noHandoffReason="unsaved settings draft" />
             {view.source === 'saved' && !editor.dirty && (
               <Btn onClick={() => { void revert() }} busy={editor.reverting} className="!border-transparent">
                 <RotateCcw className="lucide-inline" aria-hidden="true" />
@@ -106,8 +144,54 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
   )
 }
 
+/**
+ * Unsaved edits are not lost by leaving: a settings tab switch, a rail link
+ * or an in-app route change asks first (Discard drops the edits and goes on),
+ * and a reload or tab close gets the browser's own question.
+ */
+function useUnsavedGuard(editor: SectionEditor, confirm: ReturnType<typeof useConfirm>['confirm']) {
+  const { dirty, reset } = editor
+  useSidePanelLeaveGuard(proceed => {
+    if (!dirty) return true
+    void confirm({
+      title: i18nT('privateCrews.settings.leave_title'),
+      body: i18nT('privateCrews.settings.leave_body'),
+      confirmLabel: i18nT('privateCrews.settings.discard'),
+    }).then(ok => {
+      if (!ok) return
+      reset()
+      proceed?.()
+    })
+    return false
+  }, dirty, true)
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+}
+
+/**
+ * A server refusal made readable: the setting's dotted path
+ * (`profiles[1].runner.image is required`) becomes the field's own label
+ * (`Image is required`) when the form knows it.
+ */
+export function readableSettingsError(message: string, labels: Record<string, string> = {}): string {
+  const m = /^([A-Za-z_][\w-]*(?:\[\d+\])?(?:\.[A-Za-z_][\w-]*(?:\[\d+\])?)*)\s+(.+)$/.exec(message)
+  if (!m || !m[1].includes('.')) return message
+  const last = m[1].split('.').pop()!.replace(/\[\d+\]$/, '')
+  const label = labels[last] ?? last.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+  return `${label} ${m[2]}`
+}
+
+/** A field's label, marked when the form cannot be saved without it. */
+export function requiredLabel(label: string): string {
+  return i18nT('privateCrews.common.required_label', { label })
+}
+
 /** A text value of the document, removed when emptied. */
-export function TextField({ doc, field, onEdit, label, description, multiline, disabled }: {
+export function TextField({ doc, field, onEdit, label, description, multiline, disabled, required, error }: {
   doc: Doc
   field: string
   onEdit: (fn: (d: Doc) => void) => void
@@ -115,11 +199,19 @@ export function TextField({ doc, field, onEdit, label, description, multiline, d
   description?: string
   multiline?: boolean
   disabled?: boolean
+  /** Marked in the label; the form refuses to apply without it. */
+  required?: boolean
+  /** Why the value was refused, shown under the field and tied to it. */
+  error?: string
 }) {
+  const errorId = useId()
   return (
     <SettingsInput
-      label={label}
+      label={required ? requiredLabel(label) : label}
       description={description}
+      invalidMessageId={error ? errorId : undefined}
+      // No hand-off: the field holds the unsaved draft being fixed.
+      after={error ? <ErrorNotice id={errorId} variant="inline" message={error} testId="field-error" noHandoffReason="unsaved form field" /> : undefined}
       value={str(doc[field])}
       multiline={multiline}
       disabled={disabled}

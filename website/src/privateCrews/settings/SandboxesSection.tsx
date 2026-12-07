@@ -5,7 +5,6 @@
 import { useEffect, useState } from 'react'
 import { Boxes, Pencil, Plus, Trash2, X } from 'lucide-react'
 import Modal from '../../components/Modal'
-import ErrorNotice from '../../components/ErrorNotice'
 import SegmentedControl from '../../components/SegmentedControl'
 import SimpleSelect from '../../components/SimpleSelect'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -95,16 +94,25 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
   onApply: (p: Doc) => void
 }) {
   const [draft, setDraft] = useState<Doc>({})
-  const [error, setError] = useState('')
-  useEffect(() => { if (initial) { setDraft(clone(initial)); setError('') } }, [initial])
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  useEffect(() => { if (initial) { setDraft(clone(initial)); setErrors({}) } }, [initial])
   const edit = (fn: (d: Doc) => void) => setDraft(d => { const n = clone(d); fn(n); return n })
   const backend = backendOf(draft)
   const settings = obj(draft[backend])
   const editSettings = (fn: (d: Doc) => void) => edit(d => { const s = obj(d[backend]); fn(s); d[backend] = s })
   const id = str(draft.id)
+  // A process-isolated runner runs the Crew straight on the runner's host:
+  // there is no image to pull, so the field is not asked for.
+  const processIsolated = backend === 'runner' && str(settings.isolation) === 'process'
+  const needsImage = backend !== 'e2b' && !processIsolated
   const apply = () => {
-    if (!ID_PATTERN.test(id)) return setError(i18nT('privateCrews.settings.id_invalid'))
-    if (takenIds.includes(id)) return setError(i18nT('privateCrews.settings.id_taken'))
+    const found: Record<string, string> = {}
+    if (!id) found.id = i18nT('privateCrews.settings.field_required')
+    else if (!ID_PATTERN.test(id)) found.id = i18nT('privateCrews.settings.id_invalid')
+    else if (takenIds.includes(id)) found.id = i18nT('privateCrews.settings.id_taken')
+    if (needsImage && !str(draft.image).trim()) found.image = i18nT('privateCrews.settings.field_required')
+    setErrors(found)
+    if (Object.keys(found).length) return
     const out = clone(draft)
     for (const b of BACKENDS) if (b !== backend) delete out[b]
     if (out[backend] && !Object.keys(obj(out[backend])).length) delete out[backend]
@@ -126,10 +134,8 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
     >
       <div className="flex flex-col gap-1" data-testid="profile-dialog">
         <p className="mb-2 text-[13px] text-muted">{i18nT('privateCrews.settings.dialog_hint')}</p>
-        {/* No hand-off: the dialog holds the profile being configured. */}
-        <ErrorNotice message={error} noHandoffReason="unsaved profile draft" />
-        <div className="grid gap-x-4 sm:grid-cols-2">
-          <TextField doc={draft} field="id" onEdit={edit} disabled={!!editingId} label={i18nT('privateCrews.settings.field_id')} description={editingId ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.sandboxes.id_hint')} />
+        <div className="grid items-start gap-x-4 sm:grid-cols-2">
+          <TextField doc={draft} field="id" onEdit={edit} disabled={!!editingId} required error={errors.id} label={i18nT('privateCrews.settings.field_id')} description={editingId ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.sandboxes.id_hint')} />
           <TextField doc={draft} field="name" onEdit={edit} label={i18nT('privateCrews.settings.field_name')} />
         </div>
         <SettingsField label={i18nT('privateCrews.sandboxes.backend')}>
@@ -142,7 +148,7 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
             segments={BACKENDS.map(b => ({ key: b, label: i18nT(BACKEND_LABEL[b]) }))}
           />
         </SettingsField>
-        {backend !== 'e2b' && <TextField doc={draft} field="image" onEdit={edit} label={i18nT('privateCrews.sandboxes.image')} description={i18nT('privateCrews.sandboxes.image_hint')} />}
+        {needsImage && <TextField doc={draft} field="image" onEdit={edit} required error={errors.image} label={i18nT('privateCrews.sandboxes.image')} description={i18nT('privateCrews.sandboxes.image_hint')} />}
         {backend === 'runner' && (
           <>
             <SettingsField label={i18nT('privateCrews.sandboxes.isolation')}>
@@ -162,7 +168,7 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
           </>
         )}
         {backend === 'kubernetes' && (
-          <div className="grid gap-x-4 sm:grid-cols-2">
+          <div className="grid items-start gap-x-4 sm:grid-cols-2">
             <TextField doc={settings} field="namespace" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.namespace')} />
             <TextField doc={settings} field="api_url" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.api_url')} description={i18nT('privateCrews.sandboxes.in_cluster')} />
             <TextField doc={settings} field="kubeconfig" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.kubeconfig')} />
@@ -173,7 +179,7 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
         )}
         {backend === 'e2b' && (
           <>
-            <div className="grid gap-x-4 sm:grid-cols-2">
+            <div className="grid items-start gap-x-4 sm:grid-cols-2">
               <TextField doc={settings} field="template" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.template')} />
               <TextField doc={settings} field="api_url" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.api_url')} />
               <NumberField doc={settings} field="timeout_seconds" onEdit={editSettings} min={300} max={86400} label={i18nT('privateCrews.sandboxes.timeout')} />
@@ -183,7 +189,7 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
           </>
         )}
         <SettingsGroupHeader size="sm" title={i18nT('privateCrews.sandboxes.size')} />
-        <div className="grid gap-x-4 sm:grid-cols-2">
+        <div className="grid items-start gap-x-4 sm:grid-cols-2">
           <TextField doc={draft} field="cpu" onEdit={edit} label={i18nT('privateCrews.sandboxes.cpu')} />
           <TextField doc={draft} field="memory" onEdit={edit} label={i18nT('privateCrews.sandboxes.memory')} />
           <TextField doc={draft} field="disk" onEdit={edit} label={i18nT('privateCrews.sandboxes.disk')} />
@@ -225,7 +231,7 @@ export function SandboxesSection() {
         <SettingsGroupHeader title={i18nT('privateCrews.sandboxes.profiles')} />
         <span className="flex-1" />
         <div className="mb-2 pr-4">
-          <Btn primary onClick={() => setDialog({ initial: { id: '', backend: 'runner' }, index: null })} data-testid="add-profile">
+          <Btn primary className="shrink-0 whitespace-nowrap" onClick={() => setDialog({ initial: { id: '', backend: 'runner' }, index: null })} data-testid="add-profile">
             <Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.sandboxes.add')}
           </Btn>
         </div>

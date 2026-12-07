@@ -79,7 +79,9 @@ export function PortalApp() {
   const { pathname } = useLocation()
   const productName = info.data?.product_name || getProductName()
 
-  useEffect(() => { applyBrandAccent(info.data?.accent_color) }, [info.data?.accent_color])
+  // Until the info answers, the accent the page's meta painted stays.
+  const infoLoaded = info.isSuccess
+  useEffect(() => { if (infoLoaded) applyBrandAccent(info.data?.accent_color) }, [infoLoaded, info.data?.accent_color])
   useEffect(() => { document.title = productName }, [productName])
 
   let screen: ReactNode

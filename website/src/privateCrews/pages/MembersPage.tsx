@@ -4,10 +4,11 @@
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, MoreHorizontal, ShieldCheck, ShieldOff, UserCheck } from 'lucide-react'
+import { Ban, MoreHorizontal, ShieldCheck, ShieldOff, UserCheck, Users } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { Badge, ContentSkeleton, FilteredEmpty, IconButton, PageHeader, PanelSectionHeader, SearchInput } from '../../components/ui'
+import { Badge, FilteredEmpty, IconButton, PanelSectionHeader, SearchInput } from '../../components/ui'
+import { ART, CardSkeletons, PortalPageHeader, StatRow } from '../art'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
@@ -16,8 +17,16 @@ import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { MemberInitials } from '../shell/AccountMenu'
-import { ago, when } from '../time'
+import { ago, ms, when } from '../time'
 import type { Member } from '../types'
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Signed in within the last week. */
+function recent(seconds: number | null | undefined): boolean {
+  const at = ms(seconds)
+  return at !== null && Date.now() - at < WEEK_MS
+}
 
 function MemberRow({ member, self, onChange }: { member: Member; self: boolean; onChange: (changes: Partial<Pick<Member, 'role' | 'status'>>) => void }) {
   const admin = member.role === 'admin'
@@ -26,15 +35,20 @@ function MemberRow({ member, self, onChange }: { member: Member; self: boolean; 
     <div className={`flex items-center gap-3 ${disabled ? 'opacity-60' : ''}`} data-testid="member-row">
       <MemberInitials member={member} size={32} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[13px] font-semibold text-text-strong">{member.name || member.email}</span>
+        {/* The name keeps the line; badges wrap under it on a narrow screen. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 max-w-full truncate text-[13px] font-semibold text-text-strong">{member.name || member.email}</span>
           {self && <Badge variant="muted">{i18nT('privateCrews.members.you')}</Badge>}
           {admin && <Badge variant="aim">{i18nT('privateCrews.members.role_admin')}</Badge>}
           {disabled && <Badge variant="err">{i18nT('privateCrews.members.disabled')}</Badge>}
         </div>
         <div className="truncate text-[12px] text-muted">
-          {member.email}
-          {member.groups.length > 0 && <span> · {member.groups.join(', ')}</span>}
+          {member.name ? member.email : ''}
+          {member.name && member.groups.length > 0 && ' · '}
+          {member.groups.length > 0 && member.groups.join(', ')}
+        </div>
+        <div className="truncate text-[12px] text-muted sm:hidden" title={when(member.last_seen_at)}>
+          {member.last_seen_at ? i18nT('privateCrews.members.seen', { when: ago(member.last_seen_at) }) : i18nT('privateCrews.members.never_seen')}
         </div>
       </div>
       <div className="hidden shrink-0 text-right text-[12px] text-muted sm:block" title={when(member.last_seen_at)}>
@@ -98,15 +112,25 @@ export function MembersPage({ self }: { self: Member }) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="members-page">
-      <PageHeader title={i18nT('privateCrews.members.title')} subtitle={i18nT('privateCrews.members.subtitle')} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 sm:px-6">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <SearchInput className="w-[240px]" placeholder={i18nT('privateCrews.members.filter')} aria-label={i18nT('privateCrews.members.filter')} value={filter} onChange={e => setFilter(e.target.value)} />
+    <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="members-page">
+      <PortalPageHeader art={ART.members} icon={<Users />} title={i18nT('privateCrews.members.title')} subtitle={i18nT('privateCrews.members.subtitle')} />
+      <div className="px-4 md:px-6">
+        {all.length > 0 && (
+          <StatRow
+            stats={[
+              { label: i18nT('privateCrews.members.stat_people'), value: all.length },
+              { label: i18nT('privateCrews.members.group_admins'), value: all.filter(m => m.role === 'admin').length, accent: true },
+              { label: i18nT('privateCrews.members.stat_active_week'), value: all.filter(m => recent(m.last_seen_at)).length, tone: 'ok' },
+              { label: i18nT('privateCrews.members.disabled'), value: all.filter(m => m.status === 'disabled').length, tone: all.some(m => m.status === 'disabled') ? 'danger' : undefined },
+            ]}
+          />
+        )}
+        <div className="mb-4 flex items-center gap-2">
+          <SearchInput className="min-w-0 flex-1 sm:max-w-[280px]" placeholder={i18nT('privateCrews.members.filter')} aria-label={i18nT('privateCrews.members.filter')} value={filter} onChange={e => setFilter(e.target.value)} />
         </div>
-        <ErrorNotice message={update.isError ? errorText(update.error, i18nT('privateCrews.members.update_failed')) : null} className="mb-3" askAgent />
-        {members.isPending ? <ContentSkeleton rows={5} /> : members.isError ? (
-          <ErrorNotice message={errorText(members.error, i18nT('privateCrews.members.load_failed'))} askAgent />
+        <ErrorNotice message={update.isError ? errorText(update.error, i18nT('privateCrews.members.update_failed')) : null} className="mb-3" noHandoffReason="the portal runs no agent" />
+        {members.isPending ? <CardSkeletons count={4} /> : members.isError ? (
+          <ErrorNotice message={errorText(members.error, i18nT('privateCrews.members.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : shown.length === 0 ? (
           <FilteredEmpty query={filter} onClear={() => setFilter('')} />
         ) : (

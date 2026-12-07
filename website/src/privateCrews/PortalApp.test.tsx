@@ -97,10 +97,75 @@ describe('the portal', () => {
     const view = renderPortal('/crews')
     expect(await screen.findByText('Release helpers')).toBeVisible()
     expect(screen.getByText('Docs team')).toBeVisible()
-    expect(screen.getByText('Your Crews')).toBeVisible()
-    expect(screen.getByText('Shared with you')).toBeVisible()
+    expect(screen.getByTestId('crews-group-mine')).toHaveTextContent('Your Crews')
+    expect(screen.getByTestId('crews-group-shared')).toHaveTextContent('Shared with you')
+    // A teammate reads who shared it, and a stopped Crew offers to start on open.
+    expect(screen.getByText('Shared with you by Grace Hopper')).toBeVisible()
+    expect(screen.getByTestId('crews-group-shared')).toHaveTextContent('Start and open')
+    expect(screen.getByTestId('stat-row')).toHaveTextContent('Running')
     expect(screen.getByText('Administration')).toBeVisible()
     expect(screen.getByText('Members')).toBeVisible()
+    view.unmount()
+  })
+
+  it('walks a new administrator to the next setup step instead of saying all set', async () => {
+    server.use(
+      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [] })),
+      http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
+    )
+    const view = renderPortal('/crews')
+    const card = await screen.findByTestId('setup-checklist')
+    expect(card).toHaveTextContent('1 of 4 steps done')
+    expect(screen.getByTestId('setup-step-sign-in')).toHaveAttribute('data-done', 'false')
+    expect(screen.getByTestId('setup-step-sandbox')).toHaveAttribute('data-done', 'true')
+    expect(screen.getByTestId('setup-step-runner')).toHaveAttribute('data-done', 'false')
+    expect(screen.getByTestId('setup-go-sign-in')).toHaveTextContent('Set up sign-in')
+    expect(screen.queryByText("You're all set")).toBeNull()
+    view.unmount()
+  })
+
+  it('shows who a share reaches by name and email, and an email invite as pending', async () => {
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [crew({ kind: 'team', share_count: 2 })] })),
+      http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'kubernetes' }], default_profile: 'default' })),
+      http.get('*/api/v1/crews/c1/shares', () => HttpResponse.json({ shares: [
+        { id: 's1', grantee_type: 'member', grantee: 'm2', label: 'm2', created_at: 1, member: { id: 'm2', name: 'Grace Hopper', email: 'grace@example.com' } },
+        { id: 's2', grantee_type: 'email', grantee: 'linus@example.com', label: 'linus@example.com', created_at: 2 },
+      ] })),
+    )
+    const view = renderPortal('/crews')
+    fireEvent.click(await screen.findByTestId('crew-share'))
+    const rows = await screen.findAllByTestId('share-row')
+    expect(rows[0]).toHaveTextContent('Grace Hopper')
+    expect(rows[0]).toHaveTextContent('grace@example.com')
+    expect(rows[0]).not.toHaveTextContent('m2')
+    expect(rows[1]).toHaveTextContent('linus@example.com')
+    expect(rows[1]).toHaveTextContent('Invited')
+    view.unmount()
+  })
+
+  it('reads the audit log as sentences with names, filtered by who and what', async () => {
+    const seen: string[] = []
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA] })),
+      http.get('*/api/v1/admin/audit', ({ request }) => {
+        seen.push(new URL(request.url).search)
+        return HttpResponse.json({
+          entries: [{ id: 1, at: 1_700_000_000, actor: 'm1', actor_label: 'Ada Lovelace', action: 'crew.start', target: 'c1', detail: null }],
+          next_before: null,
+          labels: { c1: 'Release helpers' },
+        })
+      }),
+    )
+    const view = renderPortal('/admin/audit')
+    const row = await screen.findByTestId('audit-row')
+    expect(row).toHaveTextContent('Ada Lovelace started a Crew · Release helpers')
+    expect(seen[0]).not.toContain('actor=')
     view.unmount()
   })
 
