@@ -78,6 +78,18 @@ const SHAPES = {
     ['path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' }],
   ],
   chevronDown: [['path', { d: 'm6 9 6 6 6-6' }]],
+  sliders: [
+    ['path', { d: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1' }],
+    ['circle', { cx: '15', cy: '6', r: '2' }],
+    ['circle', { cx: '9', cy: '12', r: '2' }],
+    ['circle', { cx: '17', cy: '18', r: '2' }],
+  ],
+  image: [
+    ['rect', { x: '3.5', y: '4.5', width: '17', height: '15', rx: '2' }],
+    ['circle', { cx: '9', cy: '10', r: '1.75' }],
+    ['path', { d: 'm20.5 16-4.5-4.5-8.5 8' }],
+  ],
+  gauge: [['path', { d: 'M4.2 17a8.5 8.5 0 1 1 15.6 0M12 14l3.5-4.5M12 14h.01' }]],
 };
 
 /** An `<svg>` for `name`, decorative (aria-hidden) unless `label` is given. */

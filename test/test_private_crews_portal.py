@@ -74,6 +74,9 @@ def test_the_shell_is_served_at_root_as_html(tmp_path: Path) -> None:
         ("/portal/embed.js", "text/javascript; charset=utf-8"),
         ("/portal/api.js", "text/javascript; charset=utf-8"),
         ("/portal/components/crew-list.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/setup.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/settings.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/set-password.js", "text/javascript; charset=utf-8"),
         ("/portal/theme.css", "text/css; charset=utf-8"),
         ("/portal/favicon.svg", "image/svg+xml"),
     ],
@@ -236,8 +239,23 @@ def test_every_element_the_entry_points_register_has_a_module() -> None:
         "kc-audit-log",
         "kc-sign-in",
         "kc-status",
+        "kc-setup",
+        "kc-set-password",
+        "kc-admin-settings",
+        "kc-settings-json",
     } <= names
     assert "kc-portal" not in names
     assert "define('kc-portal'" in (STATIC / "portal.js").read_text(encoding="utf-8")
     for module in re.findall(r"from '\./(components/[a-z-]+\.js)'", embed):
         assert (STATIC / module).is_file(), module
+
+
+def test_every_settings_section_names_a_registered_component() -> None:
+    # The settings page mounts a section's element by the name the registry
+    # gives it, so a name with no registration would render nothing.
+    from kiro_crew.private_crews.settings import SECTIONS
+
+    embed = (STATIC / "embed.js").read_text(encoding="utf-8")
+    names = set(re.findall(r"'(kc-[a-z-]+)':", embed))
+    wanted = {section.component for section in SECTIONS if section.component}
+    assert wanted and sorted(wanted - names) == []

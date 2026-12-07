@@ -2,7 +2,12 @@
 // and one page per hash route:
 //
 //   #/crews (default)  #/tokens  #/admin/members  #/admin/runners  #/admin/audit
+//   #/admin/settings/<section>             the settings area
 //   #/open/<crew id>?path=<session path>   opens a Crew for whoever follows it
+//   #/set-password?token=<token>           a one-time set-password link
+//
+// A server with no administrator yet shows only the setup screen; once setup
+// signs the first administrator in, the portal opens Settings.
 //
 // Branding (product name, accent, logo) comes from GET /api/v1/info; an accent
 // a host page already set with `--kc-accent` wins. Toasts for every component
@@ -20,6 +25,7 @@ const PAGES = {
   'admin/members': { tag: 'kc-admin-members', title: 'nav.members', icon: 'users', admin: true },
   'admin/runners': { tag: 'kc-admin-runners', title: 'nav.runners', icon: 'server', admin: true },
   'admin/audit': { tag: 'kc-audit-log', title: 'nav.audit', icon: 'scroll', admin: true },
+  'admin/settings': { tag: 'kc-admin-settings', title: 'nav.settings', icon: 'sliders', admin: true },
 };
 
 export function parseRoute(hash) {
@@ -28,6 +34,8 @@ export function parseRoute(hash) {
   const path = pathPart.replace(/^\/+|\/+$/g, '');
   const query = new URLSearchParams(queryPart);
   if (path.startsWith('open/')) return { name: 'open', id: decodeURIComponent(path.slice(5)), path: query.get('path') || '' };
+  if (path === 'set-password') return { name: 'set-password', token: query.get('token') || '' };
+  if (path === 'admin/settings' || path.startsWith('admin/settings/')) return { name: 'admin/settings', section: path.slice('admin/settings/'.length) };
   if (!path) return { name: 'crews' };
   return { name: path };
 }
@@ -91,6 +99,16 @@ export class KcPortal extends KcElement {
       event.preventDefault();
       showToast(this.shadowRoot, event.detail.message, event.detail.tone);
     });
+    const signedIn = (event, hash) => {
+      event.preventDefault();
+      if (hash) location.hash = hash;
+      this._state = 'boot';
+      this.load();
+    };
+    this.addEventListener('kc-signed-in', (event) => signedIn(event, ''));
+    this.addEventListener('kc-password-set', (event) => signedIn(event, '#/crews'));
+    this.addEventListener('kc-setup-complete', (event) => signedIn(event, '#/admin/settings/sign_in'));
+    this.addEventListener('kc-settings-saved', () => this.refreshInfo());
     this.addEventListener('kc-error', (event) => {
       event.preventDefault();
       if (event.detail.status === 401) return this.signedOut();
@@ -119,10 +137,21 @@ export class KcPortal extends KcElement {
   async load() {
     this.watchClient();
     try {
-      this._info = await this.api.info();
+      this._info = await this.api.info({ refresh: true });
       this.brand(this._info);
     } catch {
       this._info = null;
+    }
+    if (this._info && this._info.setup_required) {
+      this._member = null;
+      this._state = 'setup';
+      this.render();
+      return;
+    }
+    if (parseRoute(location.hash).name === 'set-password') {
+      this._state = 'set-password';
+      this.render();
+      return;
     }
     try {
       const me = await this.api.me({ refresh: true });
@@ -134,6 +163,27 @@ export class KcPortal extends KcElement {
       this._bootError = err;
     }
     this.render();
+  }
+
+  /** After a settings save: the product name, look and providers may have changed. */
+  brandLink() {
+    const logoUrl = this._info ? safeHttpUrl(this._info.logo_url, this.api.baseUrl || undefined) : '';
+    return h(
+      'a',
+      { class: 'brand', part: 'brand', href: '#/crews' },
+      logoUrl ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' }) : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 18 })),
+      h('span', { text: product() }),
+    );
+  }
+
+  async refreshInfo() {
+    try {
+      this._info = await this.api.info({ refresh: true });
+      this.brand(this._info);
+      this.shadowRoot.querySelector('.brand')?.replaceWith(this.brandLink());
+    } catch {
+      // The old look stays until the next load.
+    }
   }
 
   brand(info) {
@@ -164,7 +214,25 @@ export class KcPortal extends KcElement {
     this.signedOut();
   }
 
+  fullscreen(tag, attrs = {}) {
+    const el = document.createElement(tag);
+    el.setAttribute('fullscreen', '');
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    el.api = this._client;
+    return el;
+  }
+
   render() {
+    if (this._state === 'setup') {
+      document.title = t('setup.title', { product: product() });
+      this.paint(this.fullscreen('kc-setup'));
+      return;
+    }
+    if (this._state === 'set-password') {
+      document.title = t('password.title');
+      this.paint(this.fullscreen('kc-set-password', { token: parseRoute(location.hash).token || '' }));
+      return;
+    }
     if (this._state === 'boot') {
       this.paint(h('div', { class: 'boot', attrs: { 'aria-busy': 'true', 'aria-label': t('common.loading') } }, h('span', { class: 'spinner' })));
       return;
@@ -202,17 +270,11 @@ export class KcPortal extends KcElement {
 
   buildSidebar() {
     const member = this._member;
-    const logoUrl = this._info ? safeHttpUrl(this._info.logo_url, this.api.baseUrl || undefined) : '';
     const name = member.name || member.email || '';
     return h(
       'aside',
       { class: 'sidebar', part: 'sidebar' },
-      h(
-        'a',
-        { class: 'brand', part: 'brand', href: '#/crews' },
-        logoUrl ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' }) : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 18 })),
-        h('span', { text: product() }),
-      ),
+      this.brandLink(),
       this._nav,
       h(
         'div',
@@ -234,7 +296,7 @@ export class KcPortal extends KcElement {
       );
     const groups = [h('div', { class: 'group' }, h('div', { class: 'group-title', text: t('nav.workspace') }), link('crews'), link('tokens'))];
     if (this._member.role === 'admin') {
-      groups.push(h('div', { class: 'group' }, h('div', { class: 'group-title', text: t('nav.admin') }), link('admin/members'), link('admin/runners'), link('admin/audit')));
+      groups.push(h('div', { class: 'group' }, h('div', { class: 'group-title', text: t('nav.admin') }), link('admin/members'), link('admin/runners'), link('admin/audit'), link('admin/settings')));
     }
     return h('nav', { part: 'nav', attrs: { 'aria-label': t('nav.label') } }, groups);
   }
@@ -245,15 +307,26 @@ export class KcPortal extends KcElement {
       el = document.createElement(PAGES[key].tag);
       el.api = this._client;
       this._pages.set(key, el);
-    } else {
+    } else if (key !== 'admin/settings') {
+      // Settings keeps its unsaved edits while the admin moves between sections.
       el.load();
     }
     return el;
   }
 
   route({ focus = true } = {}) {
-    if (this._state !== 'ready' || !this._main) return;
     const route = parseRoute(location.hash);
+    if (route.name === 'set-password' && this._state !== 'set-password') {
+      this._state = 'set-password';
+      this.render();
+      return;
+    }
+    if (this._state === 'set-password' && route.name !== 'set-password') {
+      this._state = 'boot';
+      this.load();
+      return;
+    }
+    if (this._state !== 'ready' || !this._main) return;
     if (route.name === 'open') return this.openRoute(route);
     const known = PAGES[route.name];
     const allowed = known && (!known.admin || this._member.role === 'admin');
@@ -268,6 +341,7 @@ export class KcPortal extends KcElement {
       content = h('div', { class: 'banner', attrs: { role: 'alert' } }, icon('lock'), h('p', { class: 'grow', text: t('admin.forbidden') }));
     } else {
       content = this.page(route.name);
+      if (route.name === 'admin/settings') content.setAttribute('section', route.section || '');
     }
     document.title = `${known ? t(known.title) : t('notfound.title')} · ${product()}`;
     this._main.replaceChildren(h('div', { class: 'inner', part: 'page' }, content));
