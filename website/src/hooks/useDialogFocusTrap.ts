@@ -118,7 +118,11 @@ export function useDialogFocusTrap(
     const target = containerRef.current?.contains(active) ? opener : active
     const restoreTo = restoreFocus ? target : null
     const focusIn = () => {
-      if (deferFocus && containerRef.current?.contains(document.activeElement)) return
+      // A field the dialog marked `autoFocus` already holds focus (React applies
+      // it in the commit, before this effect): it is where the person types, so
+      // it keeps focus rather than losing it to the first control, the header's
+      // Close.
+      if (containerRef.current?.contains(document.activeElement)) return
       const first = Array.from(containerRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
         .find((el) => el.tabIndex >= 0)
       ;(first ?? containerRef.current)?.focus({ preventScroll: true })
