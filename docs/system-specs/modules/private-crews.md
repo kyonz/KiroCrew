@@ -204,14 +204,19 @@ nobody signs in to Kiro inside it (409 `sign_in_managed_by_server`); its owner c
 still store a harness key. The Kiro sign-in card words each refusal from its
 catalog ("Only this Crew's owner can sign it in"; "This Crew uses your
 organization's Kiro sign-in") and does not offer the agent, which cannot change it.
+The dashboard says so up front, from `hosted` below: for a teammate
+(`may_sign_in` false) or a Crew on a service account, the Kiro sign-in dialog
+shows that note in place of the provider choices, and the chat composer's
+"Sign in once" strip does not show. The first-run setup's footnote names
+"your organization's server" rather than this machine.
 
 **What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
 (`supported`, the offered `methods`, and a `reason`: `local_browser_only`,
 `no_terminal` or `server_managed`) on every row of a hosted Crew, and a top-level
 `hosted` (`server_name`: the Crew's branded product name, else the server's host
 name; `kind`; `service_account`; `may_sign_in` for this caller). The dashboard's
-harness picker shows an unsupported harness as "Not available on <server name>"
-with the reason and no Use button, and the config PATCH refuses to pick it for
+harness picker shows an unsupported harness as "Not available on this hosted
+Crew" with the reason and no Use button, and the config PATCH refuses to pick it for
 `agent.acp_backend`, `agent.member_acp_backend` or `knowledge.extraction_backend`
 (409 `harness_unavailable_hosted`). A Crew no server hosts sees none of this.
 

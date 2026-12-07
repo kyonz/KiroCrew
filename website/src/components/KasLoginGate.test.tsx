@@ -868,6 +868,32 @@ describe('KasLoginGate', () => {
     expect(within(alert).queryByRole('button', { name: 'Ask the agent' })).toBeNull()
   })
 
+  it.each([
+    [{ may_sign_in: false, service_account: false }, 'owner_only', "Only this Crew's owner can sign it in"],
+    [{ may_sign_in: true, service_account: true }, 'server_managed', "This Crew uses your organization's Kiro sign-in"],
+  ])('a hosted Crew says who signs it in before anyone clicks (%o)', async (flags, reason, headline) => {
+    const spy = vi.spyOn(api, 'acpBackends').mockResolvedValue({
+      backends: [], hosted: { server_name: 'Acme Crews', kind: 'team', ...flags },
+    })
+    onTestFinished(() => spy.mockRestore())
+    renderWithProviders(<KasLoginEmbedded renderAuthenticated={() => null} />)
+    const note = await screen.findByTestId('kas-login-hosted-block')
+    expect(note).toHaveAttribute('data-reason', reason)
+    expect(note).toHaveTextContent(headline)
+    expect(screen.queryByRole('button', { name: /Builder ID/ })).toBeNull()
+  })
+
+  it('the owner of a hosted Crew keeps every sign-in choice', async () => {
+    const spy = vi.spyOn(api, 'acpBackends').mockResolvedValue({
+      backends: [], hosted: { server_name: 'Acme Crews', kind: 'team', service_account: false, may_sign_in: true },
+    })
+    onTestFinished(() => spy.mockRestore())
+    renderWithProviders(<KasLoginEmbedded renderAuthenticated={() => null} />)
+    expect(await screen.findByRole('button', { name: /Builder ID/ })).toBeVisible()
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    expect(screen.queryByTestId('kas-login-hosted-block')).toBeNull()
+  })
+
   describe('company SSO in German', () => {
     afterEach(async () => {
       await act(async () => { await i18next.changeLanguage('en') })

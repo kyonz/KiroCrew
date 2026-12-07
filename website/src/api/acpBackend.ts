@@ -326,14 +326,14 @@ export function hostedUnavailable(probe: AcpBackendProbe | undefined): boolean {
   return probe?.remote_sign_in?.supported === false
 }
 
-function hostedServer(probe: AcpBackendProbe | undefined): string {
-  return probe?.remote_sign_in?.server_name || i18nT('pages.developer.agentBackendTab.hosted_this_server')
-}
-
-/** "Not available on <server>", for a badge. `''` when the harness is available. */
+/**
+ * "Not available on this hosted Crew", for a badge. `''` when the harness is available.
+ * It names no host: an unbranded server's host name (`localhost` on a trial) read
+ * as a fault on the person's own machine.
+ */
 export function hostedUnavailableLabel(probe: AcpBackendProbe | undefined): string {
   if (!hostedUnavailable(probe)) return ''
-  return i18nT('pages.developer.agentBackendTab.hosted_unavailable', { server: hostedServer(probe) })
+  return i18nT('pages.developer.agentBackendTab.hosted_unavailable')
 }
 
 /**
@@ -342,7 +342,7 @@ export function hostedUnavailableLabel(probe: AcpBackendProbe | undefined): stri
  */
 export function hostedUnavailableLine(probe: AcpBackendProbe | undefined): string {
   if (!probe || !hostedUnavailable(probe)) return ''
-  const vars = { server: hostedServer(probe), name: acpBackendName(probe) }
+  const vars = { name: acpBackendName(probe) }
   switch (probe.remote_sign_in?.reason) {
     case 'local_browser_only':
       return i18nT('pages.developer.agentBackendTab.hosted_line_local_browser_only', vars)

@@ -13,6 +13,7 @@ import { CopyCommand } from './agentHarness'
 import ErrorNotice from './ErrorNotice'
 import { i18nT } from '../i18n/t'
 import { signInSentence } from '../api/signInCommand'
+import { useHostedCrew } from '../hooks/useHostedSignIn'
 
 // Shared full-screen chrome for every gate state. This is the SAME container the
 // first-run onboarding chapters use (Import setup / Customize): the identical
@@ -41,6 +42,8 @@ export function SetupShell({
   asideBody?: string
 }) {
   const label = cardLabel || i18nT('components.kiroPrerequisiteGate.your_crew_is_almost_ready')
+  // A hosted Crew has no gateway host its people know of: its server runs it.
+  const hosted = !!useHostedCrew()
   // A scroll cue on the internally-scrolling column: the panel height is fixed,
   // so the tallest states clip below the footer divider, and that divider then
   // reads as the end of the content rather than a fold. `attachContent` follows
@@ -58,7 +61,9 @@ export function SetupShell({
               asideBody
               || i18nT('components.kiroPrerequisiteGate.install_kiro_cli_sign_in_once_and_kiro_crew_will'),
             panelFootnote: i18nT(
-              'components.kiroPrerequisiteGate.secure_setup_on_your_gateway_host',
+              hosted
+                ? 'components.kiroPrerequisiteGate.secure_setup_on_your_server'
+                : 'components.kiroPrerequisiteGate.secure_setup_on_your_gateway_host',
             ),
           }}
         />

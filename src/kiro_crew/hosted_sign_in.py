@@ -212,7 +212,7 @@ def selection_refusal(
     return Refusal(
         409,
         CODE_HARNESS_UNAVAILABLE,
-        f"This agent harness can't be signed in on a Crew hosted by {host.server_host}.",
+        "This agent harness can't be signed in on this hosted Crew.",
     )
 
 
