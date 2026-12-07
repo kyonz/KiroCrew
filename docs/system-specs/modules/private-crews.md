@@ -1159,21 +1159,17 @@ pins each of these properties; the harness measures them.
 
 ### Measured (4 vCPU, 15 GB, Crews and people simulated on the same machine)
 
-| Crews | Build | relayed HTTP p50 / p99 | crew list p99 | lease p99 | SSE lag p99 | errors | CPU % | RSS MB | write tx/s | loop lag max |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 500 | before | 2 / 13 | 18 | 13 | 3 | 0 | 51 | 151 | 36 | 8 |
-| 500 | after | 2 / 5 | 3 | 3 | 2 | 0 | 39 | 179 | 21 | 23 |
-| 1500 | before | 13 / 387 | 593 | 428 | 141 | 0 | 114 | 263 | 88 | 574 |
-| 1500 | after | 2 / 43 | 26 | 25 | 29 | 0 | 67 | 280 | 47 | 52 |
-| 3000 | before | 8.7 s / 18.8 s | 26.2 s | 19.1 s | 1.6 s | 44 | 126 | 512 | 177 | 1.8 s |
-| 3000 | after | 6 / 187 | 80 | 83 | 105 | 0 | 105 | 436 | 82 | 184 |
-| 5000 | before | 11.9 s / 27.0 s | 39.2 s | 27.0 s | 2.0 s | 135 | 128 | 625 | 185 | 2.0 s |
-| 5000 | after | 11 / 313 | 140 | 137 | 177 | 0 | 107 | 511 | 118 | 269 |
+| Crews | relayed HTTP p50 / p99 | crew list p99 | lease p99 | SSE lag p99 | errors | CPU % | RSS MB | write tx/s | loop lag max |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 | 2 / 5 | 3 | 3 | 2 | 0 | 39 | 179 | 21 | 23 |
+| 1500 | 2 / 43 | 26 | 25 | 29 | 0 | 67 | 280 | 47 | 52 |
+| 3000 | 6 / 187 | 80 | 83 | 105 | 0 | 105 | 436 | 82 | 184 |
+| 5000 | 11 / 313 | 140 | 137 | 177 | 0 | 107 | 511 | 118 | 269 |
 
-Times are milliseconds unless marked, over a 90 s window after a 60 s ramp and
-a 30 s settle, with 3000 people active at 3000 Crews and above; *before* is the
-server without the changes above. CPU is the server process (100 % is one core;
-scrypt runs on threads); *write tx/s* counts write transactions.
+Times are milliseconds, over a 90 s window after a 60 s ramp and a 30 s settle,
+with 3000 people active at 3000 Crews and above. CPU is the server process
+(100 % is one core; scrypt runs on threads); *write tx/s* counts write
+transactions.
 
 ### Sizing one node
 
@@ -1183,27 +1179,22 @@ within a 350 ms p99 and no errors, at about one core. Give it 4 vCPU and 8 GB
 it, and headroom for every Crew redialling at once after a restart), an
 open-file limit of at least 65536 (a Crew holds one socket, each viewer stream
 one more), and the store on a local SSD. Past about 5000 Crews or 3000 active
-people the loop's core is the ceiling: run more nodes.
+people the loop's core is the ceiling.
 
-### More than one node
+### One node per database
 
-What one process keeps in memory, and what a second process would need instead:
+The store is one SQLite file, which serves one node. What one process keeps in
+memory, so a second process would not see it:
 
-| In memory | Why it is per process | With more nodes |
-|---|---|---|
-| Host connections (`relay.hub`) | the WebSocket itself | route a Crew's viewer requests to the node holding its host connection |
-| Viewer streams | ride the host connection | same |
-| Runner long-poll wakes | an `asyncio.Event` | a runner polls any node; a wake on another node waits out the poll (25 s) |
-| Sign-in rate limits, pending sign-ins, the SAML replay set | dictionaries | move to the store, or pin sign-in to one node |
-| The Crew activity buffer | written every 5 s | already safe: each node writes its own |
-| The reconciler | one loop | `leader_leases`: one node reconciles, another takes over 90 s after it stops |
+| In memory | Why it is per process |
+|---|---|
+| Host connections (`relay.hub`) | the WebSocket itself |
+| Viewer streams | ride the host connection |
+| Runner long-poll wakes | an `asyncio.Event` |
+| Sign-in rate limits, pending sign-ins, the SAML replay set | dictionaries |
+| The Crew activity buffer | written every 5 s |
 
-The design: nodes share one database (SQLite on one host serves one node; more
-nodes need a networked database behind the same `Store` interface), and the
-load balancer sends `/_relay/host` and every `<endpoint>.<crew_domain>` request
-to a node chosen by the endpoint id (consistent hashing on the `Host` name; the
-host leg would dial its own Crew host name so both legs hash alike). A node that
-receives a Crew-host request for an endpoint it does not hold answers
-`crew_not_connected` today; forwarding it to the holder needs the holder's
-address recorded beside the lease. Of this, the leader lease is in place; the
-rest is not.
+Two processes may still share the file on one host for a moment (an old and a
+new server overlapping during a restart). The reconciler runs only while its
+process holds `leader_leases`, so such an overlap reconciles once; the other
+process takes over 90 s after the holder stops.
