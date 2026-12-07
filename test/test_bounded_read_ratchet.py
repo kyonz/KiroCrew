@@ -73,6 +73,7 @@ _RESPONSE_READS: dict[str, int] = {
     "platform/enterprise_policy_fetch.py": 1,
     "platform/policy_distribution_source.py": 1,
     "pod/runtime_client.py": 2,
+    "private_crews/sandboxes/join_seed.py": 1,
 }
 
 

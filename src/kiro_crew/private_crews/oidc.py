@@ -50,6 +50,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
 from kiro_crew.private_crews.config import ConfigError, OidcProvider, Provider, resolve_secret
+from kiro_crew.stream_capped_read import read_capped
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ class HttpFetcher:
             await self._session.close()
 
     async def _json(self, response: aiohttp.ClientResponse) -> tuple[int, Any]:
-        body = await response.content.read(MAX_RESPONSE_BYTES + 1)
+        body = await read_capped(response.content, MAX_RESPONSE_BYTES)
         if len(body) > MAX_RESPONSE_BYTES:
             raise OidcError("provider_response_too_large")
         try:
@@ -155,7 +156,7 @@ class HttpFetcher:
             async with self._client().get(
                 self.target(url), allow_redirects=False, headers={"Accept": accept}
             ) as response:
-                body = await response.content.read(MAX_RESPONSE_BYTES + 1)
+                body = await read_capped(response.content, MAX_RESPONSE_BYTES)
                 status = response.status
         except (aiohttp.ClientError, TimeoutError) as exc:
             raise OidcError("provider_unreachable", type(exc).__name__) from None

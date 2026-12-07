@@ -33,6 +33,7 @@ import aiohttp
 from kiro_crew.executor_resolver import executor_connector
 from kiro_crew.executors import relay_viewer_executor
 from kiro_crew.relay_client.connection import env_proxy_for
+from kiro_crew.stream_capped_read import read_capped
 
 logger = logging.getLogger(__name__)
 
@@ -118,14 +119,10 @@ async def _request(
 
 
 async def _read_capped(stream: aiohttp.StreamReader) -> bytes:
-    chunks: list[bytes] = []
-    total = 0
-    async for chunk in stream.iter_chunked(8192):
-        total += len(chunk)
-        if total > ANSWER_MAX_BYTES:
-            raise ServerRefused(SERVER_ERROR, "the server's answer is too large")
-        chunks.append(chunk)
-    return b"".join(chunks)
+    raw = await read_capped(stream, ANSWER_MAX_BYTES)
+    if len(raw) > ANSWER_MAX_BYTES:
+        raise ServerRefused(SERVER_ERROR, "the server's answer is too large")
+    return raw
 
 
 def _refused(status: int, payload: Any, operation: str) -> ServerRefused:

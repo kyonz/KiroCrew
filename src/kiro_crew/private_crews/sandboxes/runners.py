@@ -49,6 +49,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     short_detail,
 )
 from kiro_crew.private_crews.store import Crew, Runner, RunnerWork, StoreError
+from kiro_crew.stream_capped_read import read_capped
 
 #: A runner not heard from for longer is offline: nothing new is placed on it.
 ONLINE_SECONDS = 90.0
@@ -312,17 +313,9 @@ class _Refused(Exception):
 async def _body(request: web.Request) -> dict[str, Any]:
     if (request.content_length or 0) > BODY_MAX_BYTES:
         raise _Refused(413, "too_large", "the request body is too large")
-    chunks: list[bytes] = []
-    size = 0
-    while True:
-        chunk = await request.content.read(BODY_MAX_BYTES + 1 - size)
-        if not chunk:
-            break
-        chunks.append(chunk)
-        size += len(chunk)
-        if size > BODY_MAX_BYTES:
-            raise _Refused(413, "too_large", "the request body is too large")
-    raw = b"".join(chunks)
+    raw = await read_capped(request.content, BODY_MAX_BYTES)
+    if len(raw) > BODY_MAX_BYTES:
+        raise _Refused(413, "too_large", "the request body is too large")
     if not raw:
         return {}
     try:

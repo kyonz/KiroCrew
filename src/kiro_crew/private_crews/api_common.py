@@ -30,6 +30,7 @@ from kiro_crew.private_crews.context import (
     context_of,
 )
 from kiro_crew.private_crews.store import Member, StoreError
+from kiro_crew.stream_capped_read import read_capped
 
 API_PREFIX = "/api/v1"
 #: The largest JSON body an API call reads.
@@ -118,7 +119,7 @@ async def read_body(request: web.Request, schema: Mapping[str, Any]) -> dict[str
     """The request's JSON body, validated against ``schema``; ``{}`` when it has none."""
     if request.content_length is not None and request.content_length > MAX_BODY_BYTES:
         raise ApiError(413, "body_too_large", "The request body is too large.")
-    raw = await request.content.read(MAX_BODY_BYTES + 1)
+    raw = await read_capped(request.content, MAX_BODY_BYTES)
     if len(raw) > MAX_BODY_BYTES:
         raise ApiError(413, "body_too_large", "The request body is too large.")
     if not raw.strip():

@@ -52,6 +52,7 @@ from kiro_crew.relay_client.lease import (
     TOKEN_TYPE_API_KEY,
 )
 from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE
+from kiro_crew.stream_capped_read import read_capped
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +230,7 @@ class LeaseService:
     async def _body(request: web.Request) -> dict[str, Any]:
         if request.content_length is not None and request.content_length > REQUEST_MAX_BYTES:
             raise _invalid("The request is too large.")
-        raw = await request.content.read(REQUEST_MAX_BYTES + 1)
+        raw = await read_capped(request.content, REQUEST_MAX_BYTES)
         if len(raw) > REQUEST_MAX_BYTES:
             raise _invalid("The request is too large.")
         if not raw:
