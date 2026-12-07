@@ -25,7 +25,6 @@ from typing import Any, Mapping
 from urllib.parse import urlsplit
 
 from kiro_crew.private_crews.config import (
-    _ID_RE,
     DEFAULT_SAML_CLOCK_SKEW_SECONDS,
     MAX_SAML_CLOCK_SKEW_SECONDS,
     ConfigError,
@@ -35,6 +34,7 @@ from kiro_crew.private_crews.config import (
     _known,
     _strings,
     _text,
+    provider_id_of,
 )
 
 SAML_EXTRA = "private-crews-saml"
@@ -115,9 +115,7 @@ def saml_provider(data: Mapping[str, Any], name: str) -> SamlProvider:
     from kiro_crew.private_crews.saml_metadata import SamlError, parse_idp_metadata, sso_url_allowed
 
     _known(data, name, _KEYS)
-    provider_id = _text(data, "id", name)
-    if not _ID_RE.fullmatch(provider_id):
-        raise ConfigError(f"{name}.id must be lower-case letters, digits, - or _")
+    provider_id = provider_id_of(data, name)
     if not signxml_available():
         raise ConfigError(missing_extra_message(name))
     metadata_url = _text(data, "metadata_url", name)

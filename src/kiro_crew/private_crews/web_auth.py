@@ -65,7 +65,7 @@ from kiro_crew.private_crews.api_common import (
     call,
     error_response,
 )
-from kiro_crew.private_crews.config import OidcProvider, ServerConfig
+from kiro_crew.private_crews.config import DEV_PROVIDER_ID, OidcProvider, ServerConfig
 from kiro_crew.private_crews.context import AUTH_KIND_KEY, MEMBER_KEY, ServerContext, context_of
 from kiro_crew.private_crews.oidc import (
     HttpFetcher,
@@ -86,7 +86,7 @@ CSRF_HEADER = "X-PCS-CSRF"
 LOGIN_TTL_SECONDS = 600
 MAX_PENDING_LOGINS = 2000
 MAX_NEXT_CHARS = 2048
-DEV_PROVIDER = "dev"
+DEV_PROVIDER = DEV_PROVIDER_ID
 AUTH_SESSION = "session"
 AUTH_API_TOKEN = "api_token"
 #: ``/api/v1`` paths anyone may call.

@@ -59,7 +59,12 @@ and the `sub` of every access token, is `m-` plus 26 lower-case base32 character
 of a SHA-256 over the key (`ids.relay_user_id`). It is stable, opaque, never an
 email, and fits the relay's user ID grammar (`relay_client.protocol.USER_ID_RE`),
 so a Crew attributes the same person to the same Shared Crew principal on every
-visit.
+visit. The server's own sign-ins key their members the same way, local accounts
+under provider id `local` and developer sign-in under `dev`, so a configured
+provider (OIDC or SAML) may not take either id: one named `local` with issuer
+`local` would mint each local account's member id from a `NameID` of its
+username. The provider id is part of the hashed key, so reserving the two ids is
+what keeps the namespaces apart; existing member ids do not change.
 
 | Field | Meaning |
 |---|---|

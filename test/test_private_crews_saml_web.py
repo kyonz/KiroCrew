@@ -440,6 +440,9 @@ def test_oidc_providers_keep_working_with_or_without_a_type(tmp_path: Path) -> N
         ({"clock_skew_seconds": 3600}, "clock_skew_seconds"),
         ({"want_assertions_signed": "yes"}, "true or false"),
         ({"client_id": "x"}, "unknown keys"),
+        # A provider named like the server's own sign-ins could mint their member ids.
+        ({"id": "local", "idp_entity_id": "local"}, "reserved"),
+        ({"id": "dev"}, "reserved"),
     ],
 )
 def test_config_errors_name_the_field(tmp_path: Path, over: dict[str, Any], needle: str) -> None:

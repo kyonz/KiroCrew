@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.config import LOCAL_PROVIDER_ID
 
 if TYPE_CHECKING:
     import sqlite3
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS password_links (
     expires_at REAL NOT NULL
 );
 """
-LOCAL_PROVIDER = "local"
+LOCAL_PROVIDER = LOCAL_PROVIDER_ID
 LOCAL_ISSUER = "local"
 PASSWORD_LINK_SECONDS = 72 * 3600
 USERNAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -142,8 +143,17 @@ class AccountRecords:
             " role, status, groups_json, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?,"
             " ?, 'active', '[]', ?, 0)",
             # An admin set this email: it counts as verified.
-            (member_id, LOCAL_PROVIDER, LOCAL_ISSUER, username, email, int(bool(email)), name,
-             role, now),
+            (
+                member_id,
+                LOCAL_PROVIDER,
+                LOCAL_ISSUER,
+                username,
+                email,
+                int(bool(email)),
+                name,
+                role,
+                now,
+            ),
         )
         db.execute(
             "INSERT INTO local_accounts (member_id, username, email, password_hash, created_at,"

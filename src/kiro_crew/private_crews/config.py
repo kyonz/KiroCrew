@@ -77,6 +77,24 @@ CREW_KINDS = ("personal", "team")
 GROUP_KEY_SEP = ":"
 
 
+#: The provider ids the server's own sign-ins use. A member id is derived from
+#: ``(provider, issuer, subject)``, so a configured provider holding one of these
+#: could mint the member id of a local account or a developer sign-in.
+LOCAL_PROVIDER_ID = "local"
+DEV_PROVIDER_ID = "dev"
+RESERVED_PROVIDER_IDS = (LOCAL_PROVIDER_ID, DEV_PROVIDER_ID)
+
+
+def provider_id_of(data: Mapping[str, Any], name: str) -> str:
+    """The ``id`` of the provider ``data`` describes, refused when malformed or reserved."""
+    provider_id = _text(data, "id", name)
+    if not _ID_RE.fullmatch(provider_id):
+        raise ConfigError(f"{name}.id must be lower-case letters, digits, - or _")
+    if provider_id in RESERVED_PROVIDER_IDS:
+        raise ConfigError(f"{name}.id {provider_id!r} is reserved for the server's own sign-ins")
+    return provider_id
+
+
 def group_key(provider: str, group: str) -> str:
     """The key of ``group`` as ``provider`` sends it."""
     return f"{provider}{GROUP_KEY_SEP}{group}"
@@ -524,9 +542,7 @@ def _provider(raw: object, index: int) -> Provider:
             "groups_claim",
         ),
     )
-    provider_id = _text(data, "id", name)
-    if not _ID_RE.fullmatch(provider_id):
-        raise ConfigError(f"{name}.id must be lower-case letters, digits, - or _")
+    provider_id = provider_id_of(data, name)
     scopes = _strings(data, "scopes", name) or ("openid", "email", "profile")
     if "openid" not in scopes:
         raise ConfigError(f"{name}.scopes must include openid")

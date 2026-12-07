@@ -88,6 +88,16 @@ def test_a_bad_setting_is_refused_by_name(tmp_path: Path, change: dict, field: s
         parse_config(minimal(**change), tmp_path)
 
 
+@pytest.mark.parametrize("reserved", ["local", "dev"])
+def test_an_oidc_provider_cannot_take_a_reserved_id(tmp_path: Path, reserved: str) -> None:
+    # The member id hashes (provider, issuer, subject): a provider named "local"
+    # whose issuer is "local" would sign its users in as the local accounts.
+    raw = minimal()
+    raw["auth"]["providers"][0]["id"] = reserved
+    with pytest.raises(ConfigError, match="reserved"):
+        parse_config(raw, tmp_path)
+
+
 def test_a_secret_is_never_inline(tmp_path: Path) -> None:
     raw = minimal()
     raw["auth"]["providers"][0]["client_secret"] = "s3cr3t-value"
