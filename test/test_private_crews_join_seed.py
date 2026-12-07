@@ -24,6 +24,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
     ENV_KIND,
+    ENV_RUN_AS,
     ENV_URL,
 )
 from kiro_crew.white_label import assets
@@ -70,6 +71,7 @@ def _environ(home: Path, **extra: str) -> dict[str, str]:
         ENV_KEY: "pck_" + secrets.token_urlsafe(32),
         ENV_KIND: "personal",
         ENV_HOME: str(home),
+        ENV_RUN_AS: "owner:m-a",
         "PATH": "/usr/bin:/bin",
         **extra,
     }
@@ -194,7 +196,7 @@ def test_only_an_https_or_same_server_logo_is_fetched(
     if fetched is None:
         assert "logo" not in seed.managed
     else:
-        assert seed.logo_url == fetched and seed.managed == ["logo"]
+        assert seed.logo_url == fetched and "logo" in seed.managed
 
 
 def test_a_value_the_crew_refuses_is_skipped_and_stays_the_owners() -> None:
@@ -202,16 +204,27 @@ def test_a_value_the_crew_refuses_is_skipped_and_stays_the_owners() -> None:
         {"product_name": "x" * 64, "support_url": "http://x.example", "short_name": "Acme"},
         SERVER,
     )
-    assert seed.fields == {"short_name": "Acme"}
-    assert seed.managed == ["short_name"]
+    assert seed.fields["short_name"] == "Acme"
+    assert "product_name" not in seed.fields and "support_url" not in seed.fields
+    assert "product_name" not in seed.managed and "support_url" not in seed.managed
 
 
-def test_an_older_server_manages_only_what_it_sends() -> None:
+def test_a_field_left_out_or_null_is_managed_as_the_stock_value() -> None:
     seed = join_seed.branding_from_info(
         {"product_name": "Acme", "accent_color": None, "logo_url": None}, SERVER
     )
-    assert seed.fields == {"product_name": "Acme", "theme_color": ""}
-    assert seed.managed == ["product_name", "theme_color", "logo"]
+    assert seed.fields == {
+        "product_name": "Acme",
+        "theme_color": "",
+        "short_name": "",
+        "brand_accent": True,
+        "lock_theme": False,
+        "hidden_surfaces": [],
+        "support_url": "",
+        "show_powered_by": True,
+    }
+    assert sorted(seed.managed) == sorted([*seed.fields, "logo"])
+    assert seed.logo_url == ""
 
 
 # -- embedding -----------------------------------------------------------------------------
@@ -232,7 +245,7 @@ def test_join_seeds_the_consoles_the_launch_allows(
     assert loaded.enabled is True and loaded.allowed_origins == [CONSOLE]
 
 
-def test_no_consoles_turns_embedding_off_and_an_older_server_leaves_it(
+def test_no_consoles_turns_embedding_off_whether_empty_or_unset(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     home = tmp_path / "crew"
@@ -242,7 +255,7 @@ def test_no_consoles_turns_embedding_off_and_an_older_server_leaves_it(
     doc["dashboard"]["embedding"] = {"enabled": True, "allowed_origins": [CONSOLE]}
     (home / "config.json").write_text(json.dumps(doc), encoding="utf-8")
     doc = _join(monkeypatch, home, FakeServer())
-    assert doc["dashboard"]["embedding"] == {"enabled": True, "allowed_origins": [CONSOLE]}
+    assert doc["dashboard"]["embedding"] == {"enabled": False, "allowed_origins": []}
 
 
 # -- the fetch -----------------------------------------------------------------------------

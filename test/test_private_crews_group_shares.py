@@ -115,39 +115,3 @@ async def test_with_two_providers_a_share_must_name_the_groups_provider(tmp_path
         assert status == 400 and body["error"]["code"] == "group_needs_provider"
         status, body, _ = await ada.post(base, {"group": "partner:eng"})
         assert status == 201 and body["share"]["grantee"] == "partner:eng"
-
-
-def test_a_share_from_before_providers_keeps_each_grant_it_made(tmp_path: Path) -> None:
-    path = tmp_path / store_module.DB_FILE
-    db = sqlite3.connect(str(path))
-    db.executescript("".join(store_module.MIGRATIONS[:5]))
-    db.execute("INSERT INTO meta (key, value) VALUES ('schema', '5')")
-    for member_id, provider, groups in (
-        ("m-a", "corp", '["eng"]'),
-        ("m-b", "partner", '["eng", "ops"]'),
-    ):
-        db.execute(
-            "INSERT INTO members (id, provider, issuer, subject, groups_json, created_at,"
-            " last_seen_at) VALUES (?, ?, 'i', ?, ?, 1, 1)",
-            (member_id, provider, member_id, groups),
-        )
-    db.execute(
-        "INSERT INTO crews (id, endpoint_id, name, kind, owner_id, profile_id, created_at,"
-        " updated_at) VALUES ('c-aaaaaaaaaaaaaaaaaaaa', 'e', 'old', 'team', 'm-a', 'std', 1, 1)"
-    )
-    for share_id, group in (("s-" + "a" * 16, "eng"), ("s-" + "b" * 16, "gone")):
-        db.execute(
-            "INSERT INTO shares (id, crew_id, grantee_type, grantee, granted_by, created_at)"
-            " VALUES (?, 'c-aaaaaaaaaaaaaaaaaaaa', 'group', ?, 'm-a', 1)",
-            (share_id, group),
-        )
-    db.commit()
-    db.close()
-    store = Store.open(tmp_path)
-    try:
-        shares = store.shares("c-aaaaaaaaaaaaaaaaaaaa")
-        assert sorted(s.grantee for s in shares) == ["corp:eng", "gone", "partner:eng"]
-        assert all(ids.SHARE_ID_RE.fullmatch(s.id) for s in shares)
-        assert len({s.id for s in shares}) == 3
-    finally:
-        store.close()

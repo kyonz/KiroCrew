@@ -90,12 +90,17 @@ def connection(server_id: str) -> Optional[Connection]:
 def save(url: str, name: str, conn: Connection) -> dict[str, str]:
     """Store *conn* for the server at normalized *url* and list it; the row written.
 
-    The vault entry is written first, so a listed server always has the sign-in
-    it was listed with. Connecting a server again replaces both.
+    :class:`TooManyServers` is raised before anything is written when the list is
+    full. The vault entry is written next, so a listed server always has the
+    sign-in it was listed with; when the list filled up in between, the entry is
+    removed again. Connecting a server again replaces both.
     """
     from kiro_crew.config.loader import update_config_locked
 
     server_id = server_id_for(url)
+    listed = [s["id"] for s in servers()]
+    if server_id not in listed and len(listed) >= MAX_PRIVATE_SERVERS:
+        raise TooManyServers()
     _vault().set_sync(
         vault_name(server_id),
         json.dumps(
@@ -119,7 +124,11 @@ def save(url: str, name: str, conn: Connection) -> dict[str, str]:
         section["servers"] = [*rows, row]
         return current
 
-    update_config_locked(mutate=mutate)
+    try:
+        update_config_locked(mutate=mutate)
+    except TooManyServers:
+        _vault().delete_sync(vault_name(server_id))
+        raise
     return row
 
 

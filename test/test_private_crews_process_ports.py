@@ -30,6 +30,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
     ENV_KIND,
+    ENV_RUN_AS,
     ENV_URL,
     SANDBOX_RUNNING,
     SandboxError,
@@ -192,6 +193,7 @@ def test_join_hands_the_process_port_choice_to_a_gateway_that_accepts_it(
         ENV_KEY: "pck_" + secrets.token_urlsafe(32),
         ENV_KIND: "personal",
         ENV_HOME: str(home),
+        ENV_RUN_AS: "owner:m-a",
         "PATH": "/usr/bin:/bin",
     }
     monkeypatch.setenv(ENV_HOME, str(home))

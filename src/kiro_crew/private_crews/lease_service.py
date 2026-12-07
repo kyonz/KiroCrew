@@ -52,6 +52,7 @@ from kiro_crew.relay_client.lease import (
     TOKEN_TYPE_API_KEY,
 )
 from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE
+from kiro_crew.stream_capped_read import read_capped
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +230,7 @@ class LeaseService:
     async def _body(request: web.Request) -> dict[str, Any]:
         if request.content_length is not None and request.content_length > REQUEST_MAX_BYTES:
             raise _invalid("The request is too large.")
-        raw = await request.content.read(REQUEST_MAX_BYTES + 1)
+        raw = await read_capped(request.content, REQUEST_MAX_BYTES)
         if len(raw) > REQUEST_MAX_BYTES:
             raise _invalid("The request is too large.")
         if not raw:
@@ -419,7 +420,8 @@ def _owner_active(store: Store, crew: Crew) -> bool:
 def _renew_lease(ctx: ServerContext, crew_id: str, instance: str, *, mint: bool) -> _Renewal:
     """Check the Crew may run, hold its lease, and mint a host token when one is due.
 
-    Runs on the store's worker thread, so the reads and the hold see one moment.
+    Runs as one store call with no ``await`` between the reads and the hold, so
+    they see one moment.
     """
     store = ctx.store
     crew = store.crew(crew_id)

@@ -57,7 +57,7 @@ from kiro_crew.private_crews.api_common import Handler
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext, context_of
 from kiro_crew.private_crews.oidc import HttpFetcher
-from kiro_crew.private_crews.store import Store
+from kiro_crew.private_crews.store import SERVING_BUSY_SECONDS, Store
 from kiro_crew.private_crews.tokens import Signer
 from kiro_crew.relay_client.access_token import KEY_SET_PATH
 from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE
@@ -228,7 +228,7 @@ def build_context(config: ServerConfig, *, clock: Callable[[], float] = time.tim
     :class:`~kiro_crew.private_crews.config.ConfigError` when the two do not
     agree.
     """
-    store = Store.open(config.home, clock=clock)
+    store = Store.open(config.home, clock=clock, busy_timeout=SERVING_BUSY_SECONDS)
     signer = Signer.load_or_create(config.home, config.public_url, config.region, clock=clock)
     ctx = ServerContext(config=config, store=store, signer=signer, clock=clock)
     try:

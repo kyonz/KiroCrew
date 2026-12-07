@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import weakref
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
@@ -77,8 +78,13 @@ def raw_config(**over: Any) -> dict[str, Any]:
 
 
 def make_ctx(tmp_path: Path, clock: Optional[Clock] = None, **over: Any) -> ServerContext:
+    """A server context on ``tmp_path``. Its store closes when the context is dropped,
+    so a test that never closes it leaves no open database behind; closing it
+    sooner (``ctx.store.close()``) is harmless."""
     config = parse_config(raw_config(**over), tmp_path)
-    return build_context(config, clock=clock or Clock())
+    ctx = build_context(config, clock=clock or Clock())
+    weakref.finalize(ctx, ctx.store.close)
+    return ctx
 
 
 @dataclass

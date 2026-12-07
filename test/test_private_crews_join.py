@@ -55,6 +55,7 @@ def _environ(home: Path, key: str, *, kind: str = "team", url: str = SERVER) -> 
         ENV_KEY: key,
         ENV_KIND: kind,
         ENV_HOME: str(home),
+        ENV_RUN_AS: "owner:m-a",
         "PATH": "/usr/bin:/bin",
     }
 
@@ -191,6 +192,8 @@ def test_a_restart_keeps_the_existing_config_and_takes_the_new_key(
         ({ENV_KEY: "not-a-key"}, ENV_KEY),
         ({ENV_KIND: "shared"}, ENV_KIND),
         ({ENV_HOME: "relative/home"}, ENV_HOME),
+        ({ENV_RUN_AS: ""}, ENV_RUN_AS),
+        ({ENV_RUN_AS: "m-a"}, ENV_RUN_AS),
     ],
 )
 def test_a_bad_launch_environment_is_refused_without_the_key(
@@ -289,16 +292,6 @@ def test_the_stored_sign_in_goes_on_a_service_account_and_on_a_change_only(
     assert start("service:bot") == 1  # on every start, not only the first
     assert start("owner:m-a") == 1  # moving back drops the account's
     assert start("owner:m-a") == 0
-
-
-def test_an_older_server_changes_nothing_about_the_sign_in(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "crew"
-    sign_out = SignOut()
-    code, _ = _join(monkeypatch, _environ(home, _key()), sign_out)
-    assert code == 0 and sign_out.calls == 0
-    assert not (home / join_identity.RUN_AS_FILE).exists()
 
 
 def test_a_failed_sign_out_stops_the_start(

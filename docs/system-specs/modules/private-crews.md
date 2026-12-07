@@ -102,7 +102,7 @@ other.
 | `kind` | `personal` or `team`, fixed at creation. A personal Crew admits its owner only and is never shared; its host token's `sub` is the owner's relay user ID. A team Crew admits its owner and everyone it is shared with, as teammates. |
 | `owner_id` | The member who created it. Ownership never moves. |
 | `profile_id` | The sandbox profile it runs on (section 4). |
-| `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). Every Crew made before the field existed is `owner`. |
+| `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). |
 | `desired` | `running` or `stopped`: what the owner asked for. |
 | `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `stopping`, `failed`. |
 
@@ -189,7 +189,8 @@ A launch fails, the Crew `failed` with the reason and no retry until someone
 starts it again, when the owner's account is disabled, the owner kind is no
 longer allowed, the service account is gone or no longer allows the kind, a
 reference does not resolve, or a sealed key does not open with the server's key
-(`run_as.launch_problem`, checked before the key is minted).
+(`run_as.resolve_identity`, resolved once per launch on a worker thread, before
+the key is minted).
 
 ### Signing a hosted Crew's harness in (`kiro_crew.hosted_sign_in`)
 
@@ -237,8 +238,8 @@ What makes each one work through the relay:
 
 **Who signs in.** Only the Crew's owner. On a personal Crew the relay admits
 nobody else. On a team Crew the relay makes everyone a teammate, so the owner is
-the relayed person whose ID equals `KIROCREW_PRIVATE_CREWS_OWNER` (an older server
-that does not send it names the owner through `run_as`, `owner:<id>`). A teammate
+the relayed person whose ID equals `KIROCREW_PRIVATE_CREWS_OWNER`; without it
+nobody is the owner. A teammate
 works on the owner's sign-in and cannot start, replace or sign out the Kiro sign-in
 (403 `sign_in_owner_only`) or store a harness key (403 `harness_key_not_allowed`).
 On a Crew that runs on a service account the Kiro identity is the organization's:
@@ -248,14 +249,17 @@ catalog ("Only this Crew's owner can sign it in"; "This Crew uses your
 organization's Kiro sign-in") and does not offer the agent, which cannot change it.
 
 **What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
-(`supported`, the offered `methods`, and a `reason`: `local_browser_only`,
-`no_terminal` or `server_managed`) on every row of a hosted Crew, and a top-level
+(`supported`, the offered `methods`, a `reason`: `local_browser_only`,
+`no_terminal` or `server_managed`, and the row's `server_name`, the same name as
+below) on every row of a hosted Crew, and a top-level
 `hosted` (`server_name`: the Crew's branded product name, else the server's host
 name; `kind`; `service_account`; `may_sign_in` for this caller). The dashboard's
 harness picker shows an unsupported harness as "Not available on <server name>"
 with the reason and no Use button, and the config PATCH refuses to pick it for
 `agent.acp_backend`, `agent.member_acp_backend` or `knowledge.extraction_backend`
-(409 `harness_unavailable_hosted`). A Crew no server hosts sees none of this.
+(409 `harness_unavailable_hosted`, whose message names the server's host name:
+"This agent harness can't be signed in on a Crew hosted by <host>."). A Crew no
+server hosts sees none of this.
 
 ### Shares
 
@@ -304,7 +308,7 @@ minted for an embedded viewer session also carries `embed_origin` (the console's
 origin) and `embed_components` (the comma-joined component ids, the landing one
 first); the Crew's relay client reads them only from a token that verified
 ([embedding](embedding.md), "Relay-verified grants"). Every other access token
-carries neither, and a Crew treats it exactly as before.
+carries neither, and a Crew grants it nothing embedded.
 
 ### Lease service (`private_crews.lease_service`)
 
@@ -438,7 +442,7 @@ queue or a stored sandbox reference.
 (`sandbox_name`), and a backend refuses a name it did not mint.
 
 `join` checks the environment (`https://` unless loopback, the key's shape, an
-absolute data home) and stores the crew key in the Crew's secrets vault in the
+absolute data home, a run-as naming the owner or a service account) and stores the crew key in the Crew's secrets vault in the
 owner-only data home (`secret://private-crews-crew-key`): the vault is a
 sandbox-hidden leaf, so the agent the Crew runs cannot read the key that leases
 its endpoint, where a plain file in the data home would be readable to it. On a
@@ -473,31 +477,30 @@ least-privileged place that carries it:
   `brand_accent`, `lock_theme`, `hidden_surfaces`, `support_url`,
   `show_powered_by`, and the logo, fetched from `logo_url` (a path on the server,
   or `https://`) and stored through the white-label asset store (`write_asset`:
-  sniffed, capped, never SVG). A field
-  the answer leaves out (an older server) is neither written nor managed; a value
-  the Crew's own rule refuses is skipped with a warning. Every field written is
-  listed in `managed_fields`: **the organization's value wins**, the owner routes
-  refuse it with 409 `white_label_managed`, and Settings > Branding shows it
-  read-only ([white-label](white-label.md)). A server that cannot be read leaves
-  the Crew's branding untouched; a logo that cannot be fetched or is refused
+  sniffed, capped, never SVG). Every field is written and managed, one the
+  answer leaves out or sends as `null` as its stock value; a value the Crew's
+  own rule refuses is skipped with a warning. Every field written is listed in
+  `managed_fields`: **the organization's value wins**, the owner routes refuse
+  it with 409 `white_label_managed`, and Settings > Branding shows it read-only
+  ([white-label](white-label.md)). A server that cannot be read leaves the
+  Crew's branding untouched; a logo that cannot be fetched or is refused
   keeps the stored one.
 * **Embedding**, from `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS`, never from `info`:
   which consoles may frame a Crew is an access decision, so it travels only in
   the launch contract to the organization's own sandbox. `join` sets
   `dashboard.embedding.enabled` and `allowed_origins` to exactly that list (off
-  when it is empty) and leaves `components` and `allow_theme_overrides` to the
+  when it is empty or unset) and leaves `components` and `allow_theme_overrides` to the
   owner. Each origin is re-checked with the Crew's own rule
   (`kiro_crew.embedding.origins`), so a bad value can only narrow. This is the
   least-privilege choice: the Crew allows framing by no origin the organization
-  did not list, an origin the owner added by hand does not survive a restart, and
-  without the variable (an older server) the section is left as it was.
+  did not list, and an origin the owner added by hand does not survive a restart.
 
 Both are read on every start, so a rename or a removed console reaches every
 hosted Crew at its next restart, and neither stops a Crew from starting.
 
 | Backend | Module | How a Crew runs |
 |---|---|---|
-| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
+| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. The agent reports every item of a poll before it polls again, so work a runner still holds claimed when its next poll begins was lost with its poll answer: it goes back to the queue (a `start` then gets a freshly minted key), and after three claims fails with `lost` (audit `runner.work_lost`). Work an offline runner holds reads as that runner being offline. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
 | Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod and keeps the claim; delete removes all three. |
 | E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
 
@@ -966,7 +969,14 @@ open (`POST /api/private-servers/{id}/open`) mints with `CreateCrewAccessToken`
 at `<server>/cps` onto the relay viewer's browser origin for a local browser and
 an `https://` Crew, and otherwise answers the server's one-time ticket link.
 Disconnect revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and
-forgets the server.
+forgets the server. A server holds no token the gateway forgot: connecting a
+server again revokes the token it replaces (best effort), and a token the
+gateway cannot keep is revoked at once, settling the connect `failed` with
+`TOO_MANY_SERVERS` (checked before anything is written; at most 16 servers) or
+`NOT_SAVED` (the vault or config could not be written). Every code these routes
+answer is upper case: a refusal the server answered with its own lower-case code
+is mapped (`invalid_grant` → `INVALID_CODE`, `not_found` → `CREW_NOT_FOUND`, any
+other upper-cased, such as `TOKEN_LIMIT`).
 
 The client side is the gateway's (`kiro_crew.private_servers`, described in
 [remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with
@@ -982,7 +992,7 @@ server; never `//`, credentials, whitespace or any of `;,'"<>\`), and the Crew's
 fields `short_name`, `brand_accent`, `lock_theme`, `hidden_surfaces`,
 `support_url` (`https://`) and `show_powered_by`, each validated with the Crew's own white-label rule
 (`check_white_label_field`), so a value the server accepts is one every Crew
-accepts. Every key is optional and an older file reads as before. The portal
+accepts. Every key is optional. The portal
 uses them too: the logo, a support link in the sidebar and on the sign-in page,
 and a "powered by" credit when `show_powered_by` is on and the product is
 renamed. `join` carries them to every hosted Crew (section 4). The portal's and
@@ -1210,13 +1220,13 @@ made the change.
 
 The store's schema is the ordered list `store.MIGRATIONS`; a database records how
 many steps it has taken in `meta.schema` and takes the rest at open, each step
-in its own transaction. Step 1 is the original schema; step 2 adds `settings`,
-`vault`, `local_accounts` and `password_links`; step 3 adds `crews.run_as`
-(default `owner`) and `member_credentials`; step 4 adds the indexes the hot
-lookups need (runner work by Crew, viewer and web sessions and tickets by
-member, audit by target) and `leader_leases`; step 5 adds
-`members.email_verified`; step 6 names each group share's provider. A new table or column is a new
-step at the end, never an edit to an earlier one. A database from a newer server
+in its own transaction. Step 1 is the whole schema as first released: the core
+records (members, Crews with their `run_as`, shares, keys, leases, tokens,
+sessions, tickets, runners and their work, audit, each member's `email_verified`, `leader_leases`, and the
+indexes the hot lookups need), then the tables of `store_settings` (`settings`,
+`vault`), `store_accounts` (`local_accounts`, `password_links`) and
+`store_credentials` (`member_credentials`). A new table or column is a new step
+at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.
 
 ### Portal
@@ -1292,27 +1302,30 @@ the design keeps any single loop turn short:
 * `tune_gc` freezes the start heap and raises the young-generation threshold:
   with the interpreter's default, a full collection walked every connection's
   objects about three times a minute and held the loop for most of a second.
+* a second connection to the database (the `admin` commands, which write while
+  the server runs) never holds the loop for SQLite's usual seconds: the serving
+  connection waits at most 100 ms for its lock (`store.SERVING_BUSY_SECONDS`) and
+  a request that loses answers `503 busy`, while the admin commands keep the
+  patient wait;
+* what is not a store statement stays off the loop: scrypt, a `file:` secret and
+  opening a sealed key (`asyncio.to_thread`), the identity once per launch.
 
 The limit is then the loop's single core. `test/test_private_crews_scale.py`
 pins each of these properties; the harness measures them.
 
 ### Measured (4 vCPU, 15 GB, Crews and people simulated on the same machine)
 
-| Crews | Build | relayed HTTP p50 / p99 | crew list p99 | lease p99 | SSE lag p99 | errors | CPU % | RSS MB | write tx/s | loop lag max |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 500 | before | 2 / 13 | 18 | 13 | 3 | 0 | 51 | 151 | 36 | 8 |
-| 500 | after | 2 / 5 | 3 | 3 | 2 | 0 | 39 | 179 | 21 | 23 |
-| 1500 | before | 13 / 387 | 593 | 428 | 141 | 0 | 114 | 263 | 88 | 574 |
-| 1500 | after | 2 / 43 | 26 | 25 | 29 | 0 | 67 | 280 | 47 | 52 |
-| 3000 | before | 8.7 s / 18.8 s | 26.2 s | 19.1 s | 1.6 s | 44 | 126 | 512 | 177 | 1.8 s |
-| 3000 | after | 6 / 187 | 80 | 83 | 105 | 0 | 105 | 436 | 82 | 184 |
-| 5000 | before | 11.9 s / 27.0 s | 39.2 s | 27.0 s | 2.0 s | 135 | 128 | 625 | 185 | 2.0 s |
-| 5000 | after | 11 / 313 | 140 | 137 | 177 | 0 | 107 | 511 | 118 | 269 |
+| Crews | relayed HTTP p50 / p99 | crew list p99 | lease p99 | SSE lag p99 | errors | CPU % | RSS MB | write tx/s | loop lag max |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 | 2 / 5 | 3 | 3 | 2 | 0 | 39 | 179 | 21 | 23 |
+| 1500 | 2 / 43 | 26 | 25 | 29 | 0 | 67 | 280 | 47 | 52 |
+| 3000 | 6 / 187 | 80 | 83 | 105 | 0 | 105 | 436 | 82 | 184 |
+| 5000 | 11 / 313 | 140 | 137 | 177 | 0 | 107 | 511 | 118 | 269 |
 
-Times are milliseconds unless marked, over a 90 s window after a 60 s ramp and
-a 30 s settle, with 3000 people active at 3000 Crews and above; *before* is the
-server without the changes above. CPU is the server process (100 % is one core;
-scrypt runs on threads); *write tx/s* counts write transactions.
+Times are milliseconds, over a 90 s window after a 60 s ramp and a 30 s settle,
+with 3000 people active at 3000 Crews and above. CPU is the server process
+(100 % is one core; scrypt runs on threads); *write tx/s* counts write
+transactions.
 
 ### Sizing one node
 
@@ -1322,27 +1335,22 @@ within a 350 ms p99 and no errors, at about one core. Give it 4 vCPU and 8 GB
 it, and headroom for every Crew redialling at once after a restart), an
 open-file limit of at least 65536 (a Crew holds one socket, each viewer stream
 one more), and the store on a local SSD. Past about 5000 Crews or 3000 active
-people the loop's core is the ceiling: run more nodes.
+people the loop's core is the ceiling.
 
-### More than one node
+### One node per database
 
-What one process keeps in memory, and what a second process would need instead:
+The store is one SQLite file, which serves one node. What one process keeps in
+memory, so a second process would not see it:
 
-| In memory | Why it is per process | With more nodes |
-|---|---|---|
-| Host connections (`relay.hub`) | the WebSocket itself | route a Crew's viewer requests to the node holding its host connection |
-| Viewer streams | ride the host connection | same |
-| Runner long-poll wakes | an `asyncio.Event` | a runner polls any node; a wake on another node waits out the poll (25 s) |
-| Sign-in rate limits, pending sign-ins, the SAML replay set | dictionaries | move to the store, or pin sign-in to one node |
-| The Crew activity buffer | written every 5 s | already safe: each node writes its own |
-| The reconciler | one loop | `leader_leases`: one node reconciles, another takes over 90 s after it stops |
+| In memory | Why it is per process |
+|---|---|
+| Host connections (`relay.hub`) | the WebSocket itself |
+| Viewer streams | ride the host connection |
+| Runner long-poll wakes | an `asyncio.Event` |
+| Sign-in rate limits, pending sign-ins, the SAML replay set | dictionaries |
+| The Crew activity buffer | written every 5 s |
 
-The design: nodes share one database (SQLite on one host serves one node; more
-nodes need a networked database behind the same `Store` interface), and the
-load balancer sends `/_relay/host` and every `<endpoint>.<crew_domain>` request
-to a node chosen by the endpoint id (consistent hashing on the `Host` name; the
-host leg would dial its own Crew host name so both legs hash alike). A node that
-receives a Crew-host request for an endpoint it does not hold answers
-`crew_not_connected` today; forwarding it to the holder needs the holder's
-address recorded beside the lease. Of this, the leader lease is in place; the
-rest is not.
+Two processes may still share the file on one host for a moment (an old and a
+new server overlapping during a restart). The reconciler runs only while its
+process holds `leader_leases`, so such an overlap reconciles once; the other
+process takes over 90 s after the holder stops.

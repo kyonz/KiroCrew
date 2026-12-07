@@ -8,7 +8,7 @@ Time is the store's injected clock; nothing here waits on time.
 from __future__ import annotations
 
 import copy
-import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -24,14 +24,12 @@ from private_crews_helpers import (
 )
 
 from kiro_crew.private_crews import run_as as rules
-from kiro_crew.private_crews import store as store_module
 from kiro_crew.private_crews.config import ConfigError, parse_config
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes import base
 from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxError, SandboxReport
 from kiro_crew.private_crews.sandboxes.orchestrator import MAX_FAILURES, SandboxOrchestrator
 from kiro_crew.private_crews.secret_box import SecretBox
-from kiro_crew.private_crews.store import Store
 
 ADMIN = "boss@corp.example"
 SERVICE_KEY = "service-kiro-key-value-0001"
@@ -169,43 +167,6 @@ def test_owner_kinds_limit_the_owner_choice(tmp_path: Path) -> None:
     names = [c.value for c in rules.choices_for(ctx.config.run_as, owner, "team")]
     assert names == ["service:eng-bot"]
     assert [c.value for c in rules.choices_for(ctx.config.run_as, owner, "personal")] == ["owner"]
-
-
-# -- the schema ---------------------------------------------------------------------------
-
-
-def test_a_version_two_database_gains_run_as_and_keeps_its_crews(tmp_path: Path) -> None:
-    path = tmp_path / store_module.DB_FILE
-    db = sqlite3.connect(str(path))
-    db.executescript(store_module.MIGRATIONS[0] + store_module.MIGRATIONS[1])
-    db.execute("INSERT INTO meta (key, value) VALUES ('schema', '2')")
-    db.execute(
-        "INSERT INTO members (id, provider, issuer, subject, created_at, last_seen_at)"
-        " VALUES ('m-x', 'corp', 'i', 's', 1, 1)"
-    )
-    db.execute(
-        "INSERT INTO crews (id, endpoint_id, name, kind, owner_id, profile_id, created_at,"
-        " updated_at) VALUES ('c-aaaaaaaaaaaaaaaaaaaa', 'e', 'old', 'team', 'm-x', 'std', 1, 1)"
-    )
-    db.commit()
-    db.close()
-    store = Store.open(tmp_path)
-    try:
-        crew = store.crew("c-aaaaaaaaaaaaaaaaaaaa")
-        assert crew is not None and crew.run_as == "owner"
-        assert crew.to_public()["run_as"] == "owner"
-        tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
-        assert "member_credentials" in tables
-        version = store._one("SELECT value FROM meta WHERE key = 'schema'")
-        assert version["value"] == str(store_module.SCHEMA_VERSION) == "6"
-    finally:
-        store.close()
-
-
-def test_the_credentials_step_is_its_own_third_step() -> None:
-    assert "member_credentials" in store_module.MIGRATIONS[2]
-    steps = store_module.MIGRATIONS[:2] + store_module.MIGRATIONS[3:]
-    assert all("member_credentials" not in step for step in steps)
 
 
 # -- the member's own key ---------------------------------------------------------------
@@ -475,7 +436,30 @@ async def test_a_team_crew_on_its_owner_never_carries_the_owners_key(tmp_path: P
     assert "KIRO_API_KEY" not in backend.secrets[0]
     assert OWNER_KEY not in str(backend.secrets) and OWNER_KEY not in repr(launch)
     assert rules.identity_env(ctx, crew) == {}
-    assert rules.launch_problem(ctx, crew) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_launch_resolves_the_identity_once_and_off_the_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx, orch, backend = _launching(tmp_path)
+    ada = add_member(ctx, "ada@corp.example")
+    rules.store_member_key(ctx, ada, OWNER_KEY)
+    crew = ctx.store.create_crew(
+        name="p", kind="personal", owner_id=ada.id, profile_id="std", max_per_owner=5
+    )
+    loop_thread = threading.get_ident()
+    threads: list[int] = []
+    resolve = rules.identity_env
+
+    def recording(ctx: ServerContext, crew: Any) -> dict[str, str]:
+        threads.append(threading.get_ident())
+        return resolve(ctx, crew)
+
+    monkeypatch.setattr(rules, "identity_env", recording)
+    await _launch(ctx, orch, crew)
+    assert len(threads) == 1 and threads[0] != loop_thread
+    assert backend.secrets[0]["KIRO_API_KEY"] == OWNER_KEY
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,7 @@
 """Records for whose identity a Crew runs on: the Crew's choice and members' own keys.
 
-* ``crews.run_as``: ``owner`` or ``service:<id>`` (:mod:`~kiro_crew.private_crews.run_as`).
-  Every Crew created before the column existed runs on its owner, as it did.
+* ``crews.run_as`` (a column of the core ``crews`` table): ``owner`` or
+  ``service:<id>`` (:mod:`~kiro_crew.private_crews.run_as`).
 * ``member_credentials``: a credential a member stored for their own Crews, one
   per ``kind`` (``kiro_api_key``), sealed by
   :class:`~kiro_crew.private_crews.secret_box.SecretBox` under a context that
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from kiro_crew.private_crews.store import _Transaction
 
 CREDENTIALS_SCHEMA = """
-ALTER TABLE crews ADD COLUMN run_as TEXT NOT NULL DEFAULT 'owner';
 CREATE TABLE IF NOT EXISTS member_credentials (
     member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
     kind TEXT NOT NULL,

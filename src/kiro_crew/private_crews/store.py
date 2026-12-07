@@ -15,6 +15,14 @@ One lock still serializes every statement for a caller on another thread, so a
 check and the write it guards (a lease held by another instance, a single-use
 ticket) are one atomic step either way.
 
+A second connection to the same file (the ``kirocrew private-crews admin``
+commands, which write while the server runs) can hold SQLite's write lock. The
+serving connection waits at most :data:`SERVING_BUSY_SECONDS` for it, not
+SQLite's usual seconds, so such a write never freezes the event loop for long;
+a statement that loses raises ``sqlite3.OperationalError`` (:func:`is_busy`),
+which the API answers ``503 busy``. Any other connection keeps the patient
+default (:data:`BUSY_SECONDS`): the admin commands wait for the server instead.
+
 A secret is never stored: crew keys, API tokens, runner tokens, registration
 tokens, tickets and session ids are kept as their SHA-256 (``ids.secret_digest``),
 and a lookup is by digest. Rows carry times as UNIX seconds from the injected
@@ -22,10 +30,11 @@ clock, so a test sets time instead of sleeping.
 
 The schema grows by :data:`MIGRATIONS`, an ordered list of steps: a database
 records the number of steps it has taken (``meta.schema``), and opening it takes
-the rest, each step in its own transaction. A new table or column is a new step
-appended to the list, never an edit to an earlier one, so two changes that each
-add a step merge as two steps. The records each step adds have their own module
-when they are a responsibility of their own (:mod:`.store_settings` for saved
+the rest, each step in its own transaction. The first step is the whole schema
+as first released. A new table or column is a new step appended to the list,
+never an edit to a released one, so two changes that each add a step merge as
+two steps. The tables a step adds have their own module when they are a
+responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
 password accounts; :mod:`.store_credentials` for the identity a Crew runs on and
 the keys members store; :mod:`.store_shares` for who a team Crew is shared with),
@@ -49,7 +58,7 @@ from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecor
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
 from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
-from kiro_crew.private_crews.store_shares import GROUP_SHARE_SCHEMA, ShareRecords
+from kiro_crew.private_crews.store_shares import ShareRecords
 from kiro_crew.relay_client.access_token import EmbedGrant
 
 DB_FILE = "state.db"
@@ -66,8 +75,15 @@ CHECKPOINT_INTERVAL_SECONDS = 1.0
 WAL_AUTOCHECKPOINT_PAGES = 1000
 #: The WAL file is truncated back to this size after a checkpoint.
 WAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
+#: The most API tokens one member holds at once.
+MAX_TOKENS_PER_MEMBER = 50
 #: An API token's ``last_used_at`` is written at most this often.
 TOKEN_USE_RECORD_SECONDS = 60.0
+#: How long a connection waits for a lock another connection holds.
+BUSY_SECONDS = 30.0
+#: The same wait for the server's own connection, which runs on the event loop:
+#: an admin command's write takes milliseconds.
+SERVING_BUSY_SECONDS = 0.1
 
 ROLE_MEMBER = "member"
 ROLE_ADMIN = "admin"
@@ -86,17 +102,9 @@ CREW_STATES = ("stopped", "provisioning", "starting", "running", "stopping", "fa
 GRANTEE_MEMBER = "member"
 GRANTEE_GROUP = "group"
 WORK_STATES = ("queued", "claimed", "done", "failed")
+_LOST_DETAIL = "the runner took this work and never reported back"
 
 T = TypeVar("T")
-
-#: Columns added to a table after its first release, each with its default, so a
-#: database an earlier server created gains them in place at the next start.
-_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
-    ("tickets", "embed_origin", "TEXT NOT NULL DEFAULT ''"),
-    ("tickets", "embed_components", "TEXT NOT NULL DEFAULT ''"),
-    ("viewer_sessions", "embed_origin", "TEXT NOT NULL DEFAULT ''"),
-    ("viewer_sessions", "embed_components", "TEXT NOT NULL DEFAULT ''"),
-)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -106,6 +114,7 @@ CREATE TABLE IF NOT EXISTS members (
     issuer TEXT NOT NULL,
     subject TEXT NOT NULL,
     email TEXT NOT NULL DEFAULT '',
+    email_verified INTEGER NOT NULL DEFAULT 0,
     name TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'member',
     status TEXT NOT NULL DEFAULT 'active',
@@ -121,6 +130,7 @@ CREATE TABLE IF NOT EXISTS crews (
     kind TEXT NOT NULL,
     owner_id TEXT NOT NULL REFERENCES members (id),
     profile_id TEXT NOT NULL,
+    run_as TEXT NOT NULL,
     desired TEXT NOT NULL DEFAULT 'stopped',
     state TEXT NOT NULL DEFAULT 'stopped',
     state_detail TEXT NOT NULL DEFAULT '',
@@ -217,6 +227,7 @@ CREATE TABLE IF NOT EXISTS runner_work (
     state TEXT NOT NULL DEFAULT 'queued',
     created_at REAL NOT NULL,
     claimed_at REAL NOT NULL DEFAULT 0,
+    claims INTEGER NOT NULL DEFAULT 0,
     result_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS runner_work_queue ON runner_work (runner_id, state);
@@ -229,9 +240,6 @@ CREATE TABLE IF NOT EXISTS audit (
     detail_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS audit_at ON audit (at);
-"""
-
-SCALE_SCHEMA = """
 CREATE INDEX IF NOT EXISTS runner_work_crew ON runner_work (crew_id, id);
 CREATE INDEX IF NOT EXISTS viewer_sessions_member ON viewer_sessions (member_id);
 CREATE INDEX IF NOT EXISTS web_sessions_member ON web_sessions (member_id);
@@ -244,30 +252,19 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 );
 """
 
-#: Whether a member's email is one their sign-in vouches for. A local account's
-#: email is the one an admin set and a developer sign-in's is typed on this machine,
-#: so both count; anyone else's is confirmed at their next sign-in.
-MEMBER_EMAIL_SCHEMA = """
-ALTER TABLE members ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
-UPDATE members SET email_verified = 1 WHERE email != '' AND provider IN ('local', 'dev');
-"""
-
 #: Every schema step, in order; a database at version N has taken the first N.
-MIGRATIONS: tuple[str, ...] = (
-    _SCHEMA,
-    # Settings saved in the portal, sealed secrets, local password accounts.
-    SETTINGS_SCHEMA + ACCOUNTS_SCHEMA,
-    # Whose identity each Crew runs on, and the keys members store for their own.
-    CREDENTIALS_SCHEMA,
-    # Indexes for the lookups that ran as scans (a Crew's runner work, a member's
-    # sessions, one Crew's audit trail) and the reconciler's leader lease.
-    SCALE_SCHEMA,
-    # Whether each member's email is verified.
-    MEMBER_EMAIL_SCHEMA,
-    # Group shares name the provider their group comes from.
-    GROUP_SHARE_SCHEMA,
-)
+#: The first step is the whole schema: the core records, then the tables each
+#: mixed-in records module owns.
+MIGRATIONS: tuple[str, ...] = (_SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,)
 SCHEMA_VERSION = len(MIGRATIONS)
+
+
+def is_busy(exc: BaseException) -> bool:
+    """Whether ``exc`` is SQLite giving up on a lock another connection held."""
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    # The primary code is the low byte of an extended one (SQLITE_BUSY_SNAPSHOT).
+    return exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
 class StoreError(Exception):
@@ -489,6 +486,8 @@ class RunnerWork:
     created_at: float
     claimed_at: float
     result: dict[str, Any] = field(compare=False)
+    #: How many polls this item was handed to.
+    claims: int = 0
 
 
 @dataclass(frozen=True)
@@ -592,20 +591,27 @@ def _work(row: sqlite3.Row) -> RunnerWork:
         created_at=row["created_at"],
         claimed_at=row["claimed_at"],
         result=_loads(row["result_json"], {}),
+        claims=row["claims"],
     )
 
 
 class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
     """The server's database. Thread-safe; see the module docstring."""
 
-    def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        clock: Callable[[], float] = time.time,
+        busy_timeout: float = BUSY_SECONDS,
+    ) -> None:
         self.path = Path(path)
         self.clock = clock
         self._lock = threading.RLock()
         if str(self.path) != ":memory:":
             mkdirs_owner_only(self.path.parent)
         self._db = sqlite3.connect(
-            str(self.path), check_same_thread=False, isolation_level=None, timeout=30
+            str(self.path), check_same_thread=False, isolation_level=None, timeout=busy_timeout
         )
         self._db.row_factory = sqlite3.Row
         self._checkpointer: Optional[Checkpointer] = None
@@ -616,7 +622,6 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
             self._db.execute("PRAGMA synchronous = NORMAL")
             self._db.execute(f"PRAGMA journal_size_limit = {WAL_SIZE_LIMIT_BYTES}")
             self._migrate()
-            self._add_missing_columns()
         if str(self.path) != ":memory:":
             restrict_file_to_owner_soft(self.path)
 
@@ -643,15 +648,15 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
                     db.execute("ROLLBACK")
                 raise
 
-    def _add_missing_columns(self) -> None:
-        for table, column, decl in _ADDED_COLUMNS:
-            present = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
-            if column not in present:
-                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
-
     @classmethod
-    def open(cls, home: Path, *, clock: Callable[[], float] = time.time) -> "Store":
-        return cls(Path(home) / DB_FILE, clock=clock)
+    def open(
+        cls,
+        home: Path,
+        *,
+        clock: Callable[[], float] = time.time,
+        busy_timeout: float = BUSY_SECONDS,
+    ) -> "Store":
+        return cls(Path(home) / DB_FILE, clock=clock, busy_timeout=busy_timeout)
 
     def close(self) -> None:
         self.stop_checkpointer()
@@ -661,9 +666,11 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
     async def call(self, method: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         """Run one of this store's methods (or a function of a few of them) now.
 
-        Inline on the event loop: see the module docstring for why that never
-        waits on the disk. ``method`` must stay short; one that scans every
-        Crew does not belong on a request's path.
+        Inline on the event loop, never on a thread: see the module docstring for
+        why that never waits on the disk, and for the bounded wait on another
+        connection's lock. ``method`` must stay short; one that scans every Crew
+        does not belong on a request's path, and one that reads a file or opens a
+        sealed secret runs with ``asyncio.to_thread`` instead.
         """
         return method(*args, **kwargs)
 
@@ -1081,15 +1088,30 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
     def create_api_token(
         self, member_id: str, name: str, *, ttl: float = 0
     ) -> tuple[ApiToken, str]:
+        """A new API token for ``member_id`` and its secret, shown this once.
+
+        Refused with ``token_limit`` when the member already holds
+        :data:`MAX_TOKENS_PER_MEMBER`, counted in the same transaction as the insert.
+        """
         secret = ids.new_secret(ids.API_TOKEN_PREFIX)
         token_id = ids.new_token_id()
         now = self.clock()
         expires = now + ttl if ttl else 0.0
-        self._run(
-            "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (token_id, member_id, name, ids.secret_digest(secret), now, expires),
-        )
+        with self._tx() as db:
+            held = db.execute(
+                "SELECT COUNT(*) FROM api_tokens WHERE member_id = ?", (member_id,)
+            ).fetchone()[0]
+            if held >= MAX_TOKENS_PER_MEMBER:
+                raise StoreError(
+                    "token_limit",
+                    f"Each person may hold at most {MAX_TOKENS_PER_MEMBER} tokens."
+                    " Revoke one first.",
+                )
+            db.execute(
+                "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (token_id, member_id, name, ids.secret_digest(secret), now, expires),
+            )
         return ApiToken(token_id, member_id, name, now, expires, 0.0), secret
 
     def api_tokens(self, member_id: str) -> list[ApiToken]:
@@ -1400,10 +1422,48 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords):
             ).fetchall()
             for row in rows:
                 db.execute(
-                    "UPDATE runner_work SET state = 'claimed', claimed_at = ? WHERE id = ?",
+                    "UPDATE runner_work SET state = 'claimed', claimed_at = ?,"
+                    " claims = claims + 1 WHERE id = ?",
                     (now, row["id"]),
                 )
-        return [_work(r) for r in rows]
+            claimed = [
+                db.execute("SELECT * FROM runner_work WHERE id = ?", (r["id"],)).fetchone()
+                for r in rows
+            ]
+        return [_work(r) for r in claimed]
+
+    def reclaim_lost_work(
+        self, runner_id: str, claimed_before: float, max_claims: int
+    ) -> list[RunnerWork]:
+        """Put back the work ``runner_id`` claimed before ``claimed_before`` and never
+        reported; the items that failed instead.
+
+        A runner reports what it did before it polls again, so work it still holds
+        claimed when its next poll begins was lost on the way (the poll answer
+        dropped, the runner killed). Each item goes back to the queue, or fails
+        with ``lost`` once it was handed out ``max_claims`` times.
+        """
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT * FROM runner_work WHERE runner_id = ? AND state = 'claimed'"
+                " AND claimed_at < ? ORDER BY id",
+                (runner_id, claimed_before),
+            ).fetchall()
+            failed: list[int] = []
+            for row in rows:
+                if row["claims"] >= max_claims:
+                    failed.append(row["id"])
+                    db.execute(
+                        "UPDATE runner_work SET state = 'failed', result_json = ? WHERE id = ?",
+                        (json.dumps({"error": "lost", "detail": _LOST_DETAIL}), row["id"]),
+                    )
+                else:
+                    db.execute("UPDATE runner_work SET state = 'queued' WHERE id = ?", (row["id"],))
+            done = [
+                db.execute("SELECT * FROM runner_work WHERE id = ?", (i,)).fetchone()
+                for i in failed
+            ]
+        return [_work(r) for r in done]
 
     def finish_work(
         self, runner_id: str, work_id: int, ok: bool, result: dict[str, Any]

@@ -11,6 +11,7 @@ time.
 from __future__ import annotations
 
 import re
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
@@ -222,6 +223,29 @@ async def test_the_hub_notes_requests_and_writes_them_in_one_flush(
     assert store._db.total_changes == changes + 2
 
 
+@pytest.mark.asyncio
+async def test_a_failed_flush_keeps_its_touches_for_the_next(
+    store: Store, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = _member(store, "ada")
+    crew = store.create_crew(
+        name="a", kind="personal", owner_id=owner.id, profile_id="p", max_per_owner=9
+    )
+    hub = RelayHubImpl(_HubContext(store, clock), monotonic=lambda: 0.0)  # type: ignore[arg-type]
+    hub.touch(crew.id)
+    real = store.touch_crews
+
+    def busy(_pending: Any) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(store, "touch_crews", busy)
+    with pytest.raises(sqlite3.OperationalError):
+        await hub.flush_touches()
+    monkeypatch.setattr(store, "touch_crews", real)
+    await hub.flush_touches()
+    assert store.crew(crew.id).last_activity_at == clock.now  # type: ignore[union-attr]
+
+
 # -- upkeep -------------------------------------------------------------------------------
 
 
@@ -266,12 +290,6 @@ def test_one_holder_has_the_leader_lease_until_it_lapses_or_is_released(
     assert not store.hold_leader("loop", "a", 90)
     store.release_leader("loop", "b")
     assert store.hold_leader("loop", "a", 90)
-
-
-def test_the_scale_step_is_the_fourth_migration(store: Store) -> None:
-    assert store_module.MIGRATIONS[3] == store_module.SCALE_SCHEMA
-    version = store._one("SELECT value FROM meta WHERE key = 'schema'")
-    assert version is not None and version["value"] == str(store_module.SCHEMA_VERSION)
 
 
 def test_serving_freezes_the_start_heap_and_raises_the_young_threshold(monkeypatch) -> None:

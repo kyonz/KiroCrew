@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import ipaddress
 import re
 import secrets
 from collections import OrderedDict
@@ -112,13 +111,7 @@ class ConnectRequest:
 
 
 def _loopback_redirect(parts: Any) -> bool:
-    host = parts.hostname or ""
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return is_loopback_host(host)
+    return is_loopback_host(parts.hostname or "")
 
 
 def redirect_uri_problem(config: ServerConfig, uri: str) -> Optional[str]:
@@ -269,7 +262,7 @@ def _invalid_grant() -> ApiError:
 
 async def exchange(request: web.Request) -> web.Response:
     """``POST /api/v1/connect/token``: a one-time code and its verifier for an API token."""
-    from kiro_crew.private_crews.api_account import MAX_TOKENS_PER_MEMBER, info_fields
+    from kiro_crew.private_crews.api_account import info_fields
 
     ctx = ctx_of(request)
     body = await read_body(request, TOKEN_BODY)
@@ -287,13 +280,6 @@ async def exchange(request: web.Request) -> web.Response:
     if member is None or not member.is_active:
         await call(ctx, ctx.audit, "connect", "connect.refused", reason="member_disabled")
         raise ApiError(403, "member_disabled", "Your account on this server is disabled.")
-    existing = await call(ctx, ctx.store.api_tokens, member.id)
-    if len(existing) >= MAX_TOKENS_PER_MEMBER:
-        raise ApiError(
-            409,
-            "token_limit",
-            f"Each person may hold at most {MAX_TOKENS_PER_MEMBER} tokens. Revoke one first.",
-        )
     token, secret = await call(ctx, ctx.store.create_api_token, member.id, grant.client)
     await call(ctx, ctx.audit, member, "token.create", token.id, via="connect", client=grant.client)
     return json_ok(

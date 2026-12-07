@@ -21,6 +21,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from private_crews_helpers import Browser, Clock, FakeHub, FakeOrchestrator, make_ctx, running
 
 from kiro_crew.config.sections_private_servers import (
+    MAX_PRIVATE_SERVERS,
     normalize_server_url,
     private_server_rows,
     server_id_for,
@@ -40,6 +41,7 @@ class Env:
         self.url = ctx.config.public_url
         self.owner = True
         self.locked = False
+        self.operations: list[tuple[str, Any, str]] = []
 
     async def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         async with self.gateway.request(method, path, json=body) as response:
@@ -93,13 +95,13 @@ class Env:
 async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Env]:
     ctx = make_ctx(tmp_path / "server", Clock())
     ctx.orchestrator = FakeOrchestrator(ctx)
-    monkeypatch.setattr(ps, "_flows", Flows())
     async with running(ctx) as server:
         ctx.hub = FakeHub()
         ctx.config = dataclasses.replace(
             ctx.config, public_url=f"http://127.0.0.1:{server.server.port}"
         )
         app = web.Application()
+        ps.install(app)
         app.router.add_get("/api/private-servers", ps.api_private_servers)
         app.router.add_post("/api/private-servers/probe", ps.api_private_servers_probe)
         app.router.add_post("/api/private-servers/connect", ps.api_private_servers_connect)
@@ -118,6 +120,7 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         state = Env(ctx, server, gateway)
 
         async def owner(request: web.Request, operation: str) -> Any:
+            state.operations.append((request.method, request.match_info.route, operation))
             return None if state.owner else web.json_response({"code": "owner_only"}, status=403)
 
         monkeypatch.setattr(ps, "require_owner_dashboard_request", owner)
@@ -189,6 +192,65 @@ async def test_connect_keeps_the_token_in_the_vault_and_the_server_in_config(env
     assert status == 200 and listed["servers"] == [server]
 
 
+async def _connect_outcome(env: Env) -> Any:
+    """Run one connect through the callback; how it ended."""
+    _, started = await env.call(
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
+    )
+    _, _, headers = await env.approve(started["authorizeUrl"])
+    await env.back(headers["Location"])
+    return await env.status_of(started["state"])
+
+
+def _ada_token_ids(env: Env) -> list[str]:
+    member = env.ctx.store.members_by_email("ada@corp.example")[0]
+    return [t.id for t in env.ctx.store.api_tokens(member.id)]
+
+
+@pytest.mark.asyncio
+async def test_connecting_again_revokes_the_token_it_replaces(env: Env) -> None:
+    server = await env.connect()
+    first = store.connection(server["id"])
+    await env.connect()
+    second = store.connection(server["id"])
+    assert first is not None and second is not None
+    assert first.token_id != second.token_id
+    assert _ada_token_ids(env) == [second.token_id]
+
+
+@pytest.mark.asyncio
+async def test_a_full_list_keeps_nothing_and_revokes_the_new_token(env: Env) -> None:
+    from kiro_crew.config.loader import update_config_locked
+
+    others = [f"https://s{i}.example.com" for i in range(MAX_PRIVATE_SERVERS)]
+
+    def fill(current: dict) -> dict:
+        current["private_servers"] = {
+            "servers": [{"id": server_id_for(u), "url": u, "name": "Other"} for u in others]
+        }
+        return current
+
+    update_config_locked(mutate=fill)
+    outcome = await _connect_outcome(env)
+    assert outcome["status"] == "failed" and outcome["code"] == "TOO_MANY_SERVERS"
+    assert store.connection(server_id_for(env.url)) is None
+    assert server_id_for(env.url) not in [s["id"] for s in store.servers()]
+    assert _ada_token_ids(env) == []
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_that_cannot_be_kept_settles_and_revokes(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any) -> Any:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "save", broken)
+    outcome = await _connect_outcome(env)
+    assert outcome["status"] == "failed" and outcome["code"] == "NOT_SAVED"
+    assert _ada_token_ids(env) == []
+
+
 @pytest.mark.asyncio
 async def test_a_callback_spends_its_flow(env: Env) -> None:
     status, started = await env.call(
@@ -251,7 +313,8 @@ async def test_a_wrong_code_is_the_servers_refusal(env: Env) -> None:
         "/api/private-servers/connect/finish",
         {"state": started["state"], "code": "pcc_not-a-code"},
     )
-    assert status == 400 and answer["code"] == "invalid_grant"
+    assert status == 400 and answer["code"] == "INVALID_CODE"
+    assert (await env.status_of(started["state"]))["code"] == "INVALID_CODE"
     assert store.servers() == []
 
 
@@ -324,7 +387,7 @@ async def test_open_refuses_a_crew_the_person_cannot_open(env: Env) -> None:
     status, answer = await env.call(
         "POST", f"/api/private-servers/{server['id']}/open", {"crewId": other.id}
     )
-    assert status == 404 and answer["code"] == "not_found"
+    assert status == 404 and answer["code"] == "CREW_NOT_FOUND"
 
 
 @pytest.mark.asyncio
@@ -382,11 +445,43 @@ async def test_only_the_owner_and_only_where_the_build_allows(env: Env) -> None:
     assert status == 404 and answer["code"] == "PRIVATE_SERVERS_OFF"
 
 
+@pytest.mark.asyncio
+async def test_each_route_audits_under_its_route_access_label(env: Env) -> None:
+    from kiro_crew.dashboard.route_access import ROUTES
+
+    env.owner = False
+    sid = server_id_for(env.url)
+    for method, path in [
+        ("GET", "/api/private-servers"),
+        ("POST", "/api/private-servers/probe"),
+        ("POST", "/api/private-servers/connect"),
+        ("POST", "/api/private-servers/connect/finish"),
+        ("GET", "/api/private-servers/connect/status"),
+        ("GET", "/api/private-servers/crews"),
+        ("DELETE", f"/api/private-servers/{sid}"),
+        ("POST", f"/api/private-servers/{sid}/open"),
+    ]:
+        assert (await env.call(method, path, {}))[0] == 403
+    assert len(env.operations) == 8
+    for method, route, operation in env.operations:
+        canonical = route.resource.canonical
+        assert ROUTES[(method, canonical)].action == operation, canonical
+
+
 def test_server_urls_are_normalized() -> None:
     assert normalize_server_url("https://Crews.Example.com:443/") == "https://crews.example.com"
     assert normalize_server_url("http://localhost:8123") == "http://localhost:8123"
     assert normalize_server_url("http://[::1]:9") == "http://[::1]:9"
-    for bad in ("http://crews.example.com", "https://u@h", "https://h/p", "https://h#x", 3):
+    # Every loopback address the server itself calls loopback.
+    assert normalize_server_url("http://127.0.0.2:8443") == "http://127.0.0.2:8443"
+    for bad in (
+        "http://crews.example.com",
+        "http://127.0.0.1.example.com",
+        "https://u@h",
+        "https://h/p",
+        "https://h#x",
+        3,
+    ):
         assert normalize_server_url(bad) is None
 
 
@@ -404,6 +499,15 @@ def test_config_rows_drop_bad_and_duplicate_entries() -> None:
         ("https://a.example.com", "A"),
         ("https://c.example.com", "c.example.com"),
     ]
+
+
+def test_each_app_keeps_its_own_connects_in_progress() -> None:
+    first, second = web.Application(), web.Application()
+    ps.install(first)
+    ps.install(second)
+    flow = first[ps.FLOWS_KEY].start("https://crews.example.com", "Crews", "oob")
+    assert second[ps.FLOWS_KEY].spend(flow.state) is None
+    assert first[ps.FLOWS_KEY].spend(flow.state) == flow
 
 
 def test_flows_expire_and_spend_once() -> None:

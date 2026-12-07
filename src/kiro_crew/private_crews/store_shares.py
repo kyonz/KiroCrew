@@ -19,31 +19,6 @@ if TYPE_CHECKING:
 
     from kiro_crew.private_crews.store import Share, _Transaction
 
-#: A group share names its group as ``<provider>:<group>``, because two identity
-#: providers can each send a group with the same name and only one of them is the
-#: group the sharer meant. A share made before groups carried their provider is
-#: copied once for each provider whose members hold that group, which keeps every
-#: grant it made visible as its own share an admin can remove; a share whose group
-#: no member holds matches no one until it is shared again with its provider.
-#: A copy takes a fresh ``s-`` id: 16 hex digits with 0, 1, 8 and 9 mapped into
-#: the base32 letters so it matches ``ids.SHARE_ID_RE``.
-GROUP_SHARE_SCHEMA = """
-INSERT OR IGNORE INTO shares (id, crew_id, grantee_type, grantee, granted_by, created_at)
-SELECT 's-' || replace(replace(replace(replace(lower(hex(randomblob(8))),
-           '0', 'q'), '1', 'r'), '8', 's'), '9', 't'),
-       s.crew_id, 'group', h.provider || ':' || s.grantee, s.granted_by, s.created_at
-FROM shares s
-JOIN (SELECT DISTINCT m.provider AS provider, g.value AS grp
-      FROM members m, json_each(m.groups_json) g) h ON h.grp = s.grantee
-WHERE s.grantee_type = 'group';
-DELETE FROM shares WHERE grantee_type = 'group' AND grantee IN (
-    SELECT DISTINCT g.value FROM members m, json_each(m.groups_json) g
-) AND grantee NOT IN (
-    SELECT DISTINCT m.provider || ':' || g.value FROM members m, json_each(m.groups_json) g
-);
-"""
-
-
 class ShareRecords:
     if TYPE_CHECKING:
         clock: Callable[[], float]

@@ -221,6 +221,15 @@ def _terminal_enabled(cfg: dict) -> bool:
     return bool(cfg.get("enabled", True))
 
 
+def terminal_on() -> bool:
+    """Whether the dashboard Terminal is on now, read fresh from config and policy.
+
+    Blocking: it reads ``config.json``. The routes use the cached
+    :func:`_is_enabled`; this is for a caller outside them.
+    """
+    return _terminal_enabled(_read_terminal_config())
+
+
 def _policy_refuses_terminal() -> bool:
     """Whether the active security policy refuses the dashboard terminal.
 

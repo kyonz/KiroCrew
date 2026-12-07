@@ -63,7 +63,7 @@ def test_branding_takes_the_white_label_fields(tmp_path: Path) -> None:
     assert branding.mascot is False
 
 
-def test_a_branding_without_the_new_fields_reads_as_before(tmp_path: Path) -> None:
+def test_a_branding_with_only_a_name_takes_the_defaults(tmp_path: Path) -> None:
     branding = parse_config(raw_config(branding={"product_name": "Acme"}), tmp_path).branding
     assert (branding.short_name, branding.lock_theme, branding.hidden_surfaces) == ("", False, ())
     assert (branding.support_url, branding.show_powered_by) == ("", True)

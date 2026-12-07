@@ -56,28 +56,6 @@ def local_admin(store: Store) -> None:
 # -- the schema --------------------------------------------------------------------------
 
 
-def test_a_version_one_database_takes_the_new_step_and_keeps_its_rows(home: Path) -> None:
-    path = home / store_module.DB_FILE
-    db = sqlite3.connect(str(path))
-    db.executescript(store_module.MIGRATIONS[0])
-    db.execute("INSERT INTO meta (key, value) VALUES ('schema', '1')")
-    db.execute(
-        "INSERT INTO members (id, provider, issuer, subject, created_at, last_seen_at)"
-        " VALUES ('m-x', 'corp', 'i', 's', 1, 1)"
-    )
-    db.commit()
-    db.close()
-    store = Store.open(home)
-    try:
-        assert store.member("m-x") is not None
-        tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
-        assert {"settings", "vault", "local_accounts", "password_links"} <= tables
-        version = store._one("SELECT value FROM meta WHERE key = 'schema'")
-        assert version is not None and version["value"] == str(SCHEMA_VERSION)
-    finally:
-        store.close()
-
-
 def test_a_database_from_a_newer_server_is_refused(home: Path) -> None:
     Store.open(home).close()
     db = sqlite3.connect(str(home / store_module.DB_FILE))
@@ -88,10 +66,18 @@ def test_a_database_from_a_newer_server_is_refused(home: Path) -> None:
         Store.open(home)
 
 
-def test_every_migration_is_its_own_step() -> None:
+def test_the_first_step_creates_every_table(home: Path) -> None:
     assert len(store_module.MIGRATIONS) == SCHEMA_VERSION
-    assert "CREATE TABLE IF NOT EXISTS settings" in store_module.MIGRATIONS[1]
-    assert "CREATE TABLE IF NOT EXISTS settings" not in store_module.MIGRATIONS[0]
+    store = Store.open(home)
+    try:
+        tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
+        assert {"settings", "vault", "local_accounts", "password_links"} <= tables
+        assert {"member_credentials", "leader_leases", "runner_work"} <= tables
+        version = store._one("SELECT value FROM meta WHERE key = 'schema'")
+        assert version is not None and version["value"] == str(SCHEMA_VERSION)
+    finally:
+        store.close()
+    Store.open(home).close()
 
 
 # -- the merge ---------------------------------------------------------------------------

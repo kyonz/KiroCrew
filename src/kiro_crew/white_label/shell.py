@@ -161,7 +161,7 @@ def patch_manifest(manifest_text: str, cfg: WhiteLabelConfig) -> str:
 #: One memo per document: (input identity, config key, patched output). The shell
 #: handler serves the same cached bundle string on every request, so a repeat is a
 #: comparison, not a re-patch.
-_MEMO: dict[str, tuple[str, str, str]] = {}
+_MEMO: dict[str, tuple[str, str, str]] = {}  # process-cache-ok: keyed by input and config
 
 
 def _config_key(cfg: WhiteLabelConfig) -> str:

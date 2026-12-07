@@ -56,7 +56,7 @@ _COPIED_FIELDS: dict[str, str] = {
     "support_url": "support_url",
     "show_powered_by": "show_powered_by",
 }
-#: What an ``info`` ``null`` means for each field: its stock value.
+#: What a field ``info`` leaves out or sends as ``null`` means: its stock value.
 _EMPTY: dict[str, Any] = {
     "product_name": "",
     "short_name": "",
@@ -129,20 +129,19 @@ def _logo_source(value: object, server_url: str) -> Optional[str]:
 def branding_from_info(info: Mapping[str, Any], server_url: str) -> BrandingSeed:
     """Map the server's ``info`` answer onto ``dashboard.white_label``.
 
-    A field the answer leaves out (an older server) is neither written nor managed.
-    A value the Crew's own rule refuses is skipped with a warning, and stays the
-    owner's, so a server-side typo never blanks a Crew's look.
+    Every field is written and managed; one the answer leaves out or sends as
+    ``null`` is the stock value. A value the Crew's own rule refuses is skipped
+    with a warning, and stays the owner's, so a server-side typo never blanks a
+    Crew's look.
     """
-    raw: dict[str, Any] = {}
-    if "product_name" in info:
-        name = info["product_name"]
-        raw["product_name"] = "" if name in (None, DEFAULT_PRODUCT_NAME) else name
-    if "accent_color" in info:
-        accent = info["accent_color"]
-        raw["theme_color"] = accent.lower() if isinstance(accent, str) else accent
-    for key, name in _COPIED_FIELDS.items():
-        if key in info:
-            raw[name] = info[key]
+    name = info.get("product_name")
+    accent = info.get("accent_color")
+    raw: dict[str, Any] = {
+        "product_name": "" if name in (None, DEFAULT_PRODUCT_NAME) else name,
+        "theme_color": accent.lower() if isinstance(accent, str) else accent,
+    }
+    for key, field_name in _COPIED_FIELDS.items():
+        raw[field_name] = info.get(key)
     fields: dict[str, Any] = {}
     for name, value in raw.items():
         try:
@@ -151,13 +150,12 @@ def branding_from_info(info: Mapping[str, Any], server_url: str) -> BrandingSeed
             logger.warning("private crews join: the server's %s is not used (%s)", name, exc)
     managed = list(fields)
     logo_url = ""
-    if "logo_url" in info:
-        source = _logo_source(info["logo_url"], server_url)
-        if source is None:
-            logger.warning("private crews join: the server's logo_url is not used")
-        else:
-            logo_url = source
-            managed.append("logo")
+    source = _logo_source(info.get("logo_url"), server_url)
+    if source is None:
+        logger.warning("private crews join: the server's logo_url is not used")
+    else:
+        logo_url = source
+        managed.append("logo")
     return BrandingSeed(fields=fields, managed=managed, logo_url=logo_url)
 
 
@@ -231,16 +229,13 @@ def apply_branding(doc: dict[str, Any], branding: PreparedBranding) -> str:
     return previous if isinstance(previous, str) else ""
 
 
-def embedding_origins(environ: Mapping[str, str]) -> Optional[list[str]]:
-    """The console origins the launch contract allows, or ``None`` when it names none.
+def embedding_origins(environ: Mapping[str, str]) -> list[str]:
+    """The console origins the launch contract allows; none when it names none.
 
-    ``None`` (an older server that sends no such variable) leaves the Crew's
-    ``dashboard.embedding`` as it is. Each origin is re-checked with the Crew's own
-    rule; one that fails is dropped with a warning, never widened.
+    Each origin is re-checked with the Crew's own rule; one that fails is dropped
+    with a warning, never widened.
     """
-    raw = environ.get(ENV_EMBED_ORIGINS)
-    if raw is None:
-        return None
+    raw = environ.get(ENV_EMBED_ORIGINS, "")
     origins: list[str] = []
     for item in raw.split():
         try:

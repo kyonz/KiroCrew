@@ -396,9 +396,12 @@ async def test_password_sign_in_is_gone_when_turned_off(tmp_path: Path) -> None:
     from kiro_crew.private_crews.server import build_context
 
     ctx = build_context(parse_config(raw, tmp_path), clock=Clock())
-    async with running(ctx) as client:
-        assert (await password_login(Browser(client), "root", PASSWORD))[0] == 404
-        _s, info, _ = await Browser(client).get("/api/v1/info")
+    try:
+        async with running(ctx) as client:
+            assert (await password_login(Browser(client), "root", PASSWORD))[0] == 404
+            _s, info, _ = await Browser(client).get("/api/v1/info")
+    finally:
+        ctx.store.close()
     assert info["local_login"] is False
 
 

@@ -429,7 +429,6 @@ from kiro_crew.config.sections_limits import (  # noqa: F401
     read_warm_task_brief_away_minutes,
 )
 from kiro_crew.config.sections_private_servers import (  # noqa: F401
-    _LOOPBACK_SERVER_HOSTS,
     _SERVER_TEXT_CONTROL_RE,
     MAX_PRIVATE_SERVERS,
     MAX_SERVER_NAME_CHARS,

@@ -237,6 +237,7 @@ def register(app: web.Application) -> None:
     # A browser tab's open: the gateway keeps the grant and relays the Crew.
     app.router.add_post("/api/relay-viewer/browser-open", api_relay_viewer_browser_open)
     # Private Shared Crews servers the owner connected: connect, list, open, disconnect.
+    private_servers.install(app)
     app.router.add_get("/api/private-servers", private_servers.api_private_servers)
     app.router.add_post("/api/private-servers/probe", private_servers.api_private_servers_probe)
     app.router.add_post("/api/private-servers/connect", private_servers.api_private_servers_connect)

@@ -73,12 +73,11 @@ def settle_sign_in(
 ) -> bool:
     """Drop a stored sign-in the launch's run-as must not inherit; whether one was dropped.
 
-    A launch without :data:`~.base.ENV_RUN_AS` (an older server) changes nothing.
-    A sign-out that fails raises, so the Crew does not start on the wrong account.
+    ``join`` refuses a launch whose :data:`~.base.ENV_RUN_AS` names neither the
+    owner nor a service account before this runs. A sign-out that fails raises, so
+    the Crew does not start on the wrong account.
     """
     run_as = environ.get(ENV_RUN_AS, "").strip()[:_MAX_MARKER_CHARS]
-    if not run_as:
-        return False
     previous = last_run_as(home)
     dropped = False
     if run_as.startswith(RUN_AS_SERVICE_PREFIX) or (previous and previous != run_as):

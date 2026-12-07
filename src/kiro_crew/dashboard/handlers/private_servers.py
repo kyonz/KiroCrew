@@ -58,6 +58,7 @@ from aiohttp import web
 from kiro_crew.dashboard.handlers._shared import require_owner_dashboard_request
 from kiro_crew.edition_locks import local_enable_locked
 from kiro_crew.executors import relay_viewer_executor
+from kiro_crew.private_servers.flows import Flow, Flows
 
 logger = logging.getLogger(__name__)
 
@@ -79,9 +80,18 @@ _STATUS = {
     "NOT_A_SERVER": 502,
     "SERVER_ERROR": 502,
     "NOT_FOUND": 404,
+    "NOT_SAVED": 500,
+}
+#: The server's own lower-case refusals, in this surface's upper-case codes. Any
+#: other server code is upper-cased as it is.
+_SERVER_CODES = {
+    "invalid_grant": "INVALID_CODE",
+    "not_found": "CREW_NOT_FOUND",
 }
 _T = TypeVar("_T")
-_flows: Any = None
+#: This dashboard's connects in progress. They live on the app, so no module
+#: state outlives the app that served the connect.
+FLOWS_KEY = web.AppKey("private_server_flows", Flows)
 
 
 def _ok(body: dict[str, Any]) -> web.Response:
@@ -96,14 +106,19 @@ def _error(error: str, code: str, status: Optional[int] = None) -> web.Response:
     )
 
 
+def _code_of(exc: Any) -> str:
+    """The code a :class:`~kiro_crew.private_servers.client.ServerRefused` answers with."""
+    code = str(exc.code)
+    return code if code in _STATUS else _SERVER_CODES.get(code, code.upper())
+
+
 def _refused(exc: Any) -> web.Response:
     """A :class:`~kiro_crew.private_servers.client.ServerRefused` as an answer."""
-    code = exc.code
-    if code in _STATUS:
-        return _error(str(exc), code)
+    if exc.code in _STATUS:
+        return _error(str(exc), exc.code)
     # The server's own refusal (invalid_grant, token_limit, not_found...).
     status = exc.status if isinstance(exc.status, int) and 400 <= exc.status < 500 else 502
-    return _error(str(exc), code, status)
+    return _error(str(exc), _code_of(exc), status)
 
 
 async def _off_loop(func: Callable[..., _T], /, *args: Any) -> _T:
@@ -112,14 +127,14 @@ async def _off_loop(func: Callable[..., _T], /, *args: Any) -> _T:
     )
 
 
-def flows() -> Any:
-    """This process's connects in progress."""
-    global _flows
-    if _flows is None:
-        from kiro_crew.private_servers.flows import Flows
+def install(app: web.Application) -> None:
+    """Give *app* the table of connects in progress its routes share."""
+    app[FLOWS_KEY] = Flows()
 
-        _flows = Flows()
-    return _flows
+
+def flows(request: web.Request) -> Flows:
+    """The connects in progress of the app serving *request*."""
+    return request.app[FLOWS_KEY]
 
 
 async def _gate(request: web.Request, operation: str) -> Optional[web.Response]:
@@ -165,8 +180,8 @@ def _loopback_redirect(raw: Any) -> str:
     """This gateway's callback at *raw* when *raw* is a loopback dashboard origin,
     else the paste-a-code value. Only the origin is taken: the path is always the
     callback's, so no other page of the dashboard ever receives a code."""
-    from kiro_crew.dashboard.origin import is_loopback
     from kiro_crew.dashboard.token_auth_paths import PRIVATE_SERVER_CALLBACK_PATH
+    from kiro_crew.relay_client.protocol import is_loopback_host
 
     if not isinstance(raw, str) or len(raw) > 512:
         return OOB_REDIRECT_URI
@@ -176,8 +191,7 @@ def _loopback_redirect(raw: Any) -> str:
     except ValueError:
         return OOB_REDIRECT_URI
     host = (parts.hostname or "").lower()
-    loopback = host == "localhost" or is_loopback(host)
-    if parts.scheme not in ("http", "https") or not loopback or parts.username:
+    if parts.scheme not in ("http", "https") or not is_loopback_host(host) or parts.username:
         return OOB_REDIRECT_URI
     netloc = f"[{host}]" if ":" in host else host
     if port is not None:
@@ -190,7 +204,7 @@ def _loopback_redirect(raw: Any) -> str:
 
 async def api_private_servers(request: web.Request) -> web.Response:
     """GET /api/private-servers: the connected servers; no network."""
-    denied = await _gate(request, "private_servers.list")
+    denied = await _gate(request, "private_servers.read")
     if denied is not None:
         return denied
     from kiro_crew.private_servers import store
@@ -248,7 +262,7 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
     except client.ServerRefused as exc:
         return _refused(exc)
     redirect_uri = _loopback_redirect(body.get("origin"))
-    flow = flows().start(url, info.product_name, redirect_uri)
+    flow = flows(request).start(url, info.product_name, redirect_uri)
     query = urlencode(
         {
             "client": _client_name(),
@@ -272,16 +286,24 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
     )
 
 
-async def _finish(flow: Any, code: str) -> tuple[Optional[dict[str, Any]], Optional[web.Response]]:
+async def _finish(
+    table: Flows, flow: Flow, code: str
+) -> tuple[Optional[dict[str, Any]], Optional[web.Response]]:
     """Exchange *code* for *flow* and keep the sign-in: ``(server row, None)``, or
-    ``(None, refusal)``. Either way the outcome is settled for the status poll."""
+    ``(None, refusal)``. Either way the outcome is settled for the status poll.
+
+    A token that is not kept is revoked on the server at once, and a reconnect
+    revokes the token it replaces, so a server never holds a live token this
+    gateway has forgotten.
+    """
+    from kiro_crew.config.sections_private_servers import server_id_for
     from kiro_crew.private_servers import client, store
 
     try:
         token = await client.exchange_code(flow.url, code, flow.verifier, flow.redirect_uri)
     except client.ServerRefused as exc:
         logger.info("private servers: connect -> %s", exc.code)
-        flows().settle(flow.state, {"status": "failed", "error": str(exc), "code": exc.code})
+        table.settle(flow.state, {"status": "failed", "error": str(exc), "code": _code_of(exc)})
         return None, _refused(exc)
     conn = store.Connection(
         token=token.secret,
@@ -289,20 +311,27 @@ async def _finish(flow: Any, code: str) -> tuple[Optional[dict[str, Any]], Optio
         member_name=token.member_name,
         member_email=token.member_email,
     )
+    previous = await _off_loop(store.connection, server_id_for(flow.url))
     try:
         saved = await _off_loop(store.save, flow.url, flow.name, conn)
-    except store.TooManyServers:
+    except Exception as exc:  # noqa: BLE001 - any failure to keep it ends the connect
         await _revoke_quietly(flow.url, token.secret, token.token_id)
-        why = "Disconnect a server before adding another."
-        flows().settle(flow.state, {"status": "failed", "error": why, "code": "TOO_MANY_SERVERS"})
-        return None, _error(why, "TOO_MANY_SERVERS")
+        if isinstance(exc, store.TooManyServers):
+            why, code = "Disconnect a server before adding another.", "TOO_MANY_SERVERS"
+        else:
+            logger.warning("private servers: could not keep the sign-in (%s)", type(exc).__name__)
+            why, code = "The sign-in could not be kept on this machine. Try again.", "NOT_SAVED"
+        table.settle(flow.state, {"status": "failed", "error": why, "code": code})
+        return None, _error(why, code)
+    if previous is not None and previous.token_id != token.token_id:
+        await _revoke_quietly(flow.url, previous.token, previous.token_id)
     logger.info("private servers: connected %s", saved["id"])
     row: dict[str, Any] = {
         **saved,
         "signedIn": True,
         "member": {"name": token.member_name, "email": token.member_email},
     }
-    flows().settle(flow.state, {"status": "connected", "server": row})
+    table.settle(flow.state, {"status": "connected", "server": row})
     return row, None
 
 
@@ -315,10 +344,10 @@ async def api_private_servers_connect_finish(request: web.Request) -> web.Respon
     code = body.get("code")
     if not isinstance(code, str) or not code.strip() or len(code) > 128:
         return _error("Enter the code the server showed.", "INVALID_REQUEST")
-    flow = flows().spend(body.get("state"))
+    flow = flows(request).spend(body.get("state"))
     if flow is None:
         return _error("This connect expired. Start again.", "FLOW_EXPIRED")
-    row, refusal = await _finish(flow, code.strip())
+    row, refusal = await _finish(flows(request), flow, code.strip())
     if refusal is not None:
         return refusal
     return _ok({"server": row})
@@ -326,10 +355,10 @@ async def api_private_servers_connect_finish(request: web.Request) -> web.Respon
 
 async def api_private_servers_connect_status(request: web.Request) -> web.Response:
     """GET /api/private-servers/connect/status?state=: how that connect ended."""
-    denied = await _gate(request, "private_servers.connect")
+    denied = await _gate(request, "private_servers.connect.read")
     if denied is not None:
         return denied
-    return _ok(flows().outcome(request.query.get("state")))
+    return _ok(flows(request).outcome(request.query.get("state")))
 
 
 _CALLBACK_PAGE = (
@@ -366,20 +395,24 @@ async def api_private_servers_callback(request: web.Request) -> web.Response:
     """
     if local_enable_locked("tunnel"):
         return _error("Private servers are turned off in this build.", OFF_CODE, 404)
-    flow = flows().spend(request.query.get("state"))
+    flow = flows(request).spend(request.query.get("state"))
     if flow is None:
         return _callback_page("stale", 400)
     if request.query.get("error"):
         why = "The request was declined on the server."
-        flows().settle(flow.state, {"status": "failed", "error": why, "code": "ACCESS_DENIED"})
+        flows(request).settle(
+            flow.state, {"status": "failed", "error": why, "code": "ACCESS_DENIED"}
+        )
         logger.info("private servers: connect declined")
         return _callback_page("denied")
     code = request.query.get("code", "").strip()
     if not code or len(code) > 128:
         why = "The server sent no code."
-        flows().settle(flow.state, {"status": "failed", "error": why, "code": "INVALID_REQUEST"})
+        flows(request).settle(
+            flow.state, {"status": "failed", "error": why, "code": "INVALID_REQUEST"}
+        )
         return _callback_page("failed", 400)
-    row, _refusal = await _finish(flow, code)
+    row, _refusal = await _finish(flows(request), flow, code)
     return _callback_page("connected" if row is not None else "failed")
 
 
@@ -467,7 +500,7 @@ async def _server_crews(row: dict[str, str]) -> dict[str, Any]:
 
 async def api_private_servers_crews(request: web.Request) -> web.Response:
     """GET /api/private-servers/crews: every connected server's Crews, or why not."""
-    denied = await _gate(request, "private_servers.crews")
+    denied = await _gate(request, "private_servers.crews.read")
     if denied is not None:
         return denied
     from kiro_crew.private_servers import store
@@ -490,14 +523,14 @@ def _relay_port(request: web.Request) -> Optional[str]:
     (``relay_viewer.browser_origin``): it is not on this machine, or not on a
     dashboard port.
     """
-    from kiro_crew.apps.app_web_origin import _served_ports, dashboard_loopback_origins
-    from kiro_crew.dashboard.origin import _split_authority, is_direct_local_request
+    from kiro_crew.apps.app_web_origin import dashboard_loopback_origins, served_ports
+    from kiro_crew.dashboard.origin import is_direct_local_request, split_authority
 
     if not is_direct_local_request(request):
         return None
-    parts = _split_authority(request.headers.get("Host", ""))
+    parts = split_authority(request.headers.get("Host", ""))
     port = parts[1] if parts is not None else ""
-    served = _served_ports(dashboard_loopback_origins(request.app.get("allowed_origins") or ()))
+    served = served_ports(dashboard_loopback_origins(request.app.get("allowed_origins") or ()))
     return port if (port[1:] or "80") in served else None
 
 
@@ -548,7 +581,7 @@ async def _relay_open(
 
 async def api_private_server_open(request: web.Request) -> web.Response:
     """POST /api/private-servers/{server_id}/open: a URL that opens one Crew in a new tab."""
-    denied = await _gate(request, "private_servers.open")
+    denied = await _gate(request, "private_servers.crews.open")
     if denied is not None:
         return denied
     from kiro_crew.private_servers import client, store

@@ -146,10 +146,20 @@ class RelayHubImpl:
         self._pending_touches[crew_id] = self.ctx.clock()
 
     async def flush_touches(self) -> None:
-        """Write every noted request in one transaction."""
+        """Write every noted request in one transaction.
+
+        A write that fails (a busy database) puts its touches back, keeping a
+        newer one noted meanwhile, so the next flush records them.
+        """
         pending, self._pending_touches = self._pending_touches, {}
-        if pending:
+        if not pending:
+            return
+        try:
             await self.ctx.store.call(self.ctx.store.touch_crews, pending)
+        except BaseException:
+            for crew_id, at in pending.items():
+                self._pending_touches[crew_id] = max(at, self._pending_touches.get(crew_id, at))
+            raise
 
     async def flush_touches_forever(self, interval: float = TOUCH_FLUSH_SECONDS) -> None:
         while True:
