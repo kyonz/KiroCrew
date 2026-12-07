@@ -1,0 +1,83 @@
+"""The one object every part of the server shares, and the seams between the parts.
+
+:class:`ServerContext` is built once by :mod:`~kiro_crew.private_crews.server` and
+stored on the aiohttp app under :data:`CONTEXT_KEY`. The parts meet only through
+the protocols below, so the relay, the API, sign-in and the sandboxes can each be
+built and tested alone:
+
+* :class:`RelayHub` -- which Crews hold a host connection, and the way a viewer
+  request reaches one (:mod:`~kiro_crew.private_crews.relay.hub`).
+* :class:`Orchestrator` -- asks a Crew's sandbox to start, stop or go away
+  (:mod:`~kiro_crew.private_crews.sandboxes.orchestrator`).
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional, Protocol
+
+from aiohttp import web
+
+from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.store import Crew, Member, Store
+from kiro_crew.private_crews.tokens import Signer
+
+CONTEXT_KEY: web.AppKey["ServerContext"] = web.AppKey("private_crews_context")
+#: Request key under which sign-in publishes the authenticated member.
+MEMBER_KEY = "private_crews_member"
+#: Request key: how the member authenticated (``session``, ``api_token``).
+AUTH_KIND_KEY = "private_crews_auth_kind"
+
+
+class RelayHub(Protocol):
+    def is_connected(self, endpoint_id: str) -> bool:
+        """Whether a Crew instance holds the endpoint's host connection now."""
+        ...
+
+    def connected_people(self, endpoint_id: str) -> int:
+        """How many viewers have a stream open on the endpoint now."""
+        ...
+
+    async def disconnect(self, endpoint_id: str, *, code: int, reason: str) -> None:
+        """Close the endpoint's host connection, if any."""
+        ...
+
+
+class Orchestrator(Protocol):
+    async def start(self, crew: Crew, *, actor: str) -> Crew:
+        """Set ``desired`` running and wake the reconciler; the updated Crew."""
+        ...
+
+    async def stop(self, crew: Crew, *, actor: str) -> Crew:
+        """Set ``desired`` stopped and wake the reconciler; the updated Crew."""
+        ...
+
+    async def destroy(self, crew: Crew, *, actor: str) -> None:
+        """Remove the Crew's sandbox and its storage, then its record."""
+        ...
+
+    def wake(self) -> None:
+        """Run a reconcile pass soon."""
+        ...
+
+
+@dataclass
+class ServerContext:
+    config: ServerConfig
+    store: Store
+    signer: Signer
+    hub: Optional[RelayHub] = None
+    orchestrator: Optional[Orchestrator] = None
+    clock: Callable[[], float] = time.time
+    #: Free slots a part may hang its own state on, keyed by module name.
+    extras: dict[str, Any] = field(default_factory=dict)
+
+    def audit(self, actor: Member | str, action: str, target: str = "", **detail: Any) -> None:
+        """One audit row; ``actor`` a member or a system component name."""
+        name = actor.id if isinstance(actor, Member) else actor
+        self.store.audit(name, action, target, **detail)
+
+
+def context_of(app: web.Application) -> ServerContext:
+    return app[CONTEXT_KEY]
