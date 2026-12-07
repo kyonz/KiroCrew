@@ -73,8 +73,8 @@ export function CrewStateBadge({ crew }: { crew: Pick<Crew, 'state' | 'connected
 }
 
 /** A phone finger's 44px target for the card's buttons; a pointer keeps the compact size. */
-const TAP = 'max-sm:min-h-11'
-const TAP_ICON = 'max-sm:h-11 max-sm:w-11'
+const TAP = 'min-h-11 sm:min-h-0'
+const TAP_ICON = 'p-[14px] sm:p-[4px]'
 
 function Fact({ icon, label, value, title }: { icon: React.ReactNode; label: string; value: string; title?: string }) {
   return (
