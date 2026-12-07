@@ -39,6 +39,10 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'branding.product-name': ['white label', 'rename dashboard', 'rebrand', 'custom product name', 'company name'],
   'branding.short-name': ['app short name', 'pwa name', 'installed app name', 'home screen name'],
   'branding.support-link': ['help link', 'support url', 'helpdesk link', 'where to get help', 'contact support'],
+  'embedding.allow-embedding': ['embed', 'iframe', 'embed dashboard', 'engineering hub', 'portal integration', 'third party console'],
+  'embedding.allowed-origins': ['frame ancestors', 'allowed sites', 'embed origins', 'trusted consoles', 'iframe domains'],
+  'embedding.let-hosts-restyle-the-frame': ['host theme', 'embed theme', 'restyle embed', 'match hub colours', 'css overrides'],
+  'embedding.token-lifetime-seconds': ['embed token ttl', 'token expiry', 'embed session length', 'token lifetime'],
 
   // Agent
   'agent.engine': ['agent engine', 'kas', 'kiro agent engine', 'engine version', 'switch engine'],
