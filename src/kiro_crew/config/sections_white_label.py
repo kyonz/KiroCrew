@@ -2,8 +2,8 @@
 
 ``dashboard.white_label`` renames and re-themes a hosted dashboard (the Branding half
 of Crew Anywhere): a product name, a short name, an uploaded logo and favicon, a
-theme colour, a theme lock, nav surfaces to hide, a support link and the
-powered-by line. Every field reads as its stock default until the owner sets it.
+theme colour (and whether it also becomes the dashboard's accent), a theme lock,
+nav surfaces to hide, a support link and the powered-by line. Every field reads as its stock default until the owner sets it.
 
 Two readers share the rules here. The load-time parser
 (:func:`white_label_config_from`) is lenient: a hand-edited value that breaks a rule
@@ -63,11 +63,15 @@ WHITE_LABEL_MANAGEABLE_FIELDS: tuple[str, ...] = (
     "short_name",
     "logo",
     "theme_color",
+    "brand_accent",
     "lock_theme",
     "hidden_surfaces",
     "support_url",
     "show_powered_by",
 )
+
+#: The fields that hold a boolean.
+_BOOL_FIELDS: tuple[str, ...] = ("brand_accent", "lock_theme", "show_powered_by")
 
 #: The fields the owner write route accepts. ``logo`` and ``favicon`` are set only
 #: by the asset upload route, which also stores the file they name.
@@ -75,6 +79,7 @@ WHITE_LABEL_EDITABLE_FIELDS: tuple[str, ...] = (
     "product_name",
     "short_name",
     "theme_color",
+    "brand_accent",
     "lock_theme",
     "hidden_surfaces",
     "support_url",
@@ -125,6 +130,15 @@ class WhiteLabelConfig:
             "Theme Colour",
             "A #rrggbb colour for the browser's toolbar and the installed app. Empty "
             "keeps the stock colour.",
+        ),
+    )
+    brand_accent: bool = field(
+        default=True,
+        metadata=_meta(
+            "Brand Accent",
+            "While a theme colour is set, also use it as the dashboard's accent colour: "
+            "buttons, links, focus rings and highlights, adjusted per light and dark mode "
+            "so it stays readable. The High Contrast theme keeps its own accent.",
         ),
     )
     lock_theme: bool = field(
@@ -282,7 +296,7 @@ def _check_field(name: str, value: object) -> Any:
         return _check_name(name, value, SHORT_NAME_MAX)
     if name == "theme_color":
         return _check_theme_color(value)
-    if name in ("lock_theme", "show_powered_by"):
+    if name in _BOOL_FIELDS:
         return _check_bool(name, value)
     if name == "hidden_surfaces":
         return _check_hidden_surfaces(value)
@@ -337,7 +351,7 @@ def white_label_config_from(raw: object) -> WhiteLabelConfig:
         if name not in data:
             values[name] = section.default(name)
             continue
-        if name in ("lock_theme", "show_powered_by"):
+        if name in _BOOL_FIELDS:
             values[name] = section.read(name, _safe_bool)
             continue
         try:

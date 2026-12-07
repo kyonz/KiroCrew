@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../../../integration/mocks/server'
 import { BrandingPanel } from './BrandingPanel'
 import type { WhiteLabelConfig, WhiteLabelSettings } from '../../whiteLabel/settingsTypes'
+import { deriveBrandAccent } from '../../whiteLabel/brandAccent'
 import { draftPatch, draftProblems, refusedField, assetProblem } from './brandingDraft'
 
 const STOCK: WhiteLabelConfig = {
@@ -13,6 +14,7 @@ const STOCK: WhiteLabelConfig = {
   logo: '',
   favicon: '',
   theme_color: '',
+  brand_accent: true,
   lock_theme: false,
   hidden_surfaces: [],
   support_url: '',
@@ -124,6 +126,31 @@ describe('BrandingPanel', () => {
     await waitFor(() => expect(puts).toContainEqual({ show_powered_by: false }))
   })
 
+  it('writes the brand accent switch, which starts on', async () => {
+    mount()
+    const sw = await screen.findByRole('switch', { name: 'Use the brand color as the accent' })
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(sw)
+    await waitFor(() => expect(puts).toEqual([{ brand_accent: false }]))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use the brand color as the accent' }).getAttribute('aria-checked')).toBe('false'))
+  })
+
+  it('previews the accent derived from the unsaved colour while the brand accent is on', async () => {
+    mount()
+    fireEvent.change(await screen.findByLabelText('Brand color'), { target: { value: '#0055aa' } })
+    const sample = screen.getByTestId('branding-preview-accent')
+    expect(sample.dataset.accent).toBe(deriveBrandAccent('#0055aa', 'dark')!['--accent'])
+    expect(sample.textContent).toBe('Button')
+  })
+
+  it('previews the theme accent while the brand accent is off', async () => {
+    stored = { ...stored, config: { ...stored.config, theme_color: '#0055aa', brand_accent: false } }
+    mount()
+    const sample = await screen.findByTestId('branding-preview-accent')
+    expect(sample.dataset.accent).toBe('')
+    expect(sample.style.background).toBe('var(--accent)')
+  })
+
   it('lists the hideable pages from the surface registry and writes the list', async () => {
     stored = { ...stored, config: { ...stored.config, hidden_surfaces: ['some-app'] } }
     mount()
@@ -172,12 +199,13 @@ describe('BrandingPanel', () => {
   })
 
   it('shows the organization-managed fields read-only under a notice', async () => {
-    stored = { ...stored, config: { ...stored.config, managed_fields: ['product_name', 'logo', 'lock_theme', 'hidden_surfaces'] } }
+    stored = { ...stored, config: { ...stored.config, managed_fields: ['product_name', 'logo', 'lock_theme', 'brand_accent', 'hidden_surfaces'] } }
     mount()
     expect((await screen.findByTestId('branding-managed')).textContent).toContain('Your organization manages')
     expect(field('Product name').disabled).toBe(true)
     expect(field('Support link').disabled).toBe(false)
     expect(screen.getByRole('switch', { name: 'Lock the theme' }).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByRole('switch', { name: 'Use the brand color as the accent' }).getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByRole('switch', { name: 'Credit Kiro Crew' }).getAttribute('aria-disabled')).toBeNull()
     const list = screen.getByTestId('branding-hidden-surfaces')
     expect((within(list).getByLabelText('Schedule') as HTMLInputElement).disabled).toBe(true)

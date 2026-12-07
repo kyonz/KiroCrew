@@ -11317,6 +11317,7 @@
           "logo": "",
           "favicon": "",
           "theme_color": "",
+          "brand_accent": true,
           "lock_theme": false,
           "hidden_surfaces": [],
           "support_url": "",
@@ -11784,6 +11785,7 @@
         "logo": "",
         "favicon": "",
         "theme_color": "",
+        "brand_accent": true,
         "lock_theme": false,
         "hidden_surfaces": [],
         "support_url": "",
@@ -11860,6 +11862,20 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": ""
+    },
+    {
+      "path": "dashboard.white_label.brand_accent",
+      "kind": "core",
+      "type": "boolean",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Brand Accent",
+      "help": "While a theme colour is set, also use it as the dashboard's accent colour: buttons, links, focus rings and highlights, adjusted per light and dark mode so it stays readable. The High Contrast theme keeps its own accent.",
+      "hasChildren": false,
+      "enumValues": null,
+      "defaultValue": true
     },
     {
       "path": "dashboard.white_label.lock_theme",

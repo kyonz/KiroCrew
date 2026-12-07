@@ -66,6 +66,7 @@ async def info(request: web.Request) -> web.Response:
             "accent_color": branding.accent_color or None,
             "logo_url": branding.logo_url or None,
             "short_name": branding.short_name or None,
+            "brand_accent": branding.brand_accent,
             "lock_theme": branding.lock_theme,
             "hidden_surfaces": list(branding.hidden_surfaces),
             "support_url": branding.support_url or None,

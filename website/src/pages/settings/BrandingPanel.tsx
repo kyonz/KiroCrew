@@ -232,6 +232,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             logoUrl={assets.logo?.url ?? ''}
             faviconUrl={assets.favicon?.url ?? ''}
             themeColor={problems.theme_color ? '' : colorShown}
+            brandAccent={config.brand_accent !== false}
           />
         </SettingsCard>
       </SettingsSection>
@@ -256,6 +257,16 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             onChange={v => saveNow.mutate({ show_powered_by: v })}
             busy={saveNow.isPending}
             configKey="dashboard.white_label.show_powered_by"
+          />
+          <SettingsToggle
+            label={i18nT('pages.settings.brandingPanel.brand_accent')}
+            description={i18nT('pages.settings.brandingPanel.brand_accent_desc')}
+            hint={managed.has('brand_accent') ? managedHint : undefined}
+            disabled={managed.has('brand_accent')}
+            checked={config.brand_accent !== false}
+            onChange={v => saveNow.mutate({ brand_accent: v })}
+            busy={saveNow.isPending}
+            configKey="dashboard.white_label.brand_accent"
           />
           <SettingsToggle
             label={i18nT('pages.settings.brandingPanel.lock_theme')}

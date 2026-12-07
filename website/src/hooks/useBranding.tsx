@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../utils/safeStorage'
 import { getProductName } from '../i18n'
 import { readWhiteLabel, STOCK_WHITE_LABEL, type WhiteLabel } from '../whiteLabel/whiteLabel'
+import { applyBrandAccent } from '../whiteLabel/brandAccent'
 
 /**
  * `directLocal` and `desktopLauncher` are the two halves of the gate on the
@@ -78,6 +79,12 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     else safeRemoveItem(INSTANCE_LABEL_KEY)
   }, [data, instanceLabel])
   const whiteLabel = readWhiteLabel(data?.white_label)
+  // The brand accent follows the branding read once it lands; before that the
+  // served shell's meta painted it (main.tsx), and it is left as it is.
+  const brandAccent = data ? (whiteLabel.brandAccent ? whiteLabel.themeColor : '') : null
+  useEffect(() => {
+    if (brandAccent !== null) applyBrandAccent(brandAccent)
+  }, [brandAccent])
   const b: Branding = data
     ? {
         botName: data.bot_name || whiteLabel.productName || getProductName(),

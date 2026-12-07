@@ -546,6 +546,7 @@ from kiro_crew.config.sections_telemetry import (  # noqa: F401
     WakaTimeConfig,
 )
 from kiro_crew.config.sections_white_label import (  # noqa: F401
+    _BOOL_FIELDS,
     ASSET_FILE_RE,
     HIDDEN_SURFACE_RE,
     HIDDEN_SURFACES_MAX,

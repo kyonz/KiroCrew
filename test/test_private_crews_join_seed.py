@@ -38,6 +38,7 @@ INFO: dict[str, Any] = {
     "accent_color": "#AA0011",
     "logo_url": "/static/acme.png",
     "short_name": "Acme",
+    "brand_accent": False,
     "lock_theme": True,
     "hidden_surfaces": ["apps"],
     "support_url": "https://help.acme.example/kb",
@@ -93,10 +94,12 @@ def test_join_seeds_the_organizations_branding_as_managed(
     assert section["short_name"] == "Acme" and section["lock_theme"] is True
     assert section["hidden_surfaces"] == ["apps"] and section["show_powered_by"] is False
     assert section["support_url"] == "https://help.acme.example/kb"
+    assert section["brand_accent"] is False
     assert set(section["managed_fields"]) == {
         "product_name",
         "theme_color",
         "short_name",
+        "brand_accent",
         "lock_theme",
         "hidden_surfaces",
         "support_url",
