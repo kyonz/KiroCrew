@@ -242,6 +242,7 @@ async def test_branding_reports_the_white_label_object(client: TestClient) -> No
         "logo_url": "",
         "favicon_url": f"/api/white-label/assets/favicon?v={version}",
         "theme_color": "",
+        "brand_accent": True,
         "lock_theme": False,
         "hidden_surfaces": ["a"],
         "support_url": "",

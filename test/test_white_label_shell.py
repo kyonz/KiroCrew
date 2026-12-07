@@ -53,6 +53,24 @@ def test_the_theme_colour_replaces_the_stock_meta() -> None:
     assert 'content="#0d0f12"' not in out.split("<title>")[0]
 
 
+def test_the_theme_colour_injects_the_brand_accent_meta_while_it_is_on() -> None:
+    out = shell.patch_index_html(_built_shell(), WhiteLabelConfig(theme_color="#112233"))
+    assert out.count('<meta name="kirocrew-brand-accent" content="#112233" />') == 1
+    assert out.index("kirocrew-brand-accent") < out.index("</head>")
+    off = WhiteLabelConfig(theme_color="#112233", brand_accent=False)
+    assert "kirocrew-brand-accent" not in shell.patch_index_html(_built_shell(), off)
+    unset = WhiteLabelConfig(product_name="Acme")
+    assert "kirocrew-brand-accent" not in shell.patch_index_html(_built_shell(), unset)
+
+
+def test_the_brand_accent_meta_is_html_escaped() -> None:
+    # The validator never admits this, but the patch must not trust that.
+    cfg = WhiteLabelConfig(theme_color='"><script>x</script>')
+    out = shell.patch_index_html(_built_shell(), cfg)
+    assert "<script>x</script>" not in out
+    assert 'name="kirocrew-brand-accent" content="&quot;&gt;&lt;script&gt;' in out
+
+
 def test_the_favicon_wins_over_the_logo_for_the_tab_icon() -> None:
     out = shell.patch_index_html(_built_shell(), WhiteLabelConfig(logo=_LOGO, favicon=_FAVICON))
     assert (

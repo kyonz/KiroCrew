@@ -37,6 +37,7 @@ look.
 | `logo` | str | `""` | The stored asset's file name (`ASSET_FILE_RE`, kind `logo`). Written only by the upload route. |
 | `favicon` | str | `""` | Same, kind `favicon`. |
 | `theme_color` | str | `""` | `#rrggbb`, stored lower-case. |
+| `brand_accent` | bool | `true` | While `theme_color` is set, the dashboard also paints it as its accent (Frontend, below). Off keeps the theme's own accent. |
 | `lock_theme` | bool | `false` | Theme lock (section 5). |
 | `hidden_surfaces` | list[str] | `[]` | Nav ids matching `HIDDEN_SURFACE_RE`, at most `HIDDEN_SURFACES_MAX` (64), duplicates dropped. Cosmetic. |
 | `support_url` | str | `""` | An absolute `https` URL, at most 2048 characters, no whitespace, no userinfo, a valid port. |
@@ -84,8 +85,8 @@ logo.
 
 `GET /api/dashboard/branding` (authenticated, `handlers/core.py`) carries
 `"white_label": {"active", "product_name", "short_name", "logo_url", "favicon_url",
-"theme_color", "lock_theme", "hidden_surfaces", "support_url", "show_powered_by",
-"managed", "managed_fields"}`
+"theme_color", "brand_accent", "lock_theme", "hidden_surfaces", "support_url",
+"show_powered_by", "managed", "managed_fields"}`
 (`white_label.view.branding_payload`), where each `*_url` is
 `/api/white-label/assets/<kind>?v=<hash>` or `""`. Its `bot_name` falls back to
 `product_name` when `dashboard.bot_name` is unset, and to Kiro Crew after that.
@@ -135,8 +136,10 @@ active:
 - **`index.html`** (`handlers/core.index`, through `branded_index_html`): `<title>`
   becomes `product_name`; the `theme-color` meta takes `theme_color`; the
   `<link rel="icon">` points at the favicon (else the logo) with its Content-Type;
-  the `apple-touch-icon` points at the logo; and `<meta name="kirocrew-product-name"
-  content="...">` is injected before `</head>` when `product_name` is set. Every
+  the `apple-touch-icon` points at the logo; `<meta name="kirocrew-product-name"
+  content="...">` is injected before `</head>` when `product_name` is set; and
+  `<meta name="kirocrew-brand-accent" content="#rrggbb">` (`BRAND_ACCENT_META`)
+  when `theme_color` is set and `brand_accent` is on. Every
   value is HTML-escaped. A tag the shell lacks is inserted before `</head>`. The
   favicon href keeps the base path the build gave the stock icon, so a sub-path
   mount keeps working.
@@ -167,10 +170,14 @@ carries, still write. The owner unlocks through `PUT /api/white-label`.
 ## 7. Tests
 
 `test/test_white_label_config.py` (parser and validator), `test_white_label_assets.py`
-(sniffing, cap, SVG, storage), `test_white_label_shell.py` (shell and manifest patch,
-stock byte identity, escaping, base path), `test_white_label_routes.py` (the routes
-over HTTP, the branding read, the theme lock, the logo precedence, the served shell
-and manifest, the auth bypass, the LTS allowlist and the sandbox leaf).
+(sniffing, cap, SVG, storage), `test_white_label_shell.py` (shell and manifest
+patch, stock byte identity, escaping, base path, the brand-accent meta),
+`test_white_label_routes.py` (the routes over HTTP, the branding read, the theme
+lock, the logo precedence, the served shell and manifest, the auth bypass, the LTS
+allowlist and the sandbox leaf). Frontend: `website/src/whiteLabel/brandAccent.test.ts`
+(the contrast floor in both modes, the foreground choice, determinism, refused
+input, the style element, the High Contrast exclusion, the embed override) and
+`brandAccentLive.test.tsx` (`BrandingProvider` painting and removing it).
 
 ## Frontend
 
@@ -217,7 +224,8 @@ What each field does in the dashboard:
 | `lock_theme` | Settings > Display > Theme and the onboarding look step show `whiteLabel.theme_locked` in place of the theme and mode pickers (`whiteLabel/ThemeLockedNotice.tsx`). The onboarding step keeps the Translucent panels switch, a per-browser preference. |
 | `support_url` | A support link in the About hero, and the target of the prerelease "report it" link there. The other tracker surfaces keep the feedback-tracker seam (`website/docs/extension-seams.md`). |
 | `show_powered_by` | With a product name set that is not the upstream one, the About hero shows `whiteLabel.powered_by` ("Powered by Kiro Crew"); off hides it. |
-| `theme_color` | Pre-boot only (the served `theme-color` meta and manifest). The dashboard shows it in the Branding preview. |
+| `theme_color` | The served `theme-color` meta and manifest, and, while `brand_accent` is on, the dashboard's accent (below). The Branding preview shows it. |
+| `brand_accent` | Whether `theme_color` becomes the accent. An absent field (an older gateway) reads as on. |
 | `mascot` | Not a gateway field: a gateway never sends it, so the dashboard always reads it on. A Private Shared Crews server's `branding.mascot` reaches it through the portal's `BrandingValueProvider` ([private-crews](private-crews.md), section 5). Off, `LookingGhost` draws the product's initial on its disc, and `FirstRunConfetti` and `OnboardingChapterShell`'s aside draw no ghosts. |
 
 ### Settings > Branding
@@ -238,7 +246,10 @@ teammate never sends `GET /api/white-label` and sees `owner_only` instead.
   refetches the settings and the branding, so the rail and the tab icon follow.
 - **Preview** (`BrandingPreview.tsx`): the tab and the rail's brand row under the
   unsaved draft.
-- **Appearance**: the credit and the theme lock, written as they change.
+- **Appearance**: the credit, the brand accent ("Use the brand color as the
+  accent") and the theme lock, written as they change. The preview's sample
+  button wears the accent derived from the draft colour for the painted mode, or
+  the theme's own accent while the switch is off.
 - **Navigation**: a checklist of the built-in surfaces from the surface registry
   (not the non-hideable ones, not the pinnable sub-items, not an unreleased
   preview surface unless it is already hidden). An id the registry does not know
@@ -249,6 +260,32 @@ teammate never sends `GET /api/white-label` and sees `owner_only` instead.
   managed field is disabled with `managed_field` as its hint: the text inputs,
   the logo's Upload and Remove, the two switches and the navigation checklist.
   Unmanaged fields stay editable.
+
+### Brand accent
+
+`website/src/whiteLabel/brandAccent.ts` derives the accent family from the one
+brand colour, per mode, as concrete values (no `color-mix`, which Tailwind's
+alpha utilities cannot nest):
+
+- `--accent`: the colour moved in HSL lightness in small steps, lighter for
+  dark mode and darker for light mode, until it reaches WCAG 3:1 against that
+  mode's stock background (`#12141a`, `#fafafa`). A colour that already does
+  is kept exactly.
+- `--accent-fg`: black or white, whichever contrasts more with `--accent`.
+- `--accent-hover`: `--accent` one lightness step (0.08) away.
+- `--accent-subtle` / `--accent-glow`: the brand colour at the stock palettes'
+  alphas (dark .2 / .35, light .12 / .18).
+- `--ring`: `--accent`.
+
+It is painted by one `<style id="kc-brand-accent">`, whose selectors outrank
+every theme palette, skip the High Contrast theme so the Contrast setting still
+wins, and lose to an embedding host's inline tokens (paint order:
+[themes](themes.md), "Brand accent"). `main.tsx` applies it from the served
+meta before the first render; `BrandingProvider` then follows the branding read
+(`themeColor` and `brandAccent`), so a save in Settings > Branding repaints
+without a reload, and removes the element when the colour is unset or the
+switch is off. Until the read lands, the meta's paint is left as it is. A value
+that is not `#rrggbb` paints nothing.
 
 Every write invalidates `['branding']`, so the shell follows without a reload; the
 `{{productName}}` copy follows on the next load, for the reason above.

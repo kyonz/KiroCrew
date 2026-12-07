@@ -21,6 +21,8 @@ export interface WhiteLabelWire {
   logo_url?: string
   favicon_url?: string
   theme_color?: string
+  /** The theme colour is also the dashboard's accent. Absent (older gateway) = on. */
+  brand_accent?: boolean
   lock_theme?: boolean
   hidden_surfaces?: string[]
   support_url?: string
@@ -42,6 +44,8 @@ export interface WhiteLabel {
   logoUrl: string
   faviconUrl: string
   themeColor: string
+  /** Paint `themeColor` as the dashboard's accent (`brandAccent.ts`). */
+  brandAccent: boolean
   lockTheme: boolean
   /** Nav ids of the surfaces the rail, search and routes leave out. */
   hiddenSurfaces: readonly string[]
@@ -60,6 +64,7 @@ export const STOCK_WHITE_LABEL: WhiteLabel = Object.freeze({
   logoUrl: '',
   faviconUrl: '',
   themeColor: '',
+  brandAccent: true,
   lockTheme: false,
   hiddenSurfaces: Object.freeze([]) as readonly string[],
   supportUrl: '',
@@ -123,6 +128,8 @@ export function readWhiteLabel(wire: unknown): WhiteLabel {
     logoUrl: assetPath(w.logo_url),
     faviconUrl: assetPath(w.favicon_url),
     themeColor: isHexColor(themeColor) ? themeColor : '',
+    // Default on: only an explicit false keeps the theme's own accent.
+    brandAccent: w.brand_accent !== false,
     lockTheme: w.lock_theme === true,
     hiddenSurfaces: hidden,
     supportUrl: isSupportUrl(supportUrl) ? supportUrl : '',

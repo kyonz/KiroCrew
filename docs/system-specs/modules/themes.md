@@ -93,6 +93,30 @@ the color theme and the mode, and it never rewrites the stored theme pick.
   swaps in its own storage facade, keeps the value it loaded with until it
   reloads.
 
+## Brand accent (white label)
+
+A hosted dashboard's Branding can repaint the accent family (`--accent`,
+`--accent-fg`, `--accent-hover`, `--accent-subtle`, `--accent-glow`, `--ring`)
+from its brand colour ([white-label](white-label.md), `brand_accent`). It is one
+`<style id="kc-brand-accent">` (`website/src/whiteLabel/brandAccent.ts`) with two
+rules, `html:not([data-mode="light"]):not([data-theme^="highcontrast-"])` and
+`html[data-mode="light"]:not([data-theme^="highcontrast-"])`, so the accent
+tokens resolve in this order, highest first:
+
+1. An embedding host's tokens: inline properties on `<html>`
+   (`embed/themeOverrides.ts`), which outrank every stylesheet.
+2. The Contrast setting: while High Contrast is painted neither brand rule
+   matches, so its palette keeps its own accent.
+3. The brand accent: specificity (0,2,1), above every palette, a pack's injected
+   `[data-theme="custom-…"]` block and a pack's root-level `overrides.css` token
+   (each (0,1,0)). A pack override that sets an accent token on a descendant
+   element still wins there, as it does over any root palette.
+4. The painted theme's palette.
+
+Before `useTheme` has set `data-mode` the dark rule matches, as the shell's own
+`data-theme="dark"` does, so the meta-painted accent (applied in `main.tsx`)
+holds from the first paint.
+
 ## Capability Tiers
 
 `theme.json` MUST declare `"formatVersion": 1` (required integer major,

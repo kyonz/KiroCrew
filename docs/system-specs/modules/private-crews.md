@@ -327,9 +327,10 @@ least-privileged place that carries it:
 * **Branding**, from the public `GET /api/v1/info` (cosmetic fields only, bounded
   read, no redirects, 10 s). It maps onto `dashboard.white_label`: `product_name`
   (the stock name becomes no name), `short_name`, `accent_color` → `theme_color`,
-  `lock_theme`, `hidden_surfaces`, `support_url`, `show_powered_by`, and the logo,
-  fetched from `logo_url` (a path on the server, or `https://`) and stored through
-  the white-label asset store (`write_asset`: sniffed, capped, never SVG). A field
+  `brand_accent`, `lock_theme`, `hidden_surfaces`, `support_url`,
+  `show_powered_by`, and the logo, fetched from `logo_url` (a path on the server,
+  or `https://`) and stored through the white-label asset store (`write_asset`:
+  sniffed, capped, never SVG). A field
   the answer leaves out (an older server) is neither written nor managed; a value
   the Crew's own rule refuses is skipped with a warning. Every field written is
   listed in `managed_fields`: **the organization's value wins**, the owner routes
@@ -575,7 +576,8 @@ Response shapes the portal codes against (`private_crews.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
 * `GET /api/v1/info` → `{api_version, product_name, accent_color, logo_url,
-  short_name, lock_theme, hidden_surfaces, support_url, show_powered_by, mascot,
+  short_name, brand_accent, lock_theme, hidden_surfaces, support_url, show_powered_by,
+  mascot,
   public_url, providers:[{id,name}], dev_login, local_login, setup_required,
   hosted_ui}`, a text field `null` when unset. SAML providers are listed like
   OIDC ones; the portal shows a button per provider, each starting at
@@ -686,8 +688,8 @@ desktop browser on an `https` server, through the relay viewer with
 
 `branding` carries `product_name`, `accent_color` (`#rrggbb`), `logo_url`
 (`https://` or a path on this server, never `//`), and the Crew's white-label
-fields `short_name`, `lock_theme`, `hidden_surfaces`, `support_url` (`https://`)
-and `show_powered_by`, each validated with the Crew's own white-label rule
+fields `short_name`, `brand_accent`, `lock_theme`, `hidden_surfaces`,
+`support_url` (`https://`) and `show_powered_by`, each validated with the Crew's own white-label rule
 (`check_white_label_field`), so a value the server accepts is one every Crew
 accepts. Every key is optional and an older file reads as before. The portal
 uses them too: the logo, a support link in the sidebar and on the sign-in page,

@@ -135,6 +135,16 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "configKey": "dashboard.white_label.support_url"
   },
   {
+    "id": "branding.use-the-brand-color-as-the-accent",
+    "label": "Use the brand color as the accent",
+    "labelKey": "pages.settings.brandingPanel.brand_accent",
+    "description": "Buttons, links, focus rings and highlights take the brand color, adjusted for light and dark mode so they stay readable. The High Contrast setting keeps its own colors.",
+    "tab": "branding",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.brand_accent"
+  },
+  {
     "id": "browser.browser-isolation",
     "label": "Browser isolation",
     "labelKey": "pages.settings.browserPanel.isolation_label",

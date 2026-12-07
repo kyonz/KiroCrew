@@ -46,6 +46,7 @@ def branding_payload(cfg: WhiteLabelConfig) -> dict[str, Any]:
         "logo_url": asset_url(cfg, "logo"),
         "favicon_url": asset_url(cfg, "favicon"),
         "theme_color": cfg.theme_color,
+        "brand_accent": cfg.brand_accent,
         "lock_theme": cfg.lock_theme,
         "hidden_surfaces": list(cfg.hidden_surfaces),
         "support_url": cfg.support_url,

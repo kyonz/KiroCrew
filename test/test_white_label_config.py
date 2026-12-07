@@ -29,6 +29,7 @@ def test_defaults_are_the_stock_look() -> None:
     assert cfg == WhiteLabelConfig()
     assert not cfg.active
     assert cfg.show_powered_by is True
+    assert cfg.brand_accent is True
     assert cfg.hidden_surfaces == []
 
 
@@ -53,6 +54,7 @@ def test_each_look_field_makes_branding_active(raw: dict) -> None:
         {"support_url": "https://help.example.com"},
         {"short_name": "Acme"},
         {"show_powered_by": False},
+        {"brand_accent": False},
     ],
 )
 def test_the_other_fields_leave_the_stock_look(raw: dict) -> None:
@@ -67,6 +69,7 @@ def test_a_full_valid_section_reads_back_normalised() -> None:
             "logo": _LOGO,
             "favicon": _FAVICON,
             "theme_color": "#AABBCC",
+            "brand_accent": False,
             "lock_theme": True,
             "hidden_surfaces": ["memory", "apps", "memory"],
             "support_url": "https://help.example.com/kb",
@@ -80,6 +83,7 @@ def test_a_full_valid_section_reads_back_normalised() -> None:
         "logo": _LOGO,
         "favicon": _FAVICON,
         "theme_color": "#aabbcc",
+        "brand_accent": False,
         "lock_theme": True,
         "hidden_surfaces": ["memory", "apps"],
         "support_url": "https://help.example.com/kb",
@@ -108,6 +112,7 @@ def test_a_full_valid_section_reads_back_normalised() -> None:
         ("support_url", "https://user:pw@help.example.com"),
         ("support_url", "https://help.example.com:99999"),
         ("lock_theme", "yes"),
+        ("brand_accent", "no"),
     ],
 )
 def test_a_hand_edited_value_that_breaks_its_rule_reads_as_the_default(
@@ -116,7 +121,7 @@ def test_a_hand_edited_value_that_breaks_its_rule_reads_as_the_default(
     with caplog.at_level(logging.WARNING, logger="kiro_crew.config.loader"):
         cfg = white_label_config_from({key: value})
     assert getattr(cfg, key) == getattr(WhiteLabelConfig(), key)
-    if key != "lock_theme":
+    if key not in ("lock_theme", "brand_accent"):
         assert f"dashboard.white_label.{key}" in caplog.text
 
 
@@ -179,3 +184,11 @@ def test_the_loader_builds_the_section_from_config_json() -> None:
     assert cfg.dashboard.white_label.product_name == "Acme"
     assert cfg.dashboard.white_label.lock_theme is True
     assert cfg.to_dict()["dashboard"]["white_label"]["product_name"] == "Acme"
+
+
+def test_the_owner_may_turn_the_brand_accent_off_and_only_with_a_boolean() -> None:
+    assert "brand_accent" in WHITE_LABEL_EDITABLE_FIELDS
+    assert validate_white_label_patch({"brand_accent": False}) == {"brand_accent": False}
+    with pytest.raises(WhiteLabelFieldError) as excinfo:
+        validate_white_label_patch({"brand_accent": "off"})
+    assert excinfo.value.field == "brand_accent"

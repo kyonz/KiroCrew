@@ -5,7 +5,8 @@ app's name before the dashboard has a token, so they cannot wait for the
 authenticated branding read. While Branding is active the gateway rewrites them in
 the static ``index.html`` and ``manifest.json`` it serves, and injects
 ``<meta name="kirocrew-product-name">`` so the SPA can name itself before i18n
-starts.
+starts, and ``<meta name="kirocrew-brand-accent">`` so it can paint the brand
+accent before its first render.
 
 What is written into the shell is operator configuration that is public by design
 (the same class as ``/api/theme/boot``): never per-request, per-user or secret
@@ -31,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 #: The meta tag the SPA reads its runtime product name from.
 PRODUCT_NAME_META = "kirocrew-product-name"
+#: The meta tag the SPA reads the brand accent colour from before its first render.
+BRAND_ACCENT_META = "kirocrew-brand-accent"
 
 _TITLE_RE = re.compile(r"<title>[^<]*</title>", re.IGNORECASE)
 _THEME_COLOR_RE = re.compile(r"<meta\s+name=\"theme-color\"[^>]*>", re.IGNORECASE)
@@ -82,6 +85,13 @@ def patch_index_html(shell: str, cfg: WhiteLabelConfig) -> str:
             _THEME_COLOR_RE,
             f'<meta name="theme-color" content="{_attr(cfg.theme_color)}" />',
         )
+        if cfg.brand_accent:
+            color = _attr(cfg.theme_color)
+            out = _HEAD_CLOSE_RE.sub(
+                lambda _m: f'  <meta name="{BRAND_ACCENT_META}" content="{color}" />\n</head>',
+                out,
+                count=1,
+            )
     icon_kind = "favicon" if asset_path(cfg, "favicon") else "logo"
     icon = asset_path(cfg, icon_kind)
     if icon:
@@ -192,6 +202,7 @@ def branded_manifest(manifest_text: str) -> str:
 
 
 __all__ = [
+    "BRAND_ACCENT_META",
     "PRODUCT_NAME_META",
     "branded_index_html",
     "branded_manifest",

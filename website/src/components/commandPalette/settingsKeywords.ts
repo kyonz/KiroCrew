@@ -34,6 +34,7 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'about.version': ['version', 'about', 'build', 'what version', 'licence', 'license', 'check for updates', 'which version am i on'],
 
   // Branding (the white label)
+  'branding.use-the-brand-color-as-the-accent': ['accent color', 'brand accent', 'recolor dashboard', 'button color', 'link color', 'match company colors'],
   'branding.brand-color': ['theme color', 'brand colour', 'toolbar color', 'white label color', 'company color'],
   'branding.lock-the-theme': ['lock theme', 'force theme', 'prevent theme changes', 'disable theme picker', 'company theme'],
   'branding.product-name': ['white label', 'rename dashboard', 'rebrand', 'custom product name', 'company name'],

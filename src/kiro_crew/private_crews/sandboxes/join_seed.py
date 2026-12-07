@@ -50,6 +50,7 @@ FETCH_TIMEOUT_SECONDS = 10.0
 #: ``info`` key -> ``dashboard.white_label`` field, for the fields copied as they are.
 _COPIED_FIELDS: dict[str, str] = {
     "short_name": "short_name",
+    "brand_accent": "brand_accent",
     "lock_theme": "lock_theme",
     "hidden_surfaces": "hidden_surfaces",
     "support_url": "support_url",
@@ -60,6 +61,7 @@ _EMPTY: dict[str, Any] = {
     "product_name": "",
     "short_name": "",
     "theme_color": "",
+    "brand_accent": True,
     "lock_theme": False,
     "hidden_surfaces": [],
     "support_url": "",

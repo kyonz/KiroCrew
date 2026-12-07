@@ -80,10 +80,13 @@ class TestPageAndAssets:
                 "logo_url": "",
                 "favicon_url": "",
                 "theme_color": "",
+                "brand_accent": True,
                 "lock_theme": False,
                 "hidden_surfaces": [],
                 "support_url": "",
                 "show_powered_by": True,
+                "managed": False,
+                "managed_fields": [],
             },
         }
 

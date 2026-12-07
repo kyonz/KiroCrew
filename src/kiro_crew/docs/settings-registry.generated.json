@@ -114,6 +114,15 @@
       "guidable": true
     },
     {
+      "id": "branding.use-the-brand-color-as-the-accent",
+      "label": "Use the brand color as the accent",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.brand_accent",
+      "description": "Buttons, links, focus rings and highlights take the brand color, adjusted for light and dark mode so they stay readable. The High Contrast setting keeps its own colors.",
+      "configKey": "dashboard.white_label.brand_accent",
+      "guidable": true
+    },
+    {
       "id": "browser.browser-isolation",
       "label": "Browser isolation",
       "tab": "browser",

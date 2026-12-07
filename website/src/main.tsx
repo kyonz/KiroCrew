@@ -13,6 +13,9 @@ import './extensions'
 // The white label's product name, from the gateway's served page. After the
 // extension root (an edition's own setProductName wins) and before initI18n.
 import './whiteLabel/runtimeProductName'
+// The white label's brand accent, from the same served page, painted before the
+// first render so the stock accent never flashes.
+import { applyBrandAccentFromMeta } from './whiteLabel/brandAccent'
 import { startMemoryWatch } from './lib/memoryWatch'
 // Side effect only: when the slow frame log is on (Settings > Developer > Debug
 // tools), it starts here so it sees the page load. Off, it creates no observer.
@@ -73,6 +76,9 @@ import './styles/message-font-size.css'
 import './styles/crew-notes.css'
 // The shared-modules registry for app bundles loads with the first app bundle
 // (components/appBundleImport.ts), not here: it holds every lucide icon.
+
+// Paint the served shell's brand accent before anything renders.
+applyBrandAccentFromMeta()
 
 // Initialize RUM as early as possible
 initRum(__APP_VERSION__)

@@ -274,7 +274,8 @@ class Branding:
 
     Cosmetic only: every field is public through ``GET /api/v1/info``, and
     ``kirocrew private-crews join`` seeds each hosted Crew's
-    ``dashboard.white_label`` from it (``accent_color`` becomes ``theme_color``).
+    ``dashboard.white_label`` from it (``accent_color`` becomes ``theme_color``;
+    ``brand_accent`` says whether a Crew also paints it as its dashboard accent).
     ``hidden_surfaces`` hides navigation entries; it is not a security control.
     """
 
@@ -282,6 +283,7 @@ class Branding:
     accent_color: str = ""
     logo_url: str = ""
     short_name: str = ""
+    brand_accent: bool = True
     lock_theme: bool = False
     hidden_surfaces: tuple[str, ...] = ()
     support_url: str = ""
@@ -684,6 +686,7 @@ def _profile(raw: object, index: int) -> SandboxProfile:
 #: ``branding`` keys that follow the Crew's own ``dashboard.white_label`` rule.
 _WHITE_LABEL_BRANDING_KEYS = (
     "short_name",
+    "brand_accent",
     "lock_theme",
     "hidden_surfaces",
     "support_url",
@@ -725,6 +728,7 @@ def _branding(raw: object) -> Branding:
         accent_color=accent,
         logo_url=logo,
         short_name=fields.get("short_name", ""),
+        brand_accent=fields.get("brand_accent", True),
         lock_theme=fields.get("lock_theme", False),
         hidden_surfaces=tuple(fields.get("hidden_surfaces", ())),
         support_url=fields.get("support_url", ""),

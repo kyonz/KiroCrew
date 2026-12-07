@@ -11,6 +11,8 @@ export interface WhiteLabelConfig {
   logo: string
   favicon: string
   theme_color: string
+  /** Absent from an older gateway, which paints no brand accent. */
+  brand_accent?: boolean
   lock_theme: boolean
   hidden_surfaces: string[]
   support_url: string

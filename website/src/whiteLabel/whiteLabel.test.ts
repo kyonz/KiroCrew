@@ -16,6 +16,7 @@ describe('readWhiteLabel', () => {
       logo_url: '/api/white-label/assets/logo?v=abc123',
       favicon_url: '/api/white-label/assets/favicon?v=def456',
       theme_color: '#0055aa',
+      brand_accent: false,
       lock_theme: true,
       hidden_surfaces: ['schedule', 'artifacts'],
       support_url: 'https://help.example.test/crew',
@@ -27,6 +28,7 @@ describe('readWhiteLabel', () => {
       logoUrl: '/api/white-label/assets/logo?v=abc123',
       faviconUrl: '/api/white-label/assets/favicon?v=def456',
       themeColor: '#0055aa',
+      brandAccent: false,
       lockTheme: true,
       hiddenSurfaces: ['schedule', 'artifacts'],
       supportUrl: 'https://help.example.test/crew',
@@ -56,6 +58,12 @@ describe('readWhiteLabel', () => {
   it('keeps only nav ids of the shape the gateway allows', () => {
     expect(readWhiteLabel({ hidden_surfaces: ['schedule', 'Bad Id', 7, '../x', 'apps'] }).hiddenSurfaces)
       .toEqual(['schedule', 'apps'])
+  })
+
+  it('paints the brand accent unless the answer turns it off explicitly', () => {
+    expect(readWhiteLabel({}).brandAccent).toBe(true)
+    expect(readWhiteLabel({ brand_accent: 'no' }).brandAccent).toBe(true)
+    expect(readWhiteLabel({ brand_accent: false }).brandAccent).toBe(false)
   })
 
   it('credits the upstream unless the answer turns it off explicitly', () => {
