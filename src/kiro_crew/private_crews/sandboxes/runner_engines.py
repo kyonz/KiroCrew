@@ -2,15 +2,25 @@
 
 :class:`ContainerEngine` runs each Crew as a ``docker`` or ``podman`` container
 named for it (``kc-...``), with a named volume for its home, restarted by the
-engine unless stopped. The launch environment, crew key included, goes through
+engine unless stopped, on a bridge network of its own (``kc-...-net``), so one
+Crew's container cannot reach another's ports. That network still reaches the
+runner host and its link-local range: blocking the cloud metadata endpoint is the
+runner host's firewall's job (see the spec's "Network isolation"). The launch environment, crew key included, goes through
 an ``--env-file`` written owner-only and deleted the moment ``run`` returns, so
 it is never on a command line any user of the machine can list.
 
 :class:`ProcessEngine` runs each Crew as a child process of the runner
 (``kirocrew private-crews join``) under its own data home in the runner's state
-directory, for a machine with no container engine. That is no isolation between
-Crews beyond the operating system user: the organization chooses it per profile
-(``runner.isolation: process``). Each Crew still gets its own ``HOME`` beside its
+directory, for a machine with no container engine. That is no isolation from the
+runner beyond the data home: the Crew runs as the runner's operating system user
+and its agent can read the runner token in ``runner.json``, so the organization
+chooses it per profile (``runner.isolation: process``) and a process runner holds
+one Crew. The server dedicates the runner to the first process Crew it places
+there (``runners.RunnerBackend._pick``), and :meth:`ProcessEngine.start` refuses a
+Crew while another Crew's folder is in its state directory. The Crew starts from
+an allow-list of the runner's environment (:data:`PROCESS_ENV_KEYS`: the path,
+locale, temp folders, proxies and CA bundles) plus its launch environment, so a
+token the runner was started with never reaches the Crew's agent. Each Crew still gets its own ``HOME`` beside its
 data home (:data:`PROCESS_USER_HOME`), as a container Crew has its volume's: an
 agent harness that keeps its sign-in under the home (Codex, Claude Code, GitHub
 Copilot CLI and the rest) then keeps it with that Crew, kept on stop and removed on
@@ -67,6 +77,8 @@ from kiro_crew.private_crews.sandboxes.base import (
 COMMAND_TIMEOUT = 300.0
 #: Seconds a Crew gets to stop before it is killed.
 STOP_GRACE = 30
+#: The suffix of a container Crew's own network's name.
+NETWORK_SUFFIX = "-net"
 #: Output kept from a failed command, for the detail the owner sees.
 _OUTPUT_KEEP = 2000
 
@@ -199,6 +211,7 @@ class ContainerEngine:
         env = check_env(launch.env)
         # A start always runs a fresh container: the key it held is spent.
         await self._run("rm", "-f", name, ok_codes=(0, 1))
+        network = await self._network(name)
         argv = [
             "run",
             "--detach",
@@ -214,6 +227,8 @@ class ContainerEngine:
             "no-new-privileges",
             "--volume",
             f"{name}-data:{CONTAINER_HOME}",
+            "--network",
+            network,
         ]
         if launch.cpu:
             argv += ["--cpus", docker_cpus(launch.cpu)]
@@ -230,6 +245,22 @@ class ContainerEngine:
                 env_file.unlink()
         return f"container {name} started"
 
+    async def _network(self, name: str) -> str:
+        """The Crew's own bridge network, created when missing."""
+        network = f"{name}{NETWORK_SUFFIX}"
+        code, _ = await run_command([self.binary, "network", "inspect", network])
+        if code != 0:
+            await self._run(
+                "network",
+                "create",
+                "--label",
+                f"{MANAGED_BY_LABEL}={MANAGED_BY}",
+                "--label",
+                f"{CREW_LABEL}={crew_id_of(name)}",
+                network,
+            )
+        return network
+
     async def stop(self, name: str) -> str:
         name = checked_name(name)
         await self._run("stop", "--time", str(STOP_GRACE), name, ok_codes=(0, 1))
@@ -240,7 +271,8 @@ class ContainerEngine:
         name = checked_name(name)
         await self._run("rm", "-f", name, ok_codes=(0, 1))
         await self._run("volume", "rm", "-f", f"{name}-data", ok_codes=(0, 1))
-        return f"container {name} and its volume removed"
+        await self._run("network", "rm", f"{name}{NETWORK_SUFFIX}", ok_codes=(0, 1))
+        return f"container {name}, its volume and its network removed"
 
     async def observe(self) -> dict[str, dict[str, str]]:
         out = await self._run(
@@ -278,6 +310,50 @@ class ContainerEngine:
 
 #: The folder under a process Crew's state folder that is its ``HOME``.
 PROCESS_USER_HOME = "user"
+#: The runner's own variables a process Crew starts with, compared upper-cased (an
+#: environment on Windows is case-insensitive): how to find programs, the locale and
+#: time zone, temp folders, the operating system's own folders on Windows, where the
+#: runner's own interpreter finds ``kiro_crew`` (so ``join`` runs the same version),
+#: and how to reach the server through a proxy or a private CA. Nothing else passes, so a
+#: credential the runner was started with is not handed to the Crew's agent.
+PROCESS_ENV_KEYS = frozenset(
+    {
+        "PATH",
+        "PATHEXT",
+        "LANG",
+        "LANGUAGE",
+        "LC_ALL",
+        "LC_CTYPE",
+        "LC_MESSAGES",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "USER",
+        "LOGNAME",
+        "SYSTEMROOT",
+        "WINDIR",
+        "COMSPEC",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "NODE_EXTRA_CA_CERTS",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "VIRTUAL_ENV",
+    }
+)
+
+
+def process_base_env(environ: Mapping[str, str]) -> dict[str, str]:
+    """The part of the runner's ``environ`` a process Crew starts from."""
+    return {k: v for k, v in environ.items() if k.upper() in PROCESS_ENV_KEYS}
+
 #: What ``join`` passes on to a process Crew's gateway: an ephemeral port of its own.
 PROCESS_GATEWAY_ARGS = ("--", "--port", "auto")
 
@@ -295,16 +371,32 @@ class ProcessEngine:
     def home(self, name: str) -> Path:
         return self.state_dir / "crews" / checked_name(name)
 
+    def _other_crew(self, name: str) -> str:
+        """Another Crew's folder in the state directory, or ``""``."""
+        crews = self.state_dir / "crews"
+        try:
+            entries = sorted(p.name for p in crews.iterdir())
+        except FileNotFoundError:
+            return ""
+        return next((entry for entry in entries if entry != name), "")
+
     async def start(self, launch: Launch) -> str:
         name = checked_name(launch.name)
         env = check_env(launch.env)
+        other = await asyncio.to_thread(self._other_crew, name)
+        if other:
+            raise SandboxError(
+                f"this process runner already holds {other}: its Crews run as one"
+                " operating system user and could read each other's data and the runner"
+                " token, so it holds one Crew. Register another runner for this Crew"
+            )
         await self._stop_child(name)
         root = self.home(name)
         data_home = root / "home"
         user_home = root / PROCESS_USER_HOME
         mkdirs_owner_only(data_home)
         mkdirs_owner_only(user_home)
-        child_env = {k: v for k, v in os.environ.items() if not k.startswith("KIROCREW_")}
+        child_env = process_base_env(os.environ)
         child_env.update(env)
         child_env[ENV_HOME] = str(data_home)
         child_env["HOME"] = str(user_home)

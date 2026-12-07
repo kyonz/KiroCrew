@@ -13,6 +13,16 @@ it, so later starts go back there. A new Crew goes to the least-loaded active
 runner whose labels include every label the profile asks for, seen within
 :data:`ONLINE_SECONDS`, with room under its capacity.
 
+A runner with ``isolation: process`` serves one Crew for good. Its Crews run as
+the runner's own operating system user, so each could read the runner token in
+the runner's state file and every other Crew's data home, and the runner token
+receives the secrets of every Crew placed on the runner. The first process Crew
+placed on a runner that holds no other Crew dedicates it
+(:data:`~kiro_crew.private_crews.store.RUNNER_PROCESS_CREW`, kept in the
+runner's ``info`` by the server, never by what the runner reports), and no other
+Crew of any profile is placed there afterwards, so a runner token a Crew's
+agent read reaches that Crew's own work alone.
+
 The work queue never holds a secret. A ``start`` carries the public launch
 environment; the crew key is minted, and the profile's secret references and
 the Crew's identity (:func:`~kiro_crew.private_crews.run_as.identity_env`)
@@ -48,7 +58,13 @@ from kiro_crew.private_crews.sandboxes.base import (
     secret_launch_env,
     short_detail,
 )
-from kiro_crew.private_crews.store import Crew, Runner, RunnerWork, StoreError
+from kiro_crew.private_crews.store import (
+    RUNNER_PROCESS_CREW,
+    Crew,
+    Runner,
+    RunnerWork,
+    StoreError,
+)
 
 #: A runner not heard from for longer is offline: nothing new is placed on it.
 ONLINE_SECONDS = 90.0
@@ -60,6 +76,9 @@ BODY_MAX_BYTES = 256 * 1024
 OBSERVED_MAX = 1000
 #: Crews whose status one store call reads in a batch.
 STATUS_CHUNK = 200
+
+ISOLATION_CONTAINER = "container"
+ISOLATION_PROCESS = "process"
 
 ACTION_START = "start"
 ACTION_STOP = "stop"
@@ -129,18 +148,24 @@ class RunnerBackend:
             ONLINE_SECONDS
         )
 
-    def _pick(self, profile: SandboxProfile) -> Optional[Runner]:
+    def _pick(self, profile: SandboxProfile, crew: Crew) -> Optional[Runner]:
         store = self.ctx.store
         wanted = set(profile.settings.get("labels") or ())
-        isolation = profile.settings.get("isolation") or "container"
+        isolation = profile.settings.get("isolation") or ISOLATION_CONTAINER
         load = store.runner_load()
+        placed = store.runner_crews() if isolation == ISOLATION_PROCESS else {}
         best: Optional[tuple[float, str, Runner]] = None
         for runner in store.runners():
             if not self._online(runner) or not wanted <= set(runner.labels):
                 continue
+            dedicated = runner.info.get(RUNNER_PROCESS_CREW)
+            if dedicated and dedicated != crew.id:
+                continue
             agent = runner.info.get("agent")
             reported = agent.get("isolation") if isinstance(agent, dict) else None
             if reported and reported != isolation:
+                continue
+            if isolation == ISOLATION_PROCESS and placed.get(runner.id, set()) - {crew.id}:
                 continue
             held = load.get(runner.id, 0)
             if held >= runner.capacity:
@@ -180,7 +205,12 @@ class RunnerBackend:
         if runner is not None and runner.status != "active":
             runner = None
         if runner is None:
-            runner = self._pick(profile)
+            runner = self._pick(profile, crew)
+            if runner is not None and (
+                profile.settings.get("isolation") == ISOLATION_PROCESS
+                and not self.ctx.store.dedicate_runner(runner.id, crew.id)
+            ):
+                runner = None
             if runner is None:
                 labels = ", ".join(profile.settings.get("labels") or ()) or "any"
                 return SandboxReport(
@@ -195,7 +225,7 @@ class RunnerBackend:
             "profile_id": profile.id,
             "image": launch.image,
             "env": dict(launch.env),
-            "isolation": profile.settings.get("isolation") or "container",
+            "isolation": profile.settings.get("isolation") or ISOLATION_CONTAINER,
             "resources": {"cpu": launch.cpu, "memory": launch.memory, "disk": launch.disk},
         }
         self._enqueue(runner, crew, ACTION_START, payload)

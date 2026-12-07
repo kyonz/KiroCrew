@@ -429,7 +429,7 @@ const catalog = {
   'settings.sandboxes.idle_hint': '0 keeps it running.',
   'settings.sandboxes.isolation': 'Isolation',
   'settings.sandboxes.isolation_container': 'Container (docker or podman)',
-  'settings.sandboxes.isolation_process': 'Process on the runner',
+  'settings.sandboxes.isolation_process': 'Process on the runner (one Crew per runner)',
   'settings.sandboxes.labels': 'Runner labels',
   'settings.sandboxes.labels_hint': 'Only runners carrying all of these take its Crews.',
   'settings.sandboxes.namespace': 'Namespace',

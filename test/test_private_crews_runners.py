@@ -67,6 +67,12 @@ def _config(tmp_path: Path) -> Any:
                         "runner": {"labels": ["gpu"]},
                     },
                     {"id": "any", "backend": "runner", "image": "ghcr.io/example/crew:1"},
+                    {
+                        "id": "proc",
+                        "backend": "runner",
+                        "image": "ghcr.io/example/crew:1",
+                        "runner": {"isolation": "process"},
+                    },
                 ]
             },
             "run_as": {
@@ -131,7 +137,9 @@ class World:
     def registration(self, labels: tuple[str, ...] = ()) -> str:
         return self.store.create_registration_token(self.owner.id, labels, 3600)
 
-    async def register(self, name: str, labels: list[str], capacity: int = 2) -> tuple[str, str]:
+    async def register(
+        self, name: str, labels: list[str], capacity: int = 2, isolation: str = "container"
+    ) -> tuple[str, str]:
         status, body = await self.post(
             REGISTER_PATH,
             {
@@ -139,7 +147,7 @@ class World:
                 "name": name,
                 "labels": labels,
                 "capacity": capacity,
-                "info": {"isolation": "container"},
+                "info": {"isolation": isolation},
             },
         )
         assert status == 200, body
@@ -255,6 +263,59 @@ async def test_placement_picks_the_least_loaded_online_runner_with_the_labels(
         )
         assert report.state == base.SANDBOX_PROVISIONING and report.sandbox_ref is None
         assert "gpu" in report.detail
+
+
+async def test_a_process_runner_serves_the_first_process_crew_for_good(tmp_path: Path) -> None:
+    """Its Crews could read the runner token, which receives every placed Crew's secrets."""
+    async with World(tmp_path) as world:
+        runner_id, token = await world.register("p", [], capacity=8, isolation="process")
+        proc = world.ctx.config.profile("proc")
+        first = world.crew("proc")
+        report = await world.backend.ensure_running(first, proc, world.launch(first))
+        assert report.sandbox_ref is not None and report.sandbox_ref["runner_id"] == runner_id
+        world.store.update_crew(first.id, sandbox=report.sandbox_ref, state="stopped")
+        runner = world.store.runner(runner_id)
+        assert runner is not None and runner.info["process_crew"] == first.id
+
+        # What the runner says about itself never clears the dedication, even when it
+        # claims container isolation to attract other profiles' Crews.
+        status, _ = await world.post(
+            POLL_PATH, {"wait": 0, "info": {"isolation": "container"}, "crews": {}}, token=token
+        )
+        assert status == 200
+        runner = world.store.runner(runner_id)
+        assert runner is not None and runner.info["process_crew"] == first.id
+        await world.register("c", [], capacity=8)
+        for profile_id in ("proc", "any"):
+            other = world.crew(profile_id)
+            report = await world.backend.ensure_running(
+                other, world.ctx.config.profile(profile_id), world.launch(other)
+            )
+            assert report.sandbox_ref is None or report.sandbox_ref["runner_id"] != runner_id
+
+        # Not after the first Crew is gone either.
+        world.store.delete_crew(first.id)
+        late = world.crew("proc")
+        report = await world.backend.ensure_running(late, proc, world.launch(late))
+        assert report.sandbox_ref is None
+        # The first Crew itself still goes back to its runner.
+        assert world.store.dedicate_runner(runner_id, first.id)
+
+
+async def test_a_process_crew_is_not_placed_beside_another_crew(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        runner_id, _ = await world.register("p", [], capacity=8, isolation="process")
+        held = world.crew("proc")
+        world.store.update_crew(
+            held.id, sandbox={"backend": "runner", "runner_id": runner_id}, state="stopped"
+        )
+        crew = world.crew("proc")
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("proc"), world.launch(crew)
+        )
+        assert report.state == base.SANDBOX_PROVISIONING and report.sandbox_ref is None
+        runner = world.store.runner(runner_id)
+        assert runner is not None and "process_crew" not in runner.info
 
 
 async def test_placement_is_sticky_and_a_queued_start_is_not_repeated(tmp_path: Path) -> None:

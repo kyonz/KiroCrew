@@ -34,6 +34,7 @@ from kiro_crew.private_crews.sandboxes.runner_agent import (
     main,
 )
 from kiro_crew.private_crews.sandboxes.runner_engines import (
+    PROCESS_ENV_KEYS,
     ContainerEngine,
     ProcessEngine,
     docker_cpus,
@@ -70,9 +71,16 @@ FAKE_DOCKER = textwrap.dedent("""\
         table[args[-1]] = "exited"
     elif args[0] == "rm":
         table.pop(args[-1], None)
+    elif args[:2] == ["network", "inspect"]:
+        sys.exit(0 if args[2] in table.get("networks", []) else 1)
+    elif args[:2] == ["network", "create"]:
+        table.setdefault("networks", []).append(args[-1])
+    elif args[:2] == ["network", "rm"]:
+        table["networks"] = [n for n in table.get("networks", []) if n != args[-1]]
     elif args[0] == "ps":
         for name, state in table.items():
-            print(name + "\\t" + state + "\\tUp 1 second")
+            if name != "networks":
+                print(name + "\\t" + state + "\\tUp 1 second")
     json.dump(table, open(table_path, "w", encoding="utf-8"))
     """)
 
@@ -230,6 +238,10 @@ async def test_the_agent_registers_runs_stops_and_deletes_a_container(
             assert argv[argv.index("--cpus") + 1] == "0.5"
             assert argv[argv.index("--memory") + 1] == "2g"
             assert "--restart" in argv and "unless-stopped" in argv
+            # A bridge network of its own, so no other Crew's container reaches it.
+            assert argv[argv.index("--network") + 1] == f"{name}-net"
+            created = [r["argv"] for r in records if r["argv"][:2] == ["network", "create"]]
+            assert len(created) == 1 and created[0][-1] == f"{name}-net"
             assert run["env_file_mode"] == 0o600
             assert "KIROCREW_PRIVATE_CREWS_KEY=pck_" in run["env_file"]
             assert f"MODEL_KEY={MODEL_SECRET}" in run["env_file"]
@@ -252,6 +264,8 @@ async def test_the_agent_registers_runs_stops_and_deletes_a_container(
             await agent.cycle(http, wait=0)
             volume = [r["argv"] for r in _records(fake_docker) if r["argv"][0] == "volume"]
             assert volume == [["volume", "rm", "-f", f"{name}-data"]]
+            removed = [r["argv"] for r in _records(fake_docker) if r["argv"][:2] == ["network", "rm"]]
+            assert removed == [["network", "rm", f"{name}-net"]]
 
         # A restart reuses the stored identity; the spent registration token is not sent.
         again = _agent(server, state_dir, token, ContainerEngine("docker", state_dir))
@@ -346,7 +360,9 @@ async def test_a_revoked_runner_token_ends_the_agent(tmp_path: Path, fake_docker
 
 
 @pytest.mark.asyncio
-async def test_the_process_engine_runs_join_under_its_own_data_home(tmp_path: Path) -> None:
+async def test_the_process_engine_runs_join_under_its_own_data_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async with Server(tmp_path, isolation="process") as server:
         state_dir = tmp_path / "runner"
         seen_env = tmp_path / "join-env.json"
@@ -357,6 +373,7 @@ async def test_the_process_engine_runs_join_under_its_own_data_home(tmp_path: Pa
         )
         engine = ProcessEngine(state_dir, join_command=[sys.executable, str(script)])
         token = server.store.create_registration_token(server.owner.id, (), 3600)
+        monkeypatch.setenv("PC_TEST_RUNNER_GITHUB_TOKEN", "ghp_runner_only")
         agent = _agent(server, state_dir, token, engine, isolation="process")
         async with aiohttp.ClientSession() as http:
             await agent.register(http)
@@ -371,6 +388,16 @@ async def test_the_process_engine_runs_join_under_its_own_data_home(tmp_path: Pa
             assert env["KIROCREW_PRIVATE_CREWS_OWNER"] == server.owner.id
             assert env["KIROCREW_PRIVATE_CREWS_KEY"].startswith("pck_")
             assert env["MODEL_KEY"] == MODEL_SECRET
+            # The runner's own environment reaches the Crew through the allow-list only.
+            assert "PC_TEST_RUNNER_GITHUB_TOKEN" not in env
+            extra = {
+                k
+                for k in env
+                if k.upper() not in PROCESS_ENV_KEYS
+                and not k.startswith("KIROCREW_")
+                and k not in ("HOME", "MODEL_KEY")
+            }
+            assert extra <= {"__CF_USER_TEXT_ENCODING"}  # macOS adds it to every process
             observed = await engine.observe()
             assert observed[crew.id]["state"] == base.SANDBOX_FAILED
             await engine.delete(name)
@@ -405,6 +432,22 @@ def test_the_server_url_must_be_https_unless_loopback(tmp_path: Path) -> None:
         )
         == 2
     )
+
+
+def test_a_process_runner_holds_one_crew(tmp_path: Path) -> None:
+    argv = [
+        "--server",
+        "https://crews.example.com",
+        "--token",
+        "pcreg_x",
+        "--state-dir",
+        str(tmp_path / "s"),
+        "--isolation",
+        "process",
+        "--capacity",
+        "2",
+    ]
+    assert main(argv) == 2
 
 
 def test_resource_quantities_translate_for_docker() -> None:

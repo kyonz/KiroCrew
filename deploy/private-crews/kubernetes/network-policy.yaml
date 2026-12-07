@@ -1,0 +1,34 @@
+# Crew Pods take no inbound connection: a Crew reaches the server outbound, and
+# people reach it through the server's relay. Outbound they reach DNS and the
+# network outside the cluster's link-local range, so a Crew cannot read the cloud
+# instance metadata endpoint (169.254.169.254) and the node's credentials.
+# Crews still reach each other's and other Pods' addresses unless the cluster's
+# Pod and Service ranges are listed under `except` too; add them (and any
+# internal range the Crews must not reach) for your cluster. A CNI without
+# NetworkPolicy support (plain flannel, for one) ignores this object.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kirocrew-crews-default
+  namespace: kirocrew-crews
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: kirocrew-private-crews
+  policyTypes: ["Ingress", "Egress"]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: ["169.254.0.0/16"]
+        - ipBlock:
+            cidr: ::/0
+            except: ["fe80::/10", "fd00:ec2::254/128"]

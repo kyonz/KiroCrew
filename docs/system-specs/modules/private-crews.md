@@ -458,9 +458,61 @@ hosted Crew at its next restart, and neither stops a Crew from starting.
 
 | Backend | Module | How a Crew runs |
 |---|---|---|
-| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. It runs each Crew as a container (`docker`/`podman`; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since the runner's Crews share one network and the default port would let only the first of them start; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. The agent backs off on failure and speaks `https://` to anything but loopback. |
+| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
 | Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod and keeps the claim; delete removes all three. |
 | E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
+
+### A process runner serves one Crew
+
+A process Crew runs as the runner's operating system user, and the agent sandbox's
+credential masks follow the Crew's own `HOME`, so the Crew's agent (driven by any
+member or teammate of the Crew) can read the runner's state file, `runner.json`,
+and with it the runner token. That token claims every `start` placed on the
+runner, and each claimed `start` carries that Crew's fresh crew key and its
+identity (`KIRO_API_KEY` or a service account's `env`). Every other Crew's data
+home on the same runner, with its local secrets and vault, would be readable too.
+So a process runner holds one Crew, enforced on both sides:
+
+- The server dedicates a runner to the first process Crew it places there, and
+  only when no other Crew is placed on it in any state (a stopped one keeps its
+  data home there). The dedication is `info.process_crew`, set by the server
+  (`Store.dedicate_runner`) and kept by `Store.runner_seen` whatever the runner
+  reports, and no Crew of any profile is placed on a dedicated runner afterwards,
+  not even once the Crew is deleted. A stolen runner token therefore reaches that
+  one Crew's own work, even when its holder reports container isolation.
+- The agent registers a process runner with capacity 1 (`--capacity` above 1 is a
+  usage error), and `ProcessEngine.start` refuses a Crew while another Crew's
+  folder is in its state directory, so a runner that held several process Crews
+  before this rule fails the second one's start with the reason.
+
+After its Crew is deleted, delete the runner in the portal (its token stops
+working) and register the machine again with a new state directory. The Crew can
+still read its own runner token: with it, someone could claim or report that
+Crew's own work, which hands them only what the Crew's agent can read already. Use
+container isolation, or a machine or operating system user per Crew, where that is
+not acceptable.
+
+### Network isolation
+
+A container Crew runs on a bridge network of its own, so it does not reach another
+Crew's container ports. A Kubernetes Crew gets the shipped
+`deploy/private-crews/kubernetes/network-policy.yaml`: no inbound connection, and
+outbound DNS plus everything outside the link-local range. What stays the
+operator's to close:
+
+- **Cloud instance metadata from a runner's containers.** A bridge network still
+  routes to `169.254.169.254`. On EC2 require IMDSv2 with a hop limit of 1
+  (`aws ec2 modify-instance-metadata-options --http-tokens required
+  --http-put-response-hop-limit 1`), so a container one hop away gets no answer,
+  or drop it in the host firewall
+  (`iptables -I DOCKER-USER -d 169.254.169.254 -j DROP`).
+- **The runner host's own services.** A service listening on all addresses of the
+  runner host is reachable from its Crews through the bridge's gateway. Bind such
+  services to loopback or firewall the bridge ranges.
+- **Other Pods and internal ranges in the cluster.** Add the cluster's Pod and
+  Service ranges, and any internal network the Crews must not reach, to the
+  policy's `except` list; a CNI without NetworkPolicy support ignores the policy.
+- **A process Crew** shares the runner host's network entirely.
 
 ### Reconciler (`private_crews.sandboxes.orchestrator`)
 
@@ -962,9 +1014,9 @@ has no administrator; `kirocrew private-crews admin setup-code` prints it again;
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
 certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
 the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), a
-Compose file with the server and a process-isolated runner, Kubernetes manifests
+Compose file with the server and a process-isolated runner for one Crew, Kubernetes manifests
 (namespaces, the server's least-privilege RBAC on Crew Pods, Secrets and claims,
-the server, and an ingress for the portal and the wildcard Crew names) and an E2B
+the Crews' network policy, the server, and an ingress for the portal and the wildcard Crew names) and an E2B
 template example.
 
 Tests: `test/test_private_crews_*.py`.

@@ -73,6 +73,9 @@ ROLES = (ROLE_MEMBER, ROLE_ADMIN)
 STATUS_ACTIVE = "active"
 STATUS_DISABLED = "disabled"
 MEMBER_STATUSES = (STATUS_ACTIVE, STATUS_DISABLED)
+#: The ``info`` key naming the one Crew a process-isolation runner serves; set by
+#: the server at placement, never by the runner.
+RUNNER_PROCESS_CREW = "process_crew"
 KIND_PERSONAL = "personal"
 KIND_TEAM = "team"
 DESIRED_RUNNING = "running"
@@ -1289,13 +1292,48 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords):
         return [_runner(r) for r in self._all("SELECT * FROM runners ORDER BY name")]
 
     def runner_seen(self, runner_id: str, info: Optional[dict[str, Any]] = None) -> None:
+        """Mark the runner seen and keep what it says about itself.
+
+        The server-owned :data:`RUNNER_PROCESS_CREW` key is kept from the stored row
+        in the same statement, so a poll that read the runner before it was
+        dedicated never writes the dedication away.
+        """
         if info is None:
             self._run("UPDATE runners SET last_seen_at = ? WHERE id = ?", (self.clock(), runner_id))
         else:
-            self._run(
-                "UPDATE runners SET last_seen_at = ?, info_json = ? WHERE id = ?",
-                (self.clock(), json.dumps(info, sort_keys=True), runner_id),
+            body = json.dumps(
+                {k: v for k, v in info.items() if k != RUNNER_PROCESS_CREW}, sort_keys=True
             )
+            path = f"$.{RUNNER_PROCESS_CREW}"
+            self._run(
+                "UPDATE runners SET last_seen_at = ?, info_json = CASE"
+                " WHEN json_type(info_json, ?) = 'text'"
+                " THEN json_set(?, ?, json_extract(info_json, ?)) ELSE ? END WHERE id = ?",
+                (self.clock(), path, body, path, path, body, runner_id),
+            )
+
+    def dedicate_runner(self, runner_id: str, crew_id: str) -> bool:
+        """Reserve the runner for ``crew_id`` for good; False when it serves another Crew."""
+        path = f"$.{RUNNER_PROCESS_CREW}"
+        return (
+            self._run(
+                "UPDATE runners SET info_json = json_set(info_json, ?, ?) WHERE id = ?"
+                " AND (json_type(info_json, ?) IS NULL OR json_extract(info_json, ?) = ?)",
+                (path, crew_id, runner_id, path, path, crew_id),
+            )
+            > 0
+        )
+
+    def runner_crews(self) -> dict[str, set[str]]:
+        """The Crews placed on each runner, in any state: a stopped one keeps its data there."""
+        rows = self._all(
+            "SELECT json_extract(sandbox_json, '$.runner_id') AS runner_id, id FROM crews"
+            " WHERE json_type(sandbox_json, '$.runner_id') = 'text'"
+        )
+        out: dict[str, set[str]] = {}
+        for row in rows:
+            out.setdefault(str(row["runner_id"]), set()).add(str(row["id"]))
+        return out
 
     def delete_runner(self, runner_id: str) -> bool:
         return self._run("DELETE FROM runners WHERE id = ?", (runner_id,)) > 0

@@ -1,8 +1,11 @@
-"""Every process-isolated Crew on one runner binds a port of its own.
+"""A process-isolated Crew binds a port of its own, and its runner holds one Crew.
 
-A process runner's Crews share the runner's network, so a gateway on the default
-port lets only the first of them start. :class:`ProcessEngine` starts ``join`` with
-``--port auto`` (:data:`PROCESS_GATEWAY_ARGS`), which ``join`` hands to the gateway.
+A process Crew shares the runner's network, so a gateway on the default port would
+collide with anything else on the machine. :class:`ProcessEngine` starts ``join``
+with ``--port auto`` (:data:`PROCESS_GATEWAY_ARGS`), which ``join`` hands to the
+gateway. Its Crews run as one operating system user, so it refuses a second Crew
+while another Crew's folder is in its state directory, and a Crew starts from the
+runner's allow-listed variables only (:data:`PROCESS_ENV_KEYS`).
 
 The children here are a stand-in for ``join`` and its gateway: they bind the port
 their ``--port`` names (``auto`` is an ephemeral one), report it over a loopback
@@ -29,12 +32,14 @@ from kiro_crew.private_crews.sandboxes.base import (
     ENV_KIND,
     ENV_URL,
     SANDBOX_RUNNING,
+    SandboxError,
 )
 from kiro_crew.private_crews.sandboxes.runner_engines import (
     PROCESS_GATEWAY_ARGS,
     Launch,
     ProcessEngine,
     crew_id_of,
+    process_base_env,
 )
 
 REPORT_TIMEOUT = 30.0
@@ -109,20 +114,50 @@ def _listening(port: int) -> bool:
 
 
 @pytest.mark.asyncio
-async def test_two_crews_on_one_process_runner_bind_different_ports(tmp_path: Path) -> None:
+async def test_a_process_runner_refuses_a_second_crew(tmp_path: Path) -> None:
     async with Control() as control:
         engine = _engine(tmp_path, control)
+        first_name, second_name = _name(), _name()
         try:
-            await engine.start(_launch(_name()))
+            await engine.start(_launch(first_name))
             first, first_args = await control.next_report()
-            await engine.start(_launch(_name()))
-            second, second_args = await control.next_report()
-            assert first_args == second_args == list(PROCESS_GATEWAY_ARGS)
-            assert first != second
-            # Both hold their port at once: neither start displaced the other.
-            assert _listening(first) and _listening(second)
+            assert first_args == list(PROCESS_GATEWAY_ARGS)
+            with pytest.raises(SandboxError, match=f"already holds {first_name}"):
+                await engine.start(_launch(second_name))
+            assert second_name not in engine._children
+            assert not engine.home(second_name).exists()
+            assert _listening(first)
+            # A stopped Crew keeps its data home there, and still holds the runner.
+            await engine.stop(first_name)
+            with pytest.raises(SandboxError, match="holds one Crew"):
+                await engine.start(_launch(second_name))
+            await engine.delete(first_name)
+            await engine.start(_launch(second_name))
+            await control.next_report()
         finally:
             await engine.close()
+
+
+def test_a_process_crew_starts_from_the_allow_listed_variables_only() -> None:
+    runner_env = {
+        "PATH": "/usr/bin",
+        "LANG": "C.UTF-8",
+        "HTTPS_PROXY": "http://proxy.example:3128",
+        "no_proxy": "localhost",
+        "Path": "C:\\Windows",
+        "GITHUB_TOKEN": "ghp_runner_token",
+        "AWS_SECRET_ACCESS_KEY": "runner-secret",
+        "DOCKER_HOST": "unix:///var/run/docker.sock",
+        "KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN": "pcr_runner",
+        "HOME": "/home/runner",
+    }
+    assert process_base_env(runner_env) == {
+        "PATH": "/usr/bin",
+        "LANG": "C.UTF-8",
+        "HTTPS_PROXY": "http://proxy.example:3128",
+        "no_proxy": "localhost",
+        "Path": "C:\\Windows",
+    }
 
 
 @pytest.mark.asyncio

@@ -58,6 +58,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_STATE_DIR = Path("~/.kiro/private-crews-runner")
 STATE_FILE = "runner.json"
 TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN"
+#: Crews a container runner runs at once unless ``--capacity`` says otherwise.
+DEFAULT_CAPACITY = 4
 BACKOFF_MIN = 1.0
 BACKOFF_MAX = 60.0
 #: Seconds a request may take beyond the long poll itself.
@@ -373,7 +375,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--name", default=platform.node() or "runner", help="this runner's name")
     parser.add_argument("--labels", default="", help="comma-separated labels profiles can ask for")
-    parser.add_argument("--capacity", type=int, default=4, help="the most Crews it runs at once")
+    parser.add_argument(
+        "--capacity",
+        type=int,
+        default=None,
+        help=f"the most Crews it runs at once (default {DEFAULT_CAPACITY};"
+        " a process runner holds one)",
+    )
     parser.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR), help="where it keeps state")
     parser.add_argument("--isolation", choices=("container", "process"), default="container")
     parser.add_argument("--engine", choices=("docker", "podman"), default="docker")
@@ -386,6 +394,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     token = args.token or os.environ.get(TOKEN_ENV, "")
     state_dir = Path(args.state_dir).expanduser().resolve()
     labels = [label.strip().lower() for label in args.labels.split(",") if label.strip()]
+    capacity = args.capacity
+    if args.isolation == "process":
+        if capacity not in (None, 1):
+            print(
+                "kirocrew private-crews runner: a process runner holds one Crew, since its"
+                " Crews would share one operating system user; use --capacity 1 or containers",
+                file=sys.stderr,
+            )
+            return EXIT_USAGE
+        capacity = 1
     try:
         mkdirs_owner_only(state_dir)
         engine: Engine = (
@@ -400,7 +418,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             token=token,
             name=args.name,
             labels=labels,
-            capacity=args.capacity,
+            capacity=DEFAULT_CAPACITY if capacity is None else capacity,
             state_dir=state_dir,
             isolation=args.isolation,
             engine=engine,

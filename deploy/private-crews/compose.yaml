@@ -26,9 +26,11 @@ services:
       - crews-server:/home/kirocrew
 
   runner:
-    # The runner runs each Crew as a child process with its own data home under
+    # The runner runs its Crew as a child process with its own data home under
     # the runner's state directory (`--isolation process`), so this service
-    # needs nothing but the Kiro Crew image. For one container per Crew, run the
+    # needs nothing but the Kiro Crew image. A process runner serves one Crew:
+    # the Crew runs as the runner's user and could read the runner token. For
+    # more Crews, add a runner per Crew, or for one container per Crew, run the
     # runner on a host with docker or podman instead (`--isolation container`):
     # handing a container the engine's socket gives it root on the host.
     build:
@@ -51,7 +53,7 @@ services:
       - --isolation
       - process
       - --capacity
-      - "4"
+      - "1"
       - --state-dir
       - /home/kirocrew/.kiro/private-crews-runner
     volumes:
