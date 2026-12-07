@@ -80,6 +80,7 @@ Declaratively:
 | `token` | a literal token instead of `token-url` |
 | `chrome` | `0` hides the session tab strip |
 | `theme` | `light`, `dark` or `system`; changing it re-themes |
+| `brand-color` | a `#rrggbb` the accent tokens are derived from (see Theming); changing it re-themes |
 | `locale` | a UI language the dashboard ships (`de`, `ja`, …) |
 | `auto-resize` | size the frame to the height the dashboard reports |
 
@@ -167,13 +168,33 @@ in the Kiro Crew docs (`docs/embedding.md`).
 
 ## Theming
 
-`setTheme` (and `theme` at mount) takes a mode and CSS tokens. Tokens are the
-theme-pack variables of the dashboard's theming contract (`--bg`, `--text`,
-`--accent`, `--panel`, `--border`, `--ok`, `--danger`, …). A value is refused
-if it is longer than 64 characters or contains `url(`, `;`, `{`, `}`, `<` or
-`\`; one refused token refuses the whole request. Overrides apply only inside
-that frame and are never saved to anyone's settings. The Crew's owner can turn
-token overrides off; a mode is always accepted.
+By default an embedded component looks exactly like the Kiro Crew app it comes
+from: it is the app, in the Crew's own theme. To make it look like your
+console instead, pass a mode, a brand colour, CSS tokens, or any mix of them:
+
+```ts
+mount('#crew', { /* … */ theme: { mode: 'dark', brand: '#0e7490', tokens: { '--bg': '#0f172a' } } })
+await crew.setTheme({ brand: '#7c3aed' })
+```
+
+- **`brand`** (`#rrggbb`) derives the whole accent family (`--accent`,
+  `--accent-fg`, `--accent-hover`, `--accent-subtle`, `--accent-glow`, `--ring`)
+  with the same formula the Crew's own Settings > Branding colour and the
+  Private Shared Crews portal use, adjusted to stay readable in the mode. With a
+  `system` mode it follows the browser's scheme at the moment the theme is sent.
+  `brandTokens(color, mode)` returns the same tokens for your own CSS.
+- **`tokens`** are the theme variables of the dashboard's theming contract
+  (`--bg`, `--card`, `--text`, `--muted`, `--border`, `--accent`, `--ok`,
+  `--danger`, …). They win over the ones `brand` derives.
+
+The Private Shared Crews portal's web components read the same token names, so
+one set of values styles the portal elements (set them on an ancestor) and the
+embedded frames (pass them here) alike.
+
+A value is refused if it is longer than 64 characters or contains `url(`, `;`,
+`{`, `}`, `<` or `\`; one refused token refuses the whole request. Overrides
+apply only inside that frame and are never saved to anyone's settings. The
+Crew's owner can turn token overrides off; a mode is always accepted.
 
 ## Security model
 

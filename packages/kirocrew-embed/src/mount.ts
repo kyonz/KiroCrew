@@ -14,10 +14,16 @@ import {
   EMBED_PROTOCOL, componentPath, isEmbedComponent, parseChildEnvelope,
   type ChildMessageType, type EmbedComponent, type HostMessageType,
 } from './protocol'
+import { brandTokens } from './brand'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
-/** A mode, or a mode plus CSS tokens from the dashboard's theme allowlist (`{'--accent': '#0a7'}`). */
-export type ThemeInput = ThemeMode | { mode?: ThemeMode; tokens?: Record<string, string> }
+/**
+ * A mode, or a mode plus CSS tokens from the dashboard's theme allowlist
+ * (`{'--accent': '#0a7'}`) and/or a `brand` colour (`#rrggbb`) the accent tokens
+ * are derived from. Explicit `tokens` win over the derived ones. With a `system`
+ * mode the brand tokens follow the browser's scheme when the theme is sent.
+ */
+export type ThemeInput = ThemeMode | { mode?: ThemeMode; tokens?: Record<string, string>; brand?: string }
 export type TokenSource = string | (() => Promise<string>)
 
 export interface MountOptions {
@@ -197,8 +203,13 @@ export function mountFrame(target: HTMLElement | string, options: FrameOptions, 
     })
   }
 
-  const themePayload = (input: ThemeInput): Record<string, unknown> =>
-    typeof input === 'string' ? { mode: input } : { ...input }
+  const themePayload = (input: ThemeInput): Record<string, unknown> => {
+    if (typeof input === 'string') return { mode: input }
+    const { brand, tokens, ...rest } = input
+    const derived = brand ? brandTokens(brand, input.mode) : null
+    const merged = derived || tokens ? { ...(derived ?? {}), ...(tokens ?? {}) } : undefined
+    return merged ? { ...rest, tokens: merged } : { ...rest }
+  }
 
   const onMessage = (event: MessageEvent) => {
     if (destroyed) return
