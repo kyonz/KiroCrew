@@ -41,6 +41,7 @@ class Env:
         self.url = ctx.config.public_url
         self.owner = True
         self.locked = False
+        self.operations: list[tuple[str, Any, str]] = []
 
     async def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         async with self.gateway.request(method, path, json=body) as response:
@@ -119,6 +120,7 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         state = Env(ctx, server, gateway)
 
         async def owner(request: web.Request, operation: str) -> Any:
+            state.operations.append((request.method, request.match_info.route, operation))
             return None if state.owner else web.json_response({"code": "owner_only"}, status=403)
 
         monkeypatch.setattr(ps, "require_owner_dashboard_request", owner)
@@ -441,6 +443,29 @@ async def test_only_the_owner_and_only_where_the_build_allows(env: Env) -> None:
     env.owner, env.locked = True, True
     status, answer = await env.call("GET", "/api/private-servers")
     assert status == 404 and answer["code"] == "PRIVATE_SERVERS_OFF"
+
+
+@pytest.mark.asyncio
+async def test_each_route_audits_under_its_route_access_label(env: Env) -> None:
+    from kiro_crew.dashboard.route_access import ROUTES
+
+    env.owner = False
+    sid = server_id_for(env.url)
+    for method, path in [
+        ("GET", "/api/private-servers"),
+        ("POST", "/api/private-servers/probe"),
+        ("POST", "/api/private-servers/connect"),
+        ("POST", "/api/private-servers/connect/finish"),
+        ("GET", "/api/private-servers/connect/status"),
+        ("GET", "/api/private-servers/crews"),
+        ("DELETE", f"/api/private-servers/{sid}"),
+        ("POST", f"/api/private-servers/{sid}/open"),
+    ]:
+        assert (await env.call(method, path, {}))[0] == 403
+    assert len(env.operations) == 8
+    for method, route, operation in env.operations:
+        canonical = route.resource.canonical
+        assert ROUTES[(method, canonical)].action == operation, canonical
 
 
 def test_server_urls_are_normalized() -> None:

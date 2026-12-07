@@ -204,7 +204,7 @@ def _loopback_redirect(raw: Any) -> str:
 
 async def api_private_servers(request: web.Request) -> web.Response:
     """GET /api/private-servers: the connected servers; no network."""
-    denied = await _gate(request, "private_servers.list")
+    denied = await _gate(request, "private_servers.read")
     if denied is not None:
         return denied
     from kiro_crew.private_servers import store
@@ -355,7 +355,7 @@ async def api_private_servers_connect_finish(request: web.Request) -> web.Respon
 
 async def api_private_servers_connect_status(request: web.Request) -> web.Response:
     """GET /api/private-servers/connect/status?state=: how that connect ended."""
-    denied = await _gate(request, "private_servers.connect")
+    denied = await _gate(request, "private_servers.connect.read")
     if denied is not None:
         return denied
     return _ok(flows(request).outcome(request.query.get("state")))
@@ -500,7 +500,7 @@ async def _server_crews(row: dict[str, str]) -> dict[str, Any]:
 
 async def api_private_servers_crews(request: web.Request) -> web.Response:
     """GET /api/private-servers/crews: every connected server's Crews, or why not."""
-    denied = await _gate(request, "private_servers.crews")
+    denied = await _gate(request, "private_servers.crews.read")
     if denied is not None:
         return denied
     from kiro_crew.private_servers import store
@@ -581,7 +581,7 @@ async def _relay_open(
 
 async def api_private_server_open(request: web.Request) -> web.Response:
     """POST /api/private-servers/{server_id}/open: a URL that opens one Crew in a new tab."""
-    denied = await _gate(request, "private_servers.open")
+    denied = await _gate(request, "private_servers.crews.open")
     if denied is not None:
         return denied
     from kiro_crew.private_servers import client, store

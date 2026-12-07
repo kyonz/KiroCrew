@@ -207,14 +207,17 @@ catalog ("Only this Crew's owner can sign it in"; "This Crew uses your
 organization's Kiro sign-in") and does not offer the agent, which cannot change it.
 
 **What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
-(`supported`, the offered `methods`, and a `reason`: `local_browser_only`,
-`no_terminal` or `server_managed`) on every row of a hosted Crew, and a top-level
+(`supported`, the offered `methods`, a `reason`: `local_browser_only`,
+`no_terminal` or `server_managed`, and the row's `server_name`, the same name as
+below) on every row of a hosted Crew, and a top-level
 `hosted` (`server_name`: the Crew's branded product name, else the server's host
 name; `kind`; `service_account`; `may_sign_in` for this caller). The dashboard's
 harness picker shows an unsupported harness as "Not available on <server name>"
 with the reason and no Use button, and the config PATCH refuses to pick it for
 `agent.acp_backend`, `agent.member_acp_backend` or `knowledge.extraction_backend`
-(409 `harness_unavailable_hosted`). A Crew no server hosts sees none of this.
+(409 `harness_unavailable_hosted`, whose message names the server's host name:
+"This agent harness can't be signed in on a Crew hosted by <host>."). A Crew no
+server hosts sees none of this.
 
 ### Shares
 
