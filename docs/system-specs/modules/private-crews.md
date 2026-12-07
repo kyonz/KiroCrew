@@ -414,50 +414,82 @@ nested one for clients written to the dashboard's error contract.
 | `POST /api/v1/admin/settings/sign_in/test` | admin | try a provider before saving it |
 | `GET/POST /api/v1/admin/settings/users`, `POST .../users/{member_id}/reset` | admin | local accounts |
 
-The portal (`private_crews.portal`) is framework-free Web Components (ES modules,
-shadow DOM, no build step) built only on this API. `/portal/<file>` serves them
-always, with `Access-Control-Allow-Origin: *` so a console on another origin can
-import `/portal/embed.js` and place single elements (`<kc-crew-list>`,
-`<kc-share-dialog>`, `<kc-admin-runners>`...); `/` serves the `<kc-portal>` page
-only with `hosted_ui` on. Files come from a manifest read at start, so no request
-path reaches the filesystem. Every string sits in `strings.js`, every color and
-size in a `--kc-*` custom property, and every action fires a cancelable `kc-*`
-event a host can take over.
+The portal (`private_crews.portal`) is two things, both built only on this API.
 
-**The ghost mascot.** The portal carries the dashboard's ghosts so the two feel
-like one product. The art is the dashboard's own, copied byte for byte into
-`portal/static/assets/` (`ghost-poses/` from `website/src/assets/ghost-poses`,
+**The portal page** is the Kiro Crew web app itself: a second Vite entry,
+`website/private-crews.html` with its code in `website/src/privateCrews/`, built
+by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
+`index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
+server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
+`/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/admin/...`)
+with that page, the organization's `product_name` HTML-escaped into its
+`kirocrew-product-name` meta and its title, under the page's own
+Content-Security-Policy (`portal.page_policy`: scripts and connections
+same-origin with no inline script, inline styles allowed for the app's motion
+and overlay libraries, images from `data:`, `blob:` and the logo's `https`
+host, `frame-ancestors` as below). `/assets/<file>` (immutable), `/fonts/<file>`
+and the icons come from the build, each resolved per request inside it, so `..`
+and a link out of the build answer 404; `/logo.png` is the packaged product
+logo. With no build on disk the page is a short plain notice saying to build
+the frontend; the API and the components work without it.
+
+The page is the dashboard's own components, not a copy: the shell is the
+dashboard's topbar, rail (`RailBrandToggle`, its nav rows and card classes) and
+phone drawer (`MobileNavGlyph`, `MOBILE_NAV_WIDTH`); the gate screens compose
+`KasLoginGate`'s scrim, panel and `ShellAside`; pages use `PageHeader`, `Btn`,
+`SearchInput`, `PanelSectionHeader`, `EmptyState`, `ErrorNotice`,
+`ConfirmDialog`, `Modal`, `SegmentedControl`, `SimpleSelect`, `SecretField`,
+`CopyCommand`, `StatusNotice` and `Badge`; Settings is `SidePanelLayout` with
+`SettingsSection` and `SettingsCard`; Crew faces are `CrewAvatar`; the account
+menu is the Radix dropdown the dashboard uses; toasts are
+`FileMenuResultToastFrame`. Every string is in the web app's catalog under
+`privateCrews.*`, data comes through React Query, dates through
+`i18n/format.ts`, and the theme is the dashboard's, light or dark. The
+organization's branding is mapped onto the dashboard's white-label seam
+(`BrandingValueProvider`, [white-label](white-label.md)): `accent_color` becomes
+the accent tokens, `logo_url` the rail logo, `support_url` the account menu's
+help link, `mascot` the ghosts. The app routes among its addresses in the
+browser; a link from before this page (`#/crews`, `#/tokens`,
+`#/admin/settings/<section>`, `#/open/<id>?path=`, `#/set-password?token=`) is
+moved onto today's path on load, so the one-time password link keeps its token
+in the fragment, out of the server's and a proxy's logs.
+
+**The components** are framework-free Web Components (ES modules, shadow DOM, no
+build step) under `portal/static/`. `/portal/<file>` serves them always, with
+`Access-Control-Allow-Origin: *` so a console on another origin can import
+`/portal/embed.js` and place single elements (`<kc-crew-list>`,
+`<kc-share-dialog>`, `<kc-admin-runners>`...), even with `hosted_ui` off. Files
+come from a manifest read at start, so no request path reaches the filesystem.
+Every string sits in `strings.js`, every color and size in a `--kc-*` custom
+property, and every action fires a cancelable `kc-*` event a host can take over.
+
+**The ghost mascot.** The portal page draws the dashboard's ghosts with the
+dashboard's own components: `GHOST_POSE_ICONS` in a `SwapCarousel` while a page
+loads, `LookingGhost` on the sign-in and setup screens with its eyes following
+the pointer, `OnboardingChapterShell`'s floating ghosts in their side panel,
+`FirstRunConfetti` when the first administrator finishes setup and when a
+person's own Crew first comes up running (`localStorage` remembers it per
+Crew, so it happens once), and `CrewAvatar` as each Crew card's face, moving
+with the Crew's state. The components carry the same art, copied byte for byte
+into `portal/static/assets/` (`ghost-poses/` from `website/src/assets/ghost-poses`,
 `avatar-poses/` from `avatarPoses`, `onboarding/` from `onboarding`), and
-`test_private_crews_portal.py` fails when a copy drifts from its source. The
-motion is re-implemented without a framework, each piece named after the
-dashboard source it matches and compared frame by frame against it:
+`test_private_crews_portal.py` fails when a copy drifts from its source; their
+motion is re-implemented without a framework:
 
-| Portal | Dashboard source | Where it shows |
+| Component | Dashboard source | Where it shows |
 |---|---|---|
-| `kc-ghost-splash` (`ghost-splash.js`) | `website/electron/loading.html` | once per tab over the first load; a click or key skips it |
-| `ghostAside`, `floatingGhost` (`ghost-elements.js`, `ghost-art.js`) | `OnboardingChapterShell` | the side panel of the full-page sign-in and setup screens |
+| `ghostAside`, `floatingGhost` (`ghost-elements.js`, `ghost-art.js`) | `OnboardingChapterShell` | the side panel of the sign-in and setup elements |
 | `kc-looking-ghost` | `LookingGhost` | the sign-in and setup mark; the eyes follow the pointer on a spring |
 | `kc-ghost-confetti` | `FirstRunConfetti` | the first administrator finishing setup; a person's first Crew coming up |
-| `kc-ghost-loader` | `SwapCarousel` | a page still loading |
+| `kc-ghost-loader` | `SwapCarousel` | an element still loading |
 | `kc-crew-avatar` (`crew-avatar.js`) | `CrewAvatar`, `crewIconMotion.css` | the Crew card's face |
-| `emptyArt` | the dashboard's empty-state ghosts | empty lists, the error page and not-found |
+| `emptyArt` | the dashboard's empty-state ghosts | empty lists and errors |
 
-A Crew's face follows its state: running and connected plays the dashboard's
-working motion; provisioning, starting and stopping blink and breathe; failed
-shakes once; stopped is still. The dashboard's icon tier has no starting or
-failed state, so those two motions are the portal's own. The first time a
-person's own Crew comes up running in a browser, the card throws confetti and
-says so; `localStorage` remembers it per person, so it happens once.
-
-Under `prefers-reduced-motion: reduce` nothing moves, as on the dashboard: the
-splash shows its still frame and leaves, the eyes stay put, no confetti flies
-and the faces hold their resting pose. Branding decides the rest: with
-`mascot` off there is no splash, no confetti, and the portal draws its plain
-marks (initials on a tile, the line icons, the product initial); with a
-`logo_url` the logo replaces the ghost in the sign-in lockup; with an
-`accent_color` the Crew faces sit on the accent instead of the name-seeded tile,
-and the splash picks a legible ink for it, so a white-labelled server keeps the
-ghosts in its own color or turns them off.
+Under `prefers-reduced-motion: reduce` nothing moves, as on the dashboard.
+Branding decides the rest: with `mascot` off there is no confetti, the loader
+is a spinner, `LookingGhost` draws the product's initial, and Crew faces are
+initials on a tile; with an `accent_color` the page takes the accent, so a
+white-labelled server keeps the ghosts in its own color or turns them off.
 
 Sign-in: `GET /auth/login?provider=<id>&next=<path>` (OIDC authorization code with
 PKCE, `state` and `nonce`), `GET /auth/callback`, `POST /auth/logout`.
@@ -751,7 +783,7 @@ sign-out answers `503 setup_required`.
 
 `POST /api/v1/setup` `{code, username, email?, name?, password}` creates the
 first administrator as a local account and signs them in; the portal then opens
-Settings. It needs the **setup code**, 16 characters from an unambiguous
+Crews with a welcome whose action leads to Settings → Sign-in. It needs the **setup code**, 16 characters from an unambiguous
 alphabet (about 78 bits), sealed in `meta`, printed by `serve` when it starts in
 setup mode and again by `admin setup-code`, so whoever reaches the port first
 cannot claim the server. A request from loopback to a loopback `public_url`
@@ -799,28 +831,34 @@ step at the end, never an edit to an earlier one. A database from a newer server
 
 ### Portal
 
-`#/admin/settings/<section>` is the settings area: a section list from
-`GET /api/v1/admin/settings` and one page per section (`kc-settings-sign-in`,
+`/admin/settings/<section>` is the settings area: a section list from
+`GET /api/v1/admin/settings` and one page per section, each in
+`website/src/privateCrews/settings/` (`SignInSection`, `UsersSection`,
+`SandboxesSection`, `RunAsSection`, and `SimpleSections` for branding, limits and
+the read-only server values), or a JSON editor for a section without its own
+page. The components keep an element per section (`kc-settings-sign-in`,
 `kc-settings-users`, `kc-settings-branding`, `kc-settings-sandboxes`,
-`kc-settings-limits`, `kc-settings-run-as`, or `kc-settings-json` for a section
-without its own element). *Kiro accounts* (`kc-settings-run-as`) holds the kinds
-owners may run on, the default per kind, and the service accounts, each with its
-name, description, kinds, groups and a write-only `KIRO_API_KEY`. Sign-in shows each provider with the addresses to register at the
-identity provider (the OIDC redirect URI; a SAML provider's ACS and SP metadata
-URLs), a provider dialog for every field of either type with a *Test* button,
-the auto-admin emails, the local sign-in switch and the session length. A
-secret field shows `set ••••abcd` with *Replace*; it is write-only. The setup
-screen is `kc-setup`, the set-password page `kc-set-password`, and the sign-in
-card shows a username and password form while `local_login` is on.
+`kc-settings-limits`, `kc-settings-run-as`, `kc-settings-json`) for an
+embedding console. *Kiro accounts* holds the kinds owners may run on, the
+default per kind, and the service accounts, each with its name, description,
+kinds, groups and a write-only `KIRO_API_KEY`. Sign-in shows each provider with
+the addresses to register at the identity provider (the OIDC redirect URI; a
+SAML provider's ACS and SP metadata URLs), a provider dialog for every field of
+either type with a *Test* button, the auto-admin emails, the local sign-in
+switch and the session length. A secret field shows `set ••••abcd` with
+*Replace*; it is write-only. A section's page saves the whole section, says
+when the file also sets it, and *Revert* drops the saved copy. The setup screen
+is `/setup`, the set-password page `/set-password`, and the sign-in screen shows
+a username and password form while `local_login` is on.
 
-What a Crew runs on shows in three places, all from `run-as.js`: the New Crew
-dialog's *Runs on* select (the choices `GET /api/v1/run-as` lists for the kind,
-the server's default selected, and a line saying what the choice means: the
-person's own sign-in, which on a team Crew teammates' work uses, and whether a
-stored key or a sign-in inside the Crew provides it; or the service account's
-description); the Crew card's *Runs on …* line, with *Change* for the owner and
-admins; and the change dialog, which offers a restart when the answer says
-`restart_needed`. *Keys and tokens* (`kc-token-list`, leaving it out with
-`no-kiro-key`) starts with `kc-kiro-key`, the person's own Kiro API key: stored
-or not, its hint, and *Add*, *Replace* or *Remove*; the key is typed into a
-password field and never shown again.
+What a Crew runs on shows in three places: the New Crew
+dialog's *Runs as* select (the choices `GET /api/v1/run-as` lists for the kind,
+the server's default selected, each service account with its description, and
+a notice when the person's own key is chosen but not stored yet); the Crew
+card's *Runs as* line, with *Change* in its menu for the owner and admins; and
+the change dialog, which offers a restart when the answer says
+`restart_needed`. *Keys* (`/keys`; the component `kc-token-list`, leaving the
+key out with `no-kiro-key`) starts with the person's own Kiro API key: stored
+or not, its hint, and *Save* or *Remove*; the key is typed into a secret field
+and never shown again. The component `kc-kiro-key` is the same card for a
+console.

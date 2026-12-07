@@ -98,12 +98,3 @@
   }
 }
 
-/* The hosted page itself (index.html links this sheet too). */
-body {
-  margin: 0;
-  background: var(--_bg);
-  color: var(--_fg);
-  font-family: var(--_font);
-  font-size: var(--_font-size);
-  -webkit-font-smoothing: antialiased;
-}

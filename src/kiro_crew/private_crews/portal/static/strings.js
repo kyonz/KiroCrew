@@ -25,20 +25,6 @@ const catalog = {
   'common.more_actions': 'More actions',
   'common.load_more': 'Load more',
   'common.refresh': 'Refresh',
-
-  'nav.label': 'Main',
-  'nav.workspace': 'Workspace',
-  'nav.crews': 'Crews',
-  'nav.tokens': 'Keys and tokens',
-  'nav.admin': 'Administration',
-  'nav.members': 'Members',
-  'nav.runners': 'Runners',
-  'nav.audit': 'Audit log',
-  'nav.settings': 'Settings',
-  'nav.sign_out': 'Sign out',
-  'nav.menu': 'Menu',
-  'nav.signed_in_as': 'Signed in as {name}',
-  'nav.support': 'Help and support',
   'brand.powered_by': 'Powered by Kiro Crew',
 
   'signin.title': 'Sign in to {product}',
@@ -254,14 +240,7 @@ const catalog = {
   'audit.empty': 'Nothing has been recorded yet.',
   'audit.end': 'You reached the first entry.',
 
-  'open.title': 'Opening {name}…',
-  'open.title_generic': 'Opening your Crew…',
-  'open.starting': 'Starting the Crew. This can take a minute the first time.',
   'open.failed': 'The Crew could not be opened.',
-  'open.back': 'Back to Crews',
-
-  'notfound.title': 'Page not found',
-  'notfound.body': 'There is nothing at this address.',
 
   'admin.forbidden': 'Only administrators can see this page.',
 
@@ -579,15 +558,11 @@ const catalog = {
   'kirokey.remove_title': 'Remove your Kiro API key?',
   'kirokey.remove_body': 'From their next start, Crews that run on your account ask you to sign in to Kiro inside them.',
 
-  // The ghost mascot: the boot splash, the sign-in and setup panel, and the celebrations.
-  'ghosts.splash_loading': 'Waking the crew…',
-  'ghosts.splash_ready': 'Ready ✓',
+  // The ghost mascot: the sign-in and setup panel, and the celebrations.
   'ghosts.signin_headline': 'Your Crews are waiting.',
   'ghosts.signin_body': 'Sign in to pick up right where your agents left off.',
   'ghosts.setup_headline': 'Every crew starts with one.',
   'ghosts.setup_body': 'Create the first administrator, then bring everyone else aboard.',
-  'ghosts.all_set': 'You’re all set',
-  'ghosts.all_set_body': 'Next, choose how people sign in.',
   'ghosts.first_crew': '{name} is up and running. Welcome aboard!',
   'ghosts.setting_label': 'Show the ghost mascot',
   'ghosts.setting_hint': 'The Kiro ghosts on the loading screen, sign-in, empty pages and Crew cards. Off, the portal shows plain icons and initials.',
