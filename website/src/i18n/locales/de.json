@@ -22632,7 +22632,7 @@
       "empty": "Noch nichts aufgezeichnet",
       "empty_filtered": "Nichts passt zu diesen Filtern",
       "filter_actor": "Wer",
-      "filter_category": "Was",
+      "filter_category": "Was geschah",
       "load_failed": "Das Audit-Protokoll konnte nicht geladen werden.",
       "more": "Ältere Einträge zeigen",
       "subtitle": "Anmeldungen, Änderungen an Crews, Freigaben und Einstellungen, die neuesten zuerst.",

@@ -10439,7 +10439,7 @@
       "no_profiles": "No sandbox profile is set up yet, so new Crews can't be created. An administrator adds one in Settings.",
       "stat_running": "Running",
       "stat_shared": "Shared with you",
-      "stat_team": "Team Crews",
+      "stat_team": "Team",
       "stat_total": "Crews",
       "subtitle": "Your Crews and the Crews shared with you.",
       "title": "Crews"

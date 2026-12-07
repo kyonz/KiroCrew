@@ -8189,7 +8189,7 @@
     "privateServers": {
       "section_title": "私有服务器",
       "connect_button": "连接服务器",
-      "empty": "连接到你所在组织的 Crew 服务器，即可在这里打开你的 Crew 和与你共享的 Crew。",
+      "empty": "连接到你所在组织的 Crew 服务器。连接后，你的 Crew 和别人共享给你的 Crew 都会显示在这里。",
       "connect_title": "连接到私有服务器",
       "connect_desc": "输入你所在组织的 Crew 服务器地址。可以向管理员索取。",
       "address_label": "服务器地址",
@@ -22371,7 +22371,7 @@
       "restart_body": "新密钥会在 Crew 重启后使用。现在重启吗？",
       "restart_note": "运行中的 Crew 会在重启时应用此更改。",
       "restart_title": "重启以使用新密钥？",
-      "team_usage": "你与之共享此 Crew 的每个人都通过它的运行密钥工作，因此他们的用量计入该密钥。",
+      "team_usage": "你与之共享此 Crew 的每个人都通过它运行所用密钥工作，因此他们的用量计入该密钥。",
       "title": "以何种身份运行 {{name}}"
     },
     "runAsSettings": {
