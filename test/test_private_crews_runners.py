@@ -1,0 +1,400 @@
+"""Registered runners, server side: registration, placement, the long poll, keys at claim.
+
+The runner API runs on a loopback ``TestServer`` (port 0); the backend is driven
+directly. Time is the store's injected clock.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import aiohttp
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+
+from kiro_crew.private_crews.config import parse_config
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.sandboxes import base
+from kiro_crew.private_crews.sandboxes.base import LaunchSpec
+from kiro_crew.private_crews.sandboxes.runners import (
+    POLL_PATH,
+    REGISTER_PATH,
+    REPORT_PATH,
+    RunnerApi,
+    RunnerBackend,
+    RunnerQueue,
+)
+from kiro_crew.private_crews.store import Crew, Store
+
+pytestmark = pytest.mark.asyncio
+
+ISSUER = "https://crews.example.com"
+MODEL_SECRET = "model-secret-value-123"
+
+
+class Clock:
+    def __init__(self, now: float = 1_800_000_000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _config(tmp_path: Path) -> Any:
+    return parse_config(
+        {
+            "public_url": ISSUER,
+            "auth": {
+                "providers": [
+                    {"id": "okta", "issuer": "https://example.okta.com", "client_id": "abc"}
+                ]
+            },
+            "sandboxes": {
+                "profiles": [
+                    {
+                        "id": "std",
+                        "backend": "runner",
+                        "image": "ghcr.io/example/crew:1",
+                        "cpu": "2",
+                        "memory": "4Gi",
+                        "env": {"PLAIN": "yes", "MODEL_KEY": "env:PC_TEST_RUNNER_SECRET"},
+                        "runner": {"labels": ["gpu"]},
+                    },
+                    {"id": "any", "backend": "runner", "image": "ghcr.io/example/crew:1"},
+                ]
+            },
+        },
+        tmp_path,
+    )
+
+
+class World:
+    def __init__(self, tmp_path: Path) -> None:
+        self.clock = Clock()
+        self.store = Store(tmp_path / "state.db", clock=self.clock)
+        self.ctx = ServerContext(
+            config=_config(tmp_path),
+            store=self.store,
+            signer=None,  # type: ignore[arg-type]
+            clock=self.clock,
+        )
+        self.queue = RunnerQueue()
+        self.api = RunnerApi(self.ctx, self.queue)
+        self.backend = RunnerBackend(self.ctx, self.queue)
+        self.owner = self.store.upsert_member(
+            provider="okta",
+            issuer="https://example.okta.com",
+            subject="ada",
+            email="ada@example.com",
+            name="Ada",
+            groups=(),
+            make_admin=True,
+        )
+        self.server: TestServer | None = None
+        self.http: aiohttp.ClientSession | None = None
+
+    async def __aenter__(self) -> "World":
+        app = web.Application()
+        self.api.install(app)
+        self.server = TestServer(app, host="127.0.0.1", port=0)
+        await self.server.start_server()
+        self.http = aiohttp.ClientSession()
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        assert self.http is not None and self.server is not None
+        await self.http.close()
+        await self.server.close()
+        self.store.close()
+
+    def url(self, path: str) -> str:
+        assert self.server is not None
+        return str(self.server.make_url(path))
+
+    async def post(self, path: str, body: Any, token: str = "") -> tuple[int, Any]:
+        assert self.http is not None
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        async with self.http.post(self.url(path), json=body, headers=headers) as resp:
+            return resp.status, await resp.json(content_type=None)
+
+    def registration(self, labels: tuple[str, ...] = ()) -> str:
+        return self.store.create_registration_token(self.owner.id, labels, 3600)
+
+    async def register(self, name: str, labels: list[str], capacity: int = 2) -> tuple[str, str]:
+        status, body = await self.post(
+            REGISTER_PATH,
+            {
+                "registration_token": self.registration(),
+                "name": name,
+                "labels": labels,
+                "capacity": capacity,
+                "info": {"isolation": "container"},
+            },
+        )
+        assert status == 200, body
+        return body["runner_id"], body["runner_token"]
+
+    def crew(self, profile: str = "std") -> Crew:
+        crew = self.store.create_crew(
+            name="c", kind="team", owner_id=self.owner.id, profile_id=profile, max_per_owner=50
+        )
+        return self.store.update_crew(crew.id, desired="running")
+
+    def launch(self, crew: Crew) -> LaunchSpec:
+        async def never() -> str:
+            raise AssertionError("the runner backend must not mint a key")
+
+        profile = self.ctx.config.profile(crew.profile_id)
+        return LaunchSpec.build(self.ctx.config, crew, profile, never)
+
+
+@pytest.fixture(autouse=True)
+def _model_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PC_TEST_RUNNER_SECRET", MODEL_SECRET)
+
+
+async def test_a_registration_token_registers_one_runner_and_is_audited(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        token = world.registration(("site-a",))
+        body = {"registration_token": token, "name": "box-1", "labels": ["GPU"], "capacity": 3}
+        status, answer = await world.post(REGISTER_PATH, body)
+        assert status == 200
+        assert answer["runner_token"].startswith("pcr_")
+        assert answer["labels"] == ["gpu", "site-a"]
+        assert answer["capacity"] == 3
+        runner = world.store.runner_for_token(answer["runner_token"])
+        assert runner is not None and runner.name == "box-1"
+        status, again = await world.post(REGISTER_PATH, body)
+        assert status == 403 and again["error"]["code"] == "registration_refused"
+        actions = [e.action for e in world.store.audit_entries(limit=10)]
+        assert "runner.register" in actions and "runner.register_refused" in actions
+
+
+@pytest.mark.parametrize(
+    "change, code",
+    [
+        ({"name": "bad name"}, "invalid_name"),
+        ({"capacity": 0}, "invalid_capacity"),
+        ({"capacity": True}, "invalid_capacity"),
+        ({"labels": ["no spaces"]}, "invalid_labels"),
+        ({"registration_token": ""}, "invalid_request"),
+    ],
+)
+async def test_a_malformed_registration_is_refused(tmp_path: Path, change: dict, code: str) -> None:
+    async with World(tmp_path) as world:
+        body = {"registration_token": world.registration(), "name": "box", "capacity": 1}
+        body.update(change)
+        status, answer = await world.post(REGISTER_PATH, body)
+        assert status == 400 and answer["error"]["code"] == code
+
+
+async def test_bodies_are_bounded_and_the_poll_needs_a_runner_token(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        assert world.http is not None
+        async with world.http.post(world.url(REGISTER_PATH), data=b"x" * (300 * 1024)) as resp:
+            assert resp.status == 413
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token="pcr_nope")
+        assert status == 401
+        status, answer = await world.post(REPORT_PATH, {}, token="")
+        assert status == 401
+
+
+async def test_placement_picks_the_least_loaded_online_runner_with_the_labels(
+    tmp_path: Path,
+) -> None:
+    async with World(tmp_path) as world:
+        busy_id, _ = await world.register("a-busy", ["gpu"], capacity=2)
+        idle_id, _ = await world.register("b-idle", ["gpu"], capacity=2)
+        await world.register("c-nolabel", [], capacity=10)
+        stale_id, _ = await world.register("d-stale", ["gpu"], capacity=10)
+        world.store._run("UPDATE runners SET last_seen_at = ? WHERE id = ?", (0.0, stale_id))
+        # busy holds one Crew already.
+        held = world.crew()
+        world.store.update_crew(
+            held.id, sandbox={"backend": "runner", "runner_id": busy_id}, state="running"
+        )
+
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        assert report.state == base.SANDBOX_PROVISIONING
+        assert report.sandbox_ref["runner_id"] == idle_id
+        assert report.sandbox_ref["name"] == "kc-" + crew.id[2:]
+
+        # Both gpu runners full: nothing is placed, and the detail says what is missing.
+        world.store.update_crew(crew.id, sandbox=report.sandbox_ref, state="provisioning")
+        for runner_id in (busy_id, idle_id):
+            filler = world.crew()
+            world.store.update_crew(
+                filler.id, sandbox={"backend": "runner", "runner_id": runner_id}, state="running"
+            )
+        late = world.crew()
+        report = await world.backend.ensure_running(
+            late, world.ctx.config.profile("std"), world.launch(late)
+        )
+        assert report.state == base.SANDBOX_PROVISIONING and report.sandbox_ref is None
+        assert "gpu" in report.detail
+
+
+async def test_placement_is_sticky_and_a_queued_start_is_not_repeated(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        first_id, _ = await world.register("a", ["gpu"])
+        crew = world.crew()
+        profile = world.ctx.config.profile("std")
+        report = await world.backend.ensure_running(crew, profile, world.launch(crew))
+        crew = world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        await world.register("b", ["gpu"], capacity=50)
+        again = await world.backend.ensure_running(crew, profile, world.launch(crew))
+        assert again.state == base.SANDBOX_PROVISIONING
+        work = world.store.work_for_crew(crew.id)
+        assert len(work) == 1 and work[0].runner_id == first_id
+
+
+async def test_the_key_is_minted_at_claim_and_never_stored_in_the_work_table(
+    tmp_path: Path,
+) -> None:
+    async with World(tmp_path) as world:
+        runner_id, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        payload = world.store.work_for_crew(crew.id)[0].payload
+        assert payload["image"] == "ghcr.io/example/crew:1"
+        assert payload["isolation"] == "container"
+        assert payload["resources"] == {"cpu": "2", "memory": "4Gi", "disk": ""}
+        assert payload["env"]["PLAIN"] == "yes" and "MODEL_KEY" not in payload["env"]
+        assert base.ENV_KEY not in payload["env"]
+        assert world.store._one("SELECT 1 FROM crew_keys WHERE crew_id = ?", (crew.id,)) is None
+
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        assert status == 200
+        (item,) = answer["work"]
+        assert item["action"] == "start" and item["crew_id"] == crew.id
+        key = item["secrets"][base.ENV_KEY]
+        assert key.startswith("pck_")
+        assert item["secrets"]["MODEL_KEY"] == MODEL_SECRET
+        assert world.store.crew_for_key(key).id == crew.id
+        # Nothing on disk holds the key or the resolved secret.
+        world.store._db.execute("PRAGMA wal_checkpoint(FULL)")
+        raw = b"".join(p.read_bytes() for p in tmp_path.glob("state.db*"))
+        assert key.encode() not in raw and MODEL_SECRET.encode() not in raw
+        # A second poll does not deliver it again.
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        assert answer["work"] == []
+        assert "crew.key_delivered" in [e.action for e in world.store.audit_entries(limit=20)]
+        del runner_id
+
+
+async def test_a_start_for_a_crew_no_longer_wanted_is_dropped_at_claim(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        world.store.update_crew(crew.id, sandbox=report.sandbox_ref, desired="stopped")
+        status, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        assert answer["work"] == []
+        assert world.store._one("SELECT 1 FROM crew_keys WHERE crew_id = ?", (crew.id,)) is None
+
+
+async def test_the_long_poll_wakes_when_work_is_queued(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        world.api.long_poll_seconds = 30.0
+        poll = asyncio.ensure_future(world.post(POLL_PATH, {"wait": 30}, token=token))
+        crew = world.crew()
+        report = await world.backend.ensure_running(
+            crew, world.ctx.config.profile("std"), world.launch(crew)
+        )
+        world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        status, answer = await asyncio.wait_for(poll, timeout=10)
+        assert status == 200
+        assert [w["crew_id"] for w in answer["work"]] == [crew.id]
+
+
+async def test_reports_finish_work_and_drive_status(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        runner_id, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        profile = world.ctx.config.profile("std")
+        report = await world.backend.ensure_running(crew, profile, world.launch(crew))
+        crew = world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        assert (await world.backend.status(crew, profile)).state == base.SANDBOX_PROVISIONING
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        work_id = answer["work"][0]["id"]
+        observed = {crew.id: {"state": "running", "detail": ""}, "not-a-crew": {"state": "running"}}
+        status, done = await world.post(
+            REPORT_PATH,
+            {"results": [{"id": work_id, "ok": True, "detail": "started"}], "crews": observed},
+            token=token,
+        )
+        assert status == 200 and done["finished"] == 1
+        assert (await world.backend.status(crew, profile)).state == base.SANDBOX_RUNNING
+        assert "not-a-crew" not in world.store.runner(runner_id).info["crews"]
+
+        # Stop: queued once, done when the runner says so.
+        stopping = await world.backend.ensure_stopped(crew, profile)
+        assert stopping.state == base.SANDBOX_STOPPING
+        assert (await world.backend.ensure_stopped(crew, profile)).state == base.SANDBOX_STOPPING
+        assert [w.action for w in world.store.work_for_crew(crew.id)] == ["stop", "start"]
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        stop_id = answer["work"][0]["id"]
+        assert "secrets" not in answer["work"][0]
+        await world.post(
+            REPORT_PATH,
+            {"results": [{"id": stop_id, "ok": True}], "crews": {}},
+            token=token,
+        )
+        assert (await world.backend.ensure_stopped(crew, profile)).state == base.SANDBOX_STOPPED
+        assert (await world.backend.status(crew, profile)).state == base.SANDBOX_MISSING
+
+
+async def test_a_failed_start_is_reported_as_the_runners_reason(tmp_path: Path) -> None:
+    async with World(tmp_path) as world:
+        _, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        profile = world.ctx.config.profile("std")
+        report = await world.backend.ensure_running(crew, profile, world.launch(crew))
+        crew = world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        await world.post(
+            REPORT_PATH,
+            {"results": [{"id": answer["work"][0]["id"], "ok": False, "detail": "pull denied"}]},
+            token=token,
+        )
+        seen = await world.backend.status(crew, profile)
+        assert seen.state == base.SANDBOX_FAILED and seen.detail == "pull denied"
+        assert "runner.work_failed" in [e.action for e in world.store.audit_entries(limit=20)]
+
+
+async def test_an_offline_runner_holds_its_crews_and_destroy_queues_a_delete(
+    tmp_path: Path,
+) -> None:
+    async with World(tmp_path) as world:
+        runner_id, token = await world.register("a", ["gpu"])
+        crew = world.crew()
+        profile = world.ctx.config.profile("std")
+        report = await world.backend.ensure_running(crew, profile, world.launch(crew))
+        crew = world.store.update_crew(crew.id, sandbox=report.sandbox_ref)
+        _, answer = await world.post(POLL_PATH, {"wait": 0}, token=token)
+        await world.post(
+            REPORT_PATH,
+            {
+                "results": [{"id": answer["work"][0]["id"], "ok": True}],
+                "crews": {crew.id: {"state": "running"}},
+            },
+            token=token,
+        )
+        world.clock.now += 1000
+        seen = await world.backend.status(crew, profile)
+        assert seen.state == base.SANDBOX_STARTING and "offline" in seen.detail
+        await world.backend.destroy(crew, profile)
+        assert world.store.work_for_crew(crew.id)[0].action == "delete"
+        del runner_id

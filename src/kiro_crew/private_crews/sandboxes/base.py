@@ -1,0 +1,287 @@
+"""The launch contract every sandbox backend implements.
+
+A backend starts one thing for a Crew: a container or VM that runs
+``kirocrew private-crews join`` with the environment :func:`launch_env` builds
+(the table in ``docs/system-specs/modules/private-crews.md`` section 4). The
+reconciler (:mod:`~kiro_crew.private_crews.sandboxes.orchestrator`) talks to a
+backend only through :class:`SandboxBackend`, so the three backends are
+interchangeable and each is tested against a fake of its own API.
+
+Two rules every backend keeps:
+
+* **The crew key is minted at delivery.** :class:`LaunchSpec` carries the public
+  part of the environment and a :meth:`LaunchSpec.secrets` call that rotates the
+  key (and resolves the profile's secret references) at the moment the backend
+  hands them to the sandbox, so no key is ever stored in plain text, and a key
+  minted for a launch that never happened stops nothing that runs.
+* **Only names this server minted are touched.** A sandbox is named
+  :func:`sandbox_name` of its Crew id, checked by :func:`checked_name` before any
+  API call, so a backend never acts on a resource it did not create.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Mapping, Optional, Protocol, runtime_checkable
+from urllib.parse import urlsplit
+
+from kiro_crew.private_crews.config import ConfigError, SandboxProfile, ServerConfig, resolve_secret
+from kiro_crew.private_crews.ids import CREW_ID_RE
+from kiro_crew.private_crews.store import KIND_TEAM, Crew
+from kiro_crew.relay_client.protocol import is_loopback_host
+
+# -- the launch environment (spec section 4) -----------------------------------------------
+
+ENV_URL = "KIROCREW_PRIVATE_CREWS_URL"
+ENV_KEY = "KIROCREW_PRIVATE_CREWS_KEY"
+ENV_KIND = "KIROCREW_PRIVATE_CREWS_KIND"
+ENV_LEASE_HOSTS = "KIROCREW_RELAY_LEASE_HOSTS"
+ENV_SHARED_CREW_PREVIEW = "KIROCREW_SHARED_CREW_PREVIEW"
+ENV_HOME = "KIROCREW_HOME"
+
+#: The Crew image's own user and home (``deploy/private-crews/Dockerfile.crew``):
+#: the persistent volume is mounted at the home, so the data home, kiro-cli's
+#: sign-in and the agent's workspaces all survive a restart.
+CONTAINER_HOME = "/home/kirocrew"
+CONTAINER_DATA_HOME = CONTAINER_HOME + "/.kiro/crew"
+
+#: Labels on every resource a backend creates, so an operator (and the backend
+#: itself) can tell this server's sandboxes from anything else in the namespace.
+MANAGED_BY_LABEL = "app.kubernetes.io/managed-by"
+MANAGED_BY = "kirocrew-private-crews"
+CREW_LABEL = "kirocrew.dev/crew"
+
+# -- what a backend reports -----------------------------------------------------------------
+
+#: No sandbox exists for the Crew.
+SANDBOX_MISSING = "missing"
+#: The sandbox is being created (scheduling, pulling, queued on a runner).
+SANDBOX_PROVISIONING = "provisioning"
+#: The sandbox runs and its Crew is starting.
+SANDBOX_STARTING = "starting"
+#: The sandbox runs.
+SANDBOX_RUNNING = "running"
+#: The sandbox is being stopped.
+SANDBOX_STOPPING = "stopping"
+#: The sandbox exists but does not run (a stopped container, a paused VM, a kept
+#: volume with no pod); its storage is kept.
+SANDBOX_STOPPED = "stopped"
+#: The sandbox cannot run as it is; ``detail`` says why.
+SANDBOX_FAILED = "failed"
+SANDBOX_STATES = (
+    SANDBOX_MISSING,
+    SANDBOX_PROVISIONING,
+    SANDBOX_STARTING,
+    SANDBOX_RUNNING,
+    SANDBOX_STOPPING,
+    SANDBOX_STOPPED,
+    SANDBOX_FAILED,
+)
+#: The states in which the sandbox is up or on its way up.
+SANDBOX_UP = (SANDBOX_PROVISIONING, SANDBOX_STARTING, SANDBOX_RUNNING)
+#: The states in which nothing of the sandbox runs.
+SANDBOX_DOWN = (SANDBOX_MISSING, SANDBOX_STOPPED)
+
+#: The longest ``detail`` kept: it is shown to the Crew's owner as is.
+DETAIL_MAX_CHARS = 300
+
+_NAME_RE = re.compile(r"kc-[a-z2-7]{20}")
+_SECRET_REF_RE = re.compile(r"(env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:/.{1,1023})")
+
+
+class SandboxError(Exception):
+    """A backend call that failed; the message is safe to show and never holds a secret."""
+
+
+def short_detail(text: object) -> str:
+    """``text`` as one printable line of at most :data:`DETAIL_MAX_CHARS` characters."""
+    flat = " ".join(str(text).split())
+    flat = "".join(c for c in flat if c.isprintable())
+    if len(flat) > DETAIL_MAX_CHARS:
+        flat = flat[: DETAIL_MAX_CHARS - 1] + "…"
+    return flat
+
+
+@dataclass(frozen=True)
+class SandboxReport:
+    """What a backend saw or did: one of :data:`SANDBOX_STATES` and why."""
+
+    state: str
+    detail: str = ""
+    #: What the backend needs to find the sandbox again, stored on the Crew
+    #: (``Crew.sandbox``). Never a secret. ``None`` leaves the stored one as is.
+    sandbox_ref: Optional[dict[str, Any]] = None
+
+    def __post_init__(self) -> None:
+        if self.state not in SANDBOX_STATES:
+            raise ValueError(f"not a sandbox state: {self.state}")
+        object.__setattr__(self, "detail", short_detail(self.detail))
+
+
+def sandbox_name(crew_id: str) -> str:
+    """The name of every resource of ``crew_id``'s sandbox: ``kc-`` plus the id's tail.
+
+    Deterministic, so a backend finds its own resources again after a restart
+    without a lookup by anything else, and a valid DNS-1123 label, container
+    name and E2B metadata value alike.
+    """
+    if not CREW_ID_RE.fullmatch(crew_id):
+        raise SandboxError("not a Crew id")
+    return checked_name("kc-" + crew_id[2:])
+
+
+def checked_name(name: str) -> str:
+    """``name`` if it is one :func:`sandbox_name` mints; else :class:`SandboxError`."""
+    if not isinstance(name, str) or not _NAME_RE.fullmatch(name):
+        raise SandboxError("refusing to act on a sandbox name this server did not mint")
+    return name
+
+
+def is_secret_reference(value: str) -> bool:
+    return bool(_SECRET_REF_RE.fullmatch(value))
+
+
+def launch_env(
+    config: ServerConfig,
+    crew: Crew,
+    crew_key: str,
+    profile: SandboxProfile,
+    *,
+    data_home: str = CONTAINER_DATA_HOME,
+    resolve: Callable[[str], str] = resolve_secret,
+) -> dict[str, str]:
+    """The whole launch environment of spec section 4 plus the profile's ``env``.
+
+    ``crew_key`` empty leaves the key out, and a profile value that is a secret
+    reference is then left out too: that is the public part a runner's work
+    queue may hold (:func:`public_launch_env`). With the key, every reference
+    is resolved through ``resolve`` (:func:`~kiro_crew.private_crews.config.resolve_secret`).
+    The contract's own variables are set last, so a profile can never override
+    them (the config reader refuses such a profile anyway).
+    """
+    env: dict[str, str] = {}
+    for key, value in profile.env.items():
+        if is_secret_reference(value):
+            if crew_key:
+                env[key] = resolve(value)
+        else:
+            env[key] = value
+    host = urlsplit(config.public_url).hostname or ""
+    env[ENV_URL] = config.public_url
+    env[ENV_KIND] = crew.kind
+    env[ENV_HOME] = data_home
+    if host and not is_loopback_host(host):
+        env[ENV_LEASE_HOSTS] = host
+    if crew.kind == KIND_TEAM:
+        env[ENV_SHARED_CREW_PREVIEW] = "1"
+    if crew_key:
+        env[ENV_KEY] = crew_key
+    return env
+
+
+def public_launch_env(
+    config: ServerConfig, crew: Crew, profile: SandboxProfile, *, data_home: str
+) -> dict[str, str]:
+    """:func:`launch_env` without the key or any resolved secret: safe to store."""
+    return launch_env(config, crew, "", profile, data_home=data_home)
+
+
+def secret_launch_env(profile: SandboxProfile, crew_key: str) -> dict[str, str]:
+    """The secret part alone: the crew key and every resolved profile reference."""
+    env = {k: resolve_secret(v) for k, v in profile.env.items() if is_secret_reference(v)}
+    env[ENV_KEY] = crew_key
+    return env
+
+
+class _Secrets:
+    """The secret half of a launch, minted on first use; ``repr`` never shows it."""
+
+    def __init__(self, mint: Callable[[], Awaitable[str]], profile: SandboxProfile) -> None:
+        self._mint = mint
+        self._profile = profile
+
+    def __repr__(self) -> str:
+        return "<launch secrets>"
+
+    async def __call__(self) -> dict[str, str]:
+        key = await self._mint()
+        try:
+            return secret_launch_env(self._profile, key)
+        except ConfigError as exc:
+            raise SandboxError(str(exc)) from None
+
+
+@dataclass(frozen=True)
+class LaunchSpec:
+    """Everything one start of a Crew's sandbox needs.
+
+    ``env`` is the public part of the launch environment, with ``KIROCREW_HOME``
+    set for a container image (a backend whose sandbox has another home builds its
+    own with :func:`public_launch_env`). :meth:`secrets` mints the crew key and
+    resolves the profile's secret references; call it at the moment of delivery,
+    once per launch.
+    """
+
+    crew_id: str
+    kind: str
+    image: str
+    cpu: str
+    memory: str
+    disk: str
+    env: Mapping[str, str] = field(repr=False)
+    _secrets: Callable[[], Awaitable[dict[str, str]]] = field(repr=False)
+
+    async def secrets(self) -> dict[str, str]:
+        return await self._secrets()
+
+    @classmethod
+    def build(
+        cls,
+        config: ServerConfig,
+        crew: Crew,
+        profile: SandboxProfile,
+        mint_key: Callable[[], Awaitable[str]],
+    ) -> "LaunchSpec":
+        return cls(
+            crew_id=crew.id,
+            kind=crew.kind,
+            image=profile.image,
+            cpu=profile.cpu,
+            memory=profile.memory,
+            disk=profile.disk,
+            env=public_launch_env(config, crew, profile, data_home=CONTAINER_DATA_HOME),
+            _secrets=_Secrets(mint_key, profile),
+        )
+
+
+@runtime_checkable
+class SandboxBackend(Protocol):
+    """One way of running Crews. Every method is idempotent; see the module docstring."""
+
+    name: str
+
+    async def ensure_running(
+        self, crew: Crew, profile: SandboxProfile, launch: LaunchSpec
+    ) -> SandboxReport:
+        """Create or resume the Crew's sandbox unless it is up; what it did."""
+        ...
+
+    async def ensure_stopped(self, crew: Crew, profile: SandboxProfile) -> SandboxReport:
+        """Stop the Crew's sandbox and keep its storage."""
+        ...
+
+    async def destroy(self, crew: Crew, profile: SandboxProfile) -> None:
+        """Remove the Crew's sandbox and its storage. Nothing there is not an error."""
+        ...
+
+    async def status(self, crew: Crew, profile: SandboxProfile) -> SandboxReport:
+        """What the backend sees of the Crew's sandbox now."""
+        ...
+
+
+@runtime_checkable
+class KeepaliveBackend(Protocol):
+    """A backend whose sandboxes end on their own unless told the Crew is in use."""
+
+    async def keepalive(self, crew: Crew, profile: SandboxProfile) -> None: ...
