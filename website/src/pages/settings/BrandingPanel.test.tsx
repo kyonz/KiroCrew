@@ -71,6 +71,15 @@ afterEach(() => { cleanup(); qc?.clear() })
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement
 
 describe('BrandingPanel', () => {
+  it('leaves the gaps between sections to SettingsSection', async () => {
+    // A flex gap on the panel added 16px between each heading, its line and
+    // its box, twice what every other Settings tab draws.
+    mount()
+    const panel = await screen.findByTestId('branding-panel')
+    expect(panel.className).not.toMatch(/\bgap-/)
+    expect(panel).not.toHaveClass('flex')
+  })
+
   it('tells a teammate the tab is the owner’s and reads nothing', async () => {
     ownerOk = false
     let read = false

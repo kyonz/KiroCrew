@@ -5,7 +5,7 @@ import { ApiError } from '../../api/apiError'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
 import { Btn, Checkbox, ContentSkeleton, SendBtn } from '../../components/ui'
-import { SettingsCard, SettingsField, SettingsInput, SettingsSection, SettingsToggle } from '../../components/settings'
+import { SETTINGS_CONTENT_MAX_W, SettingsCard, SettingsField, SettingsInput, SettingsSection, SettingsToggle } from '../../components/settings'
 import { useViewerIsNotOwner } from '../../hooks/sharedCrew/useSharedCrew'
 import { UPSTREAM_PRODUCT_NAME } from '../../i18n'
 import { fmtBytes } from '../../i18n/format'
@@ -143,9 +143,12 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
   }
 
   return (
-    <div className="flex flex-col gap-4" data-testid="branding-panel">
+    // A plain block, as every Settings tab is: `SettingsSection` owns the gaps
+    // between its heading, its line and its box, and a flex gap here would add
+    // 16px to each of them.
+    <div data-testid="branding-panel">
       {managed.size > 0 && (
-        <StatusNotice tone="info" testId="branding-managed" message={i18nT('pages.settings.brandingPanel.managed_notice')} />
+        <StatusNotice tone="info" testId="branding-managed" message={i18nT('pages.settings.brandingPanel.managed_notice')} className={`mb-2 ${SETTINGS_CONTENT_MAX_W}`} />
       )}
       <SettingsSection title={i18nT('pages.settings.brandingPanel.identity_section')} description={i18nT('pages.settings.brandingPanel.identity_description')}>
         <SettingsCard>
@@ -243,6 +246,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           message={saveNow.error instanceof Error ? saveNow.error.message : i18nT('pages.settings.brandingPanel.save_failed')}
           report={reportForError(saveNow.error)}
           testId="branding-switch-error"
+          className={`mt-4 ${SETTINGS_CONTENT_MAX_W}`}
         />
       )}
 
