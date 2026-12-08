@@ -80,6 +80,18 @@ from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_KNOWN,
 )
+from kiro_crew.agent_sdk.host_auth_sign_in import (
+    ANTHROPIC_API_KEY_ENV,
+    KIRO_API_KEY_ENV,
+    REMOTE_SIGN_IN_HARNESS_KEY,
+    REMOTE_SIGN_IN_KIRO_DEVICE,
+    REMOTE_SIGN_IN_LIMITED_TOKEN,
+    REMOTE_SIGN_IN_METHODS,
+    REMOTE_SIGN_IN_SERVER_KEY,
+    REMOTE_SIGN_IN_TERMINAL,
+    LimitedTokenSignIn,
+    check_remote_sign_in,
+)
 from kiro_crew.kiro_cli_bundle import KIRO_CLI_LOGIN_COMMAND, spawn_login_command
 
 # ── Where a harness's entitlement comes from ──
@@ -132,53 +144,6 @@ ENTITLEMENT_SOURCES: FrozenSet[str] = frozenset(
         ENTITLEMENT_HOST_IDENTITY_STORE,
         ENTITLEMENT_OWN_CREDENTIAL_FILE,
         ENTITLEMENT_HOST_VAULT,
-    }
-)
-
-# ── How a person signs a harness in from a browser on ANOTHER machine ──
-# A Crew hosted for people elsewhere (a Private Shared Crews sandbox reached through
-# the relay) is never on the machine of the person who signs it in, so a sign-in
-# that needs a browser on the Crew's own machine, or a loopback callback, cannot
-# finish there. These name the sign-ins that can; ``kiro_crew.hosted_sign_in``
-# decides which of them a given hosted Crew offers.
-
-#: Kiro Crew's own Kiro sign-in card, on its device-code transport: the person
-#: opens the verification page on their own device and approves the code.
-REMOTE_SIGN_IN_KIRO_DEVICE = "kiro_device"
-#: A credential the harness reads from its environment, delivered to the Crew by
-#: whoever hosts it (a Private Shared Crews ``run_as``), so nobody signs in inside
-#: the Crew at all. Which variables count is the harness's own
-#: :attr:`AgentAuthDeclaration.server_credential_env`.
-REMOTE_SIGN_IN_SERVER_KEY = "server_key"
-#: A provider key typed into the harness's own card in Settings > Agent Harness,
-#: kept in the Crew's secret vault and handed to the harness at spawn.
-REMOTE_SIGN_IN_HARNESS_KEY = "harness_key"
-#: The harness's own command-line sign-in, run in the dashboard's Terminal, whose
-#: flow ends without a browser on the Crew's machine: a device code, a code pasted
-#: back into the terminal, or a key typed at its prompt.
-REMOTE_SIGN_IN_TERMINAL = "terminal"
-
-#: The model credentials a host can deliver, by the variable each harness reads.
-KIRO_API_KEY_ENV = "KIRO_API_KEY"
-ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
-
-
-def _is_env_name(name: str) -> bool:
-    """A portable environment variable name, checked without ``re`` (see the import gate)."""
-    return (
-        0 < len(name) <= 128
-        and name.isascii()
-        and not name[0].isdigit()
-        and all(c.isalnum() or c == "_" for c in name)
-    )
-
-
-REMOTE_SIGN_IN_METHODS: FrozenSet[str] = frozenset(
-    {
-        REMOTE_SIGN_IN_KIRO_DEVICE,
-        REMOTE_SIGN_IN_SERVER_KEY,
-        REMOTE_SIGN_IN_HARNESS_KEY,
-        REMOTE_SIGN_IN_TERMINAL,
     }
 )
 
@@ -346,6 +311,10 @@ class AgentAuthDeclaration:
     #: :attr:`remote_sign_in` names :data:`REMOTE_SIGN_IN_SERVER_KEY`.
     server_credential_env: Tuple[str, ...] = ()
 
+    #: How the harness takes a :data:`REMOTE_SIGN_IN_LIMITED_TOKEN` sign-in, set
+    #: exactly when :attr:`remote_sign_in` names it.
+    limited_token: Optional[LimitedTokenSignIn] = None
+
     # There is deliberately NO field for re-exposing a file the mask hides.
     #
     # A re-exposure is an EDIT to the mask, and the rule this class exists to
@@ -376,26 +345,9 @@ class AgentAuthDeclaration:
             raise ValueError(f"{self.backend!r} declares no sign-in remedy")
         if not self.signed_out_message.strip():
             raise ValueError(f"{self.backend!r} declares no signed-out message")
-        unknown_methods = tuple(m for m in self.remote_sign_in if m not in REMOTE_SIGN_IN_METHODS)
-        if unknown_methods:
-            raise ValueError(
-                f"{self.backend!r} declares unknown remote sign-in method(s) "
-                f"{unknown_methods!r}; known: {sorted(REMOTE_SIGN_IN_METHODS)}"
-            )
-        delivers = REMOTE_SIGN_IN_SERVER_KEY in self.remote_sign_in
-        if delivers != bool(self.server_credential_env):
-            # Either half alone is a lie: a server_key sign-in with no variable can
-            # never be offered, and a variable with no server_key sign-in would be
-            # delivered to a Crew that still shows the harness as unavailable.
-            raise ValueError(
-                f"{self.backend!r} must declare server_credential_env exactly when its "
-                f"remote sign-ins include {REMOTE_SIGN_IN_SERVER_KEY!r}"
-            )
-        bad_env = tuple(name for name in self.server_credential_env if not _is_env_name(name))
-        if bad_env:
-            raise ValueError(
-                f"{self.backend!r} declares invalid server credential variable(s) {bad_env!r}"
-            )
+        check_remote_sign_in(
+            self.backend, self.remote_sign_in, self.server_credential_env, self.limited_token
+        )
         if self.signed_out_signature and not self.signed_out_signature.strip():
             # A blank phrase is a substring of every error, so it would make every
             # failure of this harness terminal and hide its real cause.
@@ -677,8 +629,23 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # "In non-interactive mode (-p), the key is always used when present").
         # ``claude``'s ``/login`` prints the sign-in address and takes the code the page
         # shows pasted back when no browser opens on its machine.
-        remote_sign_in=(REMOTE_SIGN_IN_SERVER_KEY, REMOTE_SIGN_IN_TERMINAL),
+        # ``claude setup-token`` runs the same browser authorization as ``/login``,
+        # takes the code pasted back, prints a one-year token limited to inference
+        # (no claude.ai connectors, no Remote Control) and saves it nowhere; Claude
+        # Code reads it from ``CLAUDE_CODE_OAUTH_TOKEN``, below the two variables
+        # named here and ``apiKeyHelper``, above any stored ``/login``.
+        remote_sign_in=(
+            REMOTE_SIGN_IN_SERVER_KEY,
+            REMOTE_SIGN_IN_LIMITED_TOKEN,
+            REMOTE_SIGN_IN_TERMINAL,
+        ),
         server_credential_env=(ANTHROPIC_API_KEY_ENV,),
+        limited_token=LimitedTokenSignIn(
+            env="CLAUDE_CODE_OAUTH_TOKEN",
+            command=("claude", "setup-token"),
+            token_prefix="sk-ant-oat",
+            outranked_by=("ANTHROPIC_AUTH_TOKEN", ANTHROPIC_API_KEY_ENV),
+        ),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_OPENCODE,
@@ -1578,6 +1545,13 @@ __all__ = [
     "UNKNOWN_AGENT_AUTH",
     "ANTHROPIC_API_KEY_ENV",
     "KIRO_API_KEY_ENV",
+    "LimitedTokenSignIn",
+    "REMOTE_SIGN_IN_HARNESS_KEY",
+    "REMOTE_SIGN_IN_KIRO_DEVICE",
+    "REMOTE_SIGN_IN_LIMITED_TOKEN",
+    "REMOTE_SIGN_IN_METHODS",
+    "REMOTE_SIGN_IN_SERVER_KEY",
+    "REMOTE_SIGN_IN_TERMINAL",
     "backends_retired_by_host_logout",
     "credential_leaves",
     "declaration_for",

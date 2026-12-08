@@ -1362,6 +1362,22 @@ Crew-owned directory from the user's `~/.claude`, keeping credentials and models
 while stripping inherited `permissions` that would pre-approve past Crew's gate)
 is **not implemented here** — see the known gap below.
 
+**A hosted Crew's limited login.** On a Crew a Private Shared Crews server hosts,
+both launches (`ClaudeLaunch` and the shared runtime) end `apply_spawn_env` with
+`hosted_limited_token.apply_spawn_env`, which sets `CLAUDE_CODE_OAUTH_TOKEN` from
+the Crew's vault when its owner made a limited login (`claude setup-token`'s
+inference-only token, [private-crews](private-crews.md), "The owner's limited
+Claude Code login"). The variable is in the forwarded `CLAUDE_CODE_*` namespace, and
+Claude Code puts it below `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` and
+`apiKeyHelper`, above any stored `/login`; the launch never sets the two variables
+(`LimitedTokenSignIn.outranked_by`), and never passes `--bare`, which ignores it.
+Both `resolve_spawn`s also await `_refuse_unsigned_team_crew`: on a hosted team
+Crew with none of those credentials (no limited token, no service account key, no
+operator-set variable), the launch fails with
+`hosted_limited_token.TEAM_SPAWN_REFUSAL` rather than fall back to a full `/login`
+stored under the Crew's home, whose claude.ai connectors and Remote Control every
+teammate's chat would reach.
+
 ### Native subagents (the Agent tool)
 
 Claude Code runs a subagent for its Agent (Task) tool inside the session's own

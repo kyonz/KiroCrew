@@ -420,6 +420,24 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # one, write-only, under a harness-owned vault name.
     ("GET", "/api/harness-keys"): RouteAccess("harness_keys.list", UNSTABLE),
     ("POST", "/api/harness-keys"): RouteAccess("harness_keys.set", UNSTABLE),
+    ("GET", "/api/harness-limited-login/{backend}"): RouteAccess(
+        "harness_limited_login.read", UNSTABLE
+    ),
+    ("DELETE", "/api/harness-limited-login/{backend}"): RouteAccess(
+        "harness_limited_login.sign_out", UNSTABLE
+    ),
+    ("POST", "/api/harness-limited-login/{backend}/start"): RouteAccess(
+        "harness_limited_login.start", UNSTABLE
+    ),
+    ("POST", "/api/harness-limited-login/{backend}/code"): RouteAccess(
+        "harness_limited_login.code", UNSTABLE
+    ),
+    ("POST", "/api/harness-limited-login/{backend}/token"): RouteAccess(
+        "harness_limited_login.token", UNSTABLE
+    ),
+    ("POST", "/api/harness-limited-login/{backend}/cancel"): RouteAccess(
+        "harness_limited_login.cancel", UNSTABLE
+    ),
     # Branding (white_label/routes.py). Owner dashboard only: read and partially
     # update dashboard.white_label through the locked config write.
     ("GET", "/api/white-label"): RouteAccess("white_label.read", UNSTABLE),

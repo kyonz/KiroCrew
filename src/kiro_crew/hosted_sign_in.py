@@ -26,6 +26,9 @@ questions for such a Crew, and nothing for any other:
                  has no Terminal over the relay: everyone the relay delivers to
                  it is a teammate, and the Terminal stays the machine owner's
                  (``shared_crew.teammate_access``)
+  ``limited_token`` the Crew does not run on a service account: its owner mints
+                 a token the harness's vendor limits to running the model, from
+                 Settings > Agent Harness (``hosted_limited_token``)
   ============== =============================================================
 
   A harness none of whose methods is offered is **not available** on this Crew:
@@ -33,9 +36,11 @@ questions for such a Crew, and nothing for any other:
   select it (:func:`selection_refusal`). An owner's own sign-in of a harness that
   signs in from a terminal is never offered on a team Crew: the Terminal stays
   the machine owner's there, and a credential in the Crew's environment would be
-  readable by every teammate's agent. Such a harness reaches a team Crew only
-  through a key the server delivers, which only a service account carries
-  (``private_crews.run_as``).
+  readable by every teammate's agent. Such a harness reaches a team Crew through
+  a key the server delivers, which only a service account carries
+  (``private_crews.run_as``), or through the owner's ``limited_token``, which
+  every teammate's agent can read too but which its vendor limits to running
+  the model; the owner confirms that warning before minting one.
 * **Who may sign it in** (:func:`sign_in_refusal`). The Crew's owner, and only
   them: on a personal Crew the relay admits nobody else, and on a team Crew the
   owner is told apart from the teammates by the relay user ID the launch names
@@ -60,6 +65,7 @@ from urllib.parse import urlsplit
 from kiro_crew.agent_sdk.host_auth import (
     REMOTE_SIGN_IN_HARNESS_KEY,
     REMOTE_SIGN_IN_KIRO_DEVICE,
+    REMOTE_SIGN_IN_LIMITED_TOKEN,
     REMOTE_SIGN_IN_SERVER_KEY,
     REMOTE_SIGN_IN_TERMINAL,
     declaration_for,
@@ -165,6 +171,9 @@ def offered_methods(backend: str, host: Hosting, *, terminal_on: bool) -> Tuple[
         ),
         REMOTE_SIGN_IN_HARNESS_KEY: True,
         REMOTE_SIGN_IN_TERMINAL: host.personal and terminal_on,
+        # A service account's Crew runs on the organization's credentials, never
+        # on a token of one person's account.
+        REMOTE_SIGN_IN_LIMITED_TOKEN: not host.service_account,
     }
     return tuple(m for m in declaration.remote_sign_in if offered.get(m, False))
 

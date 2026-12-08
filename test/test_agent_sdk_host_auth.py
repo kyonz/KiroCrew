@@ -59,9 +59,17 @@ _ALLOWED_STDLIB = frozenset(
 )
 
 #: The only in-tree imports allowed here, each itself a stdlib-only leaf: the module
-#: that supplies the backend ids this table is keyed by, and the one that composes
-#: the kiro-cli sign-in command its remedy text names.
-_ALLOWED_IN_TREE = frozenset({"kiro_crew.agent_sdk.backends", "kiro_crew.kiro_cli_bundle"})
+#: that supplies the backend ids this table is keyed by, the one that composes
+#: the kiro-cli sign-in command its remedy text names, and the one that names the
+#: remote sign-in methods and checks a declaration's.
+_ALLOWED_IN_TREE = frozenset(
+    {
+        "kiro_crew.agent_sdk.backends",
+        "kiro_crew.agent_sdk.host_auth_sign_in",
+        "kiro_crew.kiro_cli_bundle",
+    }
+)
+HOST_AUTH_SIGN_IN_PY = SRC / "kiro_crew" / "agent_sdk" / "host_auth_sign_in.py"
 
 #: Stdlib modules the sign-in-command leaf may import. Kept apart from the table's
 #: own list so that list does not widen to cover what only the leaf needs.
@@ -1019,6 +1027,13 @@ def test_the_sign_in_command_leaf_imports_only_the_stdlib() -> None:
     imports = _module_scope_imports(ast.parse(KIRO_CLI_BUNDLE_PY.read_text(encoding="utf-8")))
     assert imports, "parsed no module-scope imports; the gate would pass vacuously"
     assert sorted(name for name in imports if name not in _ALLOWED_BUNDLE_STDLIB) == []
+
+
+def test_the_remote_sign_in_leaf_imports_only_the_stdlib() -> None:
+    """Imported by the table at module scope too, so held to the table's own rule."""
+    imports = _module_scope_imports(ast.parse(HOST_AUTH_SIGN_IN_PY.read_text(encoding="utf-8")))
+    assert imports, "parsed no module-scope imports; the gate would pass vacuously"
+    assert sorted(name for name in imports if name not in _ALLOWED_STDLIB) == []
 
 
 @pytest.mark.parametrize("blank", ["", "   ", "\n\t"])

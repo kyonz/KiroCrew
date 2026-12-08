@@ -214,7 +214,8 @@ async def test_an_owner_run_team_crew_never_gets_an_anthropic_key(tmp_path: Path
     host = hosted_sign_in.hosting(_gateway_env(launch, secrets))
     assert host is not None
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, host, terminal_on=True)
-    assert row["reason"] == hosted_sign_in.REASON_NEEDS_SERVICE_ACCOUNT
+    # Only the owner's own limited login, which the server never delivers.
+    assert row["methods"] == ["limited_token"]
 
 
 @pytest.mark.asyncio

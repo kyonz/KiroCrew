@@ -50,7 +50,10 @@ CODE_INVALID_NAME = "invalid_harness_key_name"
 CODE_INVALID_VALUE = "invalid_harness_key_value"
 
 
-async def _audit(request: web.Request, operation: str, outcome: str, error: str = "") -> None:
+async def audit_request(
+    request: web.Request, operation: str, outcome: str, error: str = ""
+) -> None:
+    """Audit one harness sign-in request: who, what, how it ended. Never a value."""
     from kiro_crew.sel import sel
 
     caller = str(request.get("user") or "anonymous")
@@ -76,7 +79,7 @@ async def _refuse(request: web.Request, operation: str) -> web.Response | None:
 
     if may_manage_sign_in(request):
         return None
-    await _audit(request, operation, "denied", CODE_NOT_ALLOWED)
+    await audit_request(request, operation, "denied", CODE_NOT_ALLOWED)
     return web.json_response(
         {
             "error": "Only this Crew's owner can store an agent harness key.",
@@ -147,11 +150,11 @@ async def api_harness_keys_set(request: web.Request) -> web.Response:
         await SecretVault(config_dir()).set(name, value)
     except OSError as exc:
         logger.warning("harness key %s not stored: %s", name, exc)
-        await _audit(request, "harness_keys.set", "failed", "vault_write_failed")
+        await audit_request(request, "harness_keys.set", "failed", "vault_write_failed")
         return web.json_response(
             {"error": "Could not save to the vault.", "code": "vault_write_failed"}, status=500
         )
-    await _audit(request, "harness_keys.set", "success")
+    await audit_request(request, "harness_keys.set", "success")
     return web.json_response({"ok": True, "name": name})
 
 

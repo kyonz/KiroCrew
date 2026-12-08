@@ -167,19 +167,27 @@ variable no harness declares is delivered as before and signs nothing in. An
 account may carry only `ANTHROPIC_API_KEY`; a Crew on it then has no Kiro identity
 (nobody signs in to Kiro on a service account), so it runs Claude Code.
 
-**Claude Code on a team Crew.** Claude Code signs in through its own login
-(`/login`), which on a hosted Crew finishes only in the Crew's Terminal, and a team
-Crew has none over the relay. The owner's personal Claude login is never offered on
-a team Crew, and the server never delivers one: a login made there would sit in the
-Crew's home, and Claude Code's credential reaches every agent process a teammate's
-chat starts, so every teammate would work on, and could copy, a credential that is
-the owner's own and outlives their access. That is the reason team Crews stopped
-getting the owner's Kiro key, and the same reason holds here. The way in is an
-organization key: an admin adds an Anthropic API key to a service account, the
-launch delivers it as `ANTHROPIC_API_KEY` in the secret half of a Crew that runs
-on that account (never an owner-run one, and never from a profile), and Claude Code
-run through its Agent SDK uses it with no sign-in and no approval prompt, ahead of
-any stored login.
+**Claude Code on a team Crew.** Claude Code's full login (`/login`) finishes on a
+hosted Crew only in the Crew's Terminal, and a team Crew has none over the relay.
+The owner's full Claude login is never offered on a team Crew, and the server never
+delivers one: a login made there would sit in the Crew's home, and Claude Code's
+credential reaches every agent process a teammate's chat starts, so every teammate
+would work on, and could copy, a credential that is the owner's own, carries their
+claude.ai connectors and Remote Control, and outlives their access. That is the
+reason team Crews stopped getting the owner's Kiro key, and the same reason holds
+here. There are two ways in:
+
+- **An organization key.** An admin adds an Anthropic API key to a service account,
+  the launch delivers it as `ANTHROPIC_API_KEY` in the secret half of a Crew that
+  runs on that account (never an owner-run one, and never from a profile), and
+  Claude Code run through its Agent SDK uses it with no sign-in and no approval
+  prompt, ahead of any stored login.
+- **The owner's limited login** (below), on a Crew that does not run on a service
+  account: a token Claude's own `claude setup-token` mints, which Claude limits to
+  inference.
+
+Either way a team Crew never starts Claude Code on a stored full login
+(`hosted_limited_token.spawn_refusal`, [claude-code-provider](claude-code-provider.md)).
 
 A member's own key is write-only: sealed (`secret_box`, context
 `member-kiro-key:<member id>`, so a copy moved to another member's row does not
@@ -237,13 +245,14 @@ its hosting allows. A Crew knows it is hosted from its launch contract
 | `server_key` | nothing: the launch delivers the harness's own credential (`run_as`), one of its `server_credential_env` variables: `KIRO_API_KEY`, or `ANTHROPIC_API_KEY` for Claude Code | the launch carried one of that harness's variables |
 | `harness_key` | types the provider key into the harness's card in Settings > Agent Harness | always |
 | `terminal` | runs the harness's own command-line sign-in in the dashboard's Terminal, ending on a device code, a pasted code or a key prompt | a personal Crew whose Terminal is on (a team Crew has no Terminal over the relay: every relayed person is a teammate) |
+| `limited_token` | the owner's harness card in Settings > Agent Harness runs the harness's token command, the owner approves it in their own browser and pastes back the code, or pastes a token they minted on their own machine (below) | the Crew does not run on a service account; only its owner signs in |
 
 | Harness | Remote sign-ins | On a hosted Crew |
 |---|---|---|
 | KAS (Kiro Crew's engine) | `kiro_device` (Builder ID, company SSO, Google, GitHub), `server_key` | supported; on a service-account Crew only with the server's key |
 | Kiro CLI | `server_key`, `terminal` (`kiro-cli login --use-device-flow`) | with the server's key, or on a personal Crew with the Terminal |
 | Strands, DeepSeek Harness | `harness_key` | supported |
-| Claude Code | `server_key` (`ANTHROPIC_API_KEY` from a service account), `terminal` (`claude` `/login` with a pasted code) | personal Crew with the Terminal on; any Crew, team Crews included, that runs on a service account carrying an Anthropic API key. Never the owner's own login on a team Crew (above) |
+| Claude Code | `server_key` (`ANTHROPIC_API_KEY` from a service account), `limited_token` (`claude setup-token`, delivered as `CLAUDE_CODE_OAUTH_TOKEN`), `terminal` (`claude` `/login` with a pasted code) | any Crew on its owner, team Crews included, through the owner's limited login; a personal Crew with the Terminal on through `/login` too; any Crew on a service account carrying an Anthropic API key. Never the owner's full login on a team Crew (above) |
 | Codex, OpenCode, MiMo Code, pi, goose, GitHub Copilot CLI | `terminal` (`codex login --device-auth`; `opencode auth login`; `mimo providers login`; pi's `/login`; `goose configure`; `copilot login` / `gh auth login`) | personal Crew with the Terminal on; not available on a team Crew |
 | Google Antigravity | none: its Google sign-in returns to a loopback callback on the Crew's machine | not available |
 
@@ -265,6 +274,54 @@ What makes each one work through the relay:
 * Each flow needs the sandbox's egress to reach its provider's sign-in and API
   hosts (AWS SSO-OIDC and Kiro's auth service for Kiro; the harness's provider for
   the rest); the organization's network policy decides that.
+
+**The owner's limited Claude Code login (`hosted_limited_token`,
+`hosted_limited_token_flow`, `dashboard.handlers.harness_limited_login`).** A
+harness declares a limited sign-in with `AgentAuthDeclaration.limited_token`
+(`agent_sdk/host_auth_sign_in.py`): the variable it reads, the command that mints a
+token, the prefix every token carries and the variables that outrank it. Claude
+Code's is `claude setup-token`, which runs the same browser authorization as
+`/login`, takes the code the page shows pasted back, prints a token valid for a year
+and stores it nowhere; Claude Code reads it from `CLAUDE_CODE_OAUTH_TOKEN`. Claude
+limits that token to inference on the owner's subscription: it cannot fetch
+claude.ai connectors or start Remote Control sessions (Claude Code's authentication
+docs, "Generate a long-lived token"). MCP servers the Crew configures itself still
+work.
+
+- **Minting it without a Terminal.** The harness card's *Sign in with Claude* asks
+  `POST /api/harness-limited-login/{backend}/start`, which runs the command on a
+  pseudo-terminal in the Crew's sandbox (POSIX only; `setup_supported` is false
+  elsewhere), with a temporary home of its own and with none of the variables
+  that would sign it in another way, reads the authorization address out of what
+  it draws (its hyperlink, else its text) and answers it. The owner opens it in
+  their own browser, approves, and pastes the code into the card
+  (`POST .../code`), which types it into the command and reads the printed token
+  back; a refusal comes back in the command's own words and the owner starts
+  again. A flow is closed after fifteen minutes, on cancel (`POST .../cancel`) and
+  at gateway shutdown, and what the command drew is dropped with it.
+- **Pasting one.** `POST .../token` keeps a token the owner minted with
+  `claude setup-token` on their own machine. Only a value with the declared prefix
+  is taken, so a full API key is refused.
+- **Kept and delivered.** The token goes to the Crew's vault under
+  `HARNESS_SIGN_IN_CLAUDE_CODE_OAUTH_TOKEN`; it is never logged, audited by value
+  or answered back: `GET /api/harness-limited-login/{backend}` says only whether
+  one is `stored`. Each Claude Code launch hands it over as
+  `CLAUDE_CODE_OAUTH_TOKEN` ([claude-code-provider](claude-code-provider.md)).
+- **Signed out.** `DELETE /api/harness-limited-login/{backend}` deletes the vault
+  entry. The token itself stays valid until it expires or the owner revokes it at
+  claude.ai; the card says so.
+- **Who.** The Crew's owner only (`sign_in_refusal`); a teammate reads the status
+  and is refused the rest with 403 `sign_in_owner_only`. Not on a service-account
+  Crew, which runs on the organization's key (the status answers
+  `available: false`, the writes 404 `limited_login_unavailable`).
+- **What teammates can reach.** On a team Crew a teammate's chat starts agent
+  processes with the harness's environment, so a teammate's agent can read the
+  token. It is limited to inference on the owner's subscription (no connectors, no
+  Remote Control, no claude.ai data), lasts a year unless revoked, and whatever a
+  teammate runs counts against the owner's plan. The card shows this warning on a
+  team Crew and the owner confirms it before minting or pasting one (both writes
+  refuse 400 `team_warning_unconfirmed` without `confirm_team`). A full `/login`
+  stays personal-Crew-only, in the Terminal.
 
 **Who signs in.** Only the Crew's owner. On a personal Crew the relay admits
 nobody else. On a team Crew the relay makes everyone a teammate, so the owner is
@@ -305,7 +362,7 @@ and the harness picker words each one:
 |---|---|---|
 | `local_browser_only` | the harness declares no remote sign-in | it signs in only through a browser on the Crew's own machine |
 | `no_terminal` | a personal Crew whose Terminal is off, for a harness that signs in from a terminal; or a team Crew, for one with no server-delivered credential | it signs in from a terminal, which this Crew does not offer |
-| `needs_service_account` | an owner-run team Crew, for a harness that takes a server-delivered credential | an admin can add that credential (named by `server_credential`) to a service account, and the owner can then move the Crew onto it |
+| `needs_service_account` | an owner-run team Crew, for a harness that takes a server-delivered credential and declares no limited sign-in | an admin can add that credential (named by `server_credential`) to a service account, and the owner can then move the Crew onto it |
 | `service_account_lacks_key` | a Crew on a service account that carries none of the harness's credentials | an admin can add that credential to the service account the Crew runs on |
 | `server_managed` | a service-account Crew, for a harness whose only remote sign-in is Kiro's (none today) | the server manages the Crew's Kiro account |
 

@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 from kiro_crew import env as env_mod
-from kiro_crew import model_registry, platform_compat
+from kiro_crew import hosted_limited_token, model_registry, platform_compat
 from kiro_crew.acp import launch as launch_mod
 from kiro_crew.acp import raw_sdk_tasks
 from kiro_crew.acp.claude_settings_sources import (
@@ -460,6 +460,7 @@ class ClaudeLaunch(ProcessAdapter):
         )
         argv = await _resolve_claude_argv()
         await _refuse_claude_without_node(argv, session._extra_env)
+        await _refuse_unsigned_team_crew(self.backend, session._extra_env)
         await prepare_claude_session(cast(ClaudeProcessSession, session), argv)
         # Bound here rather than in AcpClient.__init__ for the same reason: the
         # constructor is shared with kiro-cli.
@@ -488,6 +489,7 @@ class ClaudeLaunch(ProcessAdapter):
         _apply_claude_env_defaults(env, self.backend, self._work_dir, chat=self._serves_chat)
         self.prompt_cache_lifetime_secs = claude_prompt_cache_lifetime(env)
         _point_at_claude_code(env)
+        hosted_limited_token.apply_spawn_env(self.backend, env)
 
 
 async def _resolve_claude_argv() -> list[str]:
@@ -513,6 +515,18 @@ async def _resolve_claude_argv() -> list[str]:
             f"dependency), or set CLAUDE_AGENT_ACP_BIN to its entry script."
         )
     return list(claude_argv)
+
+
+async def _refuse_unsigned_team_crew(backend: str, extra_env: Mapping[str, str]) -> None:
+    """Refuse to start on a hosted team Crew with no credential the Crew hands it.
+
+    Claude Code would otherwise fall back to a full ``/login`` stored under the
+    Crew's home, whose connectors every teammate's chat would reach
+    (``hosted_limited_token.spawn_refusal``). Off the loop: it reads vault names.
+    """
+    refusal = await asyncio.to_thread(hosted_limited_token.spawn_refusal, backend, extra_env)
+    if refusal:
+        raise AcpError(refusal)
 
 
 async def _refuse_claude_without_node(argv: list[str], extra_env: Mapping[str, str]) -> None:
@@ -765,6 +779,7 @@ class ClaudeHarness(MembershipHarness):
         try:
             argv = await _resolve_claude_argv()
             await _refuse_claude_without_node(argv, ctx.extra_env)
+            await _refuse_unsigned_team_crew(self.backend, ctx.extra_env)
         except AcpError as exc:
             raise AcpRuntimeError(str(exc)) from exc
         # The process's own directory, which decides whether a Claude Code
@@ -793,6 +808,7 @@ class ClaudeHarness(MembershipHarness):
         _apply_claude_env_defaults(env, self.backend, self._work_dir, chat=True)
         self.prompt_cache_lifetime_secs = claude_prompt_cache_lifetime(env)
         _point_at_claude_code(env)
+        hosted_limited_token.apply_spawn_env(self.backend, env)
 
     @property
     def verifies_agent_activation(self) -> bool:

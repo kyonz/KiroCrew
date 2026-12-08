@@ -187,31 +187,31 @@ def test_a_terminal_sign_in_needs_a_personal_crew_with_the_terminal_on(backend: 
 # -- Claude Code on each kind of hosted Crew -----------------------------------------
 
 
-def test_claude_code_on_a_personal_crew_signs_in_from_the_terminal() -> None:
+def test_claude_code_on_a_personal_crew_takes_a_limited_login_or_the_terminal() -> None:
     personal = _host(kind="personal")
     on = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, personal, terminal_on=True)
-    assert on["supported"] and on["methods"] == ["terminal"]
+    assert on["supported"] and on["methods"] == ["limited_token", "terminal"]
     off = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, personal, terminal_on=False)
-    assert off["reason"] == hosted_sign_in.REASON_NO_TERMINAL
+    assert off["supported"] and off["methods"] == ["limited_token"]
     assert off["server_credential"] == ANTHROPIC_API_KEY_ENV
 
 
-def test_claude_code_on_an_owner_run_team_crew_points_at_a_service_account() -> None:
-    # The owner's own login is never offered on a team Crew: no Terminal, no key.
+def test_claude_code_on_an_owner_run_team_crew_takes_only_the_limited_login() -> None:
+    # The owner's full login is never offered on a team Crew: no Terminal, no key.
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, _host(), terminal_on=True)
     assert row == {
-        "supported": False,
-        "methods": [],
-        "reason": hosted_sign_in.REASON_NEEDS_SERVICE_ACCOUNT,
+        "supported": True,
+        "methods": ["limited_token"],
+        "reason": "",
         "server_credential": ANTHROPIC_API_KEY_ENV,
     }
-    refusal = hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, _host(), terminal_on=True)
-    assert refusal is not None and refusal.code == hosted_sign_in.CODE_HARNESS_UNAVAILABLE
+    assert hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, _host(), terminal_on=True) is None
 
 
 def test_claude_code_on_a_service_account_crew_runs_on_its_anthropic_key() -> None:
     keyed = _host(run_as="service:eng-bot", anthropic=True)
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, keyed, terminal_on=False)
+    # The organization's key, never a token of one person's account.
     assert row["supported"] and row["methods"] == ["server_key"]
     assert hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, keyed, terminal_on=False) is None
     # A Kiro key alone is not Claude Code's.
@@ -468,7 +468,7 @@ def vault_home(tmp_path, monkeypatch):
 
     monkeypatch.setattr(harness_keys, "config_dir", lambda: str(tmp_path))
     monkeypatch.setattr(harness_keys, "_referenced_names", lambda: {"MY_OWN_KEY"})
-    monkeypatch.setattr(harness_keys, "_audit", _no_audit)
+    monkeypatch.setattr(harness_keys, "audit_request", _no_audit)
     return tmp_path
 
 
