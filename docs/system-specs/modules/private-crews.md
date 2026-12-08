@@ -248,7 +248,9 @@ catalog ("Only this Crew's owner can sign it in"; "This Crew uses your
 organization's Kiro sign-in") and does not offer the agent, which cannot change it.
 The dashboard says so up front, from `hosted` below: for a teammate
 (`may_sign_in` false) or a Crew on a service account, the Kiro sign-in dialog
-shows that note in place of the provider choices, and the chat composer's
+and the first-run "How do you want to start?" screen show that note in place of
+the provider choices (the first-run screen waits for that answer before it shows
+any choice; Bring your harness stays), and the chat composer's
 "Sign in once" strip does not show. The first-run setup's footnote names
 "your organization's server" rather than this machine.
 

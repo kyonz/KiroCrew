@@ -10,7 +10,6 @@ import {
   Loader2,
   RefreshCw,
   ExternalLink,
-  UsersRound,
 } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import {
@@ -40,6 +39,7 @@ import ShownLink from './ShownLink'
 import { useHostedSignInBlock } from '../hooks/useHostedSignIn'
 import { openAuthTab, refusalReason, useKasLoginFlow, type KasLoginExtra, type KasLoginFellBack } from '../hooks/useKasLogin'
 import { providerLabel, type KasLoginProvider } from './kasProviderLabel'
+import HostedSignInNote from './HostedSignInNote'
 import googleMarkUrl from '../assets/google-mark.svg'
 import awsMarkUrl from '../assets/aws-mark.svg'
 
@@ -517,22 +517,7 @@ function Chooser({
       {hostedBlock ? (
         // A teammate, or anyone on a Crew the server signs in: said up front,
         // in place of choices the gateway would refuse after the click.
-        <div
-          role="note"
-          data-testid="kas-login-hosted-block"
-          data-reason={hostedBlock}
-          className={`${chrome.card ? 'mt-3 max-w-lg' : 'mt-7 max-w-md'} flex w-full items-start gap-2.5 rounded-lg border border-border bg-bg-elevated px-3.5 py-3 text-left`}
-        >
-          <UsersRound className="mt-0.5 shrink-0 text-muted" size={16} aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="m-0 text-[13px] font-medium text-text-strong">
-              {i18nT(hostedBlock === 'owner_only' ? 'components.kasLogin.sign_in_not_yours' : 'components.kasLogin.sign_in_managed_by_server')}
-            </p>
-            <p className="m-0 mt-0.5 text-[13px] leading-relaxed text-muted">
-              {i18nT(hostedBlock === 'owner_only' ? 'components.kasLogin.sign_in_not_yours_detail' : 'components.kasLogin.sign_in_managed_by_server_detail')}
-            </p>
-          </div>
-        </div>
+        <HostedSignInNote reason={hostedBlock} className={chrome.card ? 'mt-3 max-w-lg' : 'mt-7 max-w-md'} />
       ) : (<>
       <div
         className={

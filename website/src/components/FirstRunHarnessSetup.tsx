@@ -18,6 +18,8 @@ import { KiroSignInFlow } from './KiroSignInDialog'
 import { FirstRunConfetti } from './FirstRunConfetti'
 import ErrorNotice from './ErrorNotice'
 import { SignInBackContext, type SignInBackSlot } from './KasLoginGate'
+import HostedSignInNote from './HostedSignInNote'
+import { useHostedSignInBlock } from '../hooks/useHostedSignIn'
 import SignInCommands, { KiroCliCheckAgain } from './KiroCliSignInCommands'
 import { SetupShell } from './KiroPrerequisiteSetupShell'
 import {
@@ -233,6 +235,11 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
   // then does the first screen offer "Continue with Kiro" instead of the choices,
   // so a sign-in made here never unmounts the flow before it reports.
   const crewStatusKnown = crewSignIn.data !== undefined || crewSignIn.isError
+  // Who may sign in comes with the harness list, which probes every harness and
+  // can answer seconds after the sign-in status: the choices wait for it, so a
+  // teammate is never offered one the gateway refuses after the click.
+  const hostedBlock = useHostedSignInBlock()
+  const hostedKnown = backendsQ.data !== undefined || backendsQ.isError
   const [signedInAtStart, setSignedInAtStart] = useState<boolean | null>(null)
   if (signedInAtStart === null && crewStatusKnown) setSignedInAtStart(crewSignedIn)
   // A sign-in that lands here saves the built-in harness once. From then on the
@@ -399,7 +406,11 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
               {i18nT('components.firstRunHarnessSetup.continue_with_kiro')}
             </SendBtn>
             </>
-          ) : crewStatusKnown ? (
+          ) : hostedBlock ? (
+            // A teammate, or anyone on a Crew the server signs in: no choices the
+            // gateway would refuse after the click.
+            <HostedSignInNote reason={hostedBlock} />
+          ) : crewStatusKnown && hostedKnown ? (
             <div data-testid="harness-setup-sign-in">
               <SignInBackContext.Provider value={backSlot}>
                 <KiroSignInFlow onSignedIn={onKiroSignedIn} />

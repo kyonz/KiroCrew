@@ -87,6 +87,35 @@ describe('FirstRunHarnessSetup', () => {
     expect(onDone).toHaveBeenCalled()
   })
 
+  it.each([
+    ['a teammate', { kind: 'team', service_account: false, may_sign_in: false }, 'owner_only', "Only this Crew's owner can sign it in"],
+    ['anyone on a service account', { kind: 'team', service_account: true, may_sign_in: true }, 'server_managed', "This Crew uses your organization's Kiro sign-in"],
+  ])('on a hosted Crew, says up front why %s gets no sign-in choices', async (_who, hosted, reason, title) => {
+    let answer: (value: unknown) => void = () => {}
+    vi.mocked(api.acpBackends).mockReturnValue(new Promise(resolve => { answer = resolve }) as never)
+    renderStep()
+    // The sign-in status is in, the hosted answer is not: no choices yet.
+    await waitFor(() => expect(api.kasLoginStatus).toHaveBeenCalled(), WAIT)
+    expect(screen.queryByRole('button', { name: 'stub sign-in' })).not.toBeInTheDocument()
+    answer({ backends: [kiroMissing, strands], hosted: { server_name: 'Acme Crews', ...hosted } })
+    const note = await screen.findByTestId('kas-login-hosted-block', {}, WAIT)
+    expect(note).toHaveAttribute('data-reason', reason)
+    expect(note).toHaveTextContent(title)
+    expect(screen.queryByRole('button', { name: 'stub sign-in' })).not.toBeInTheDocument()
+    // Bringing a harness stays open to them.
+    expect(screen.getByTestId('harness-setup-bring-your-harness')).toBeEnabled()
+  })
+
+  it('shows the choices to the owner of a hosted Crew', async () => {
+    vi.mocked(api.acpBackends).mockResolvedValue({
+      backends: [kiroMissing, strands],
+      hosted: { server_name: 'Acme Crews', kind: 'team', service_account: false, may_sign_in: true },
+    } as never)
+    renderStep()
+    expect(await screen.findByRole('button', { name: 'stub sign-in' }, WAIT)).toBeInTheDocument()
+    expect(screen.queryByTestId('kas-login-hosted-block')).not.toBeInTheDocument()
+  })
+
   it('a sign-in here whose save fails keeps Continue with Kiro, also after Bring your harness and Back', async () => {
     vi.mocked(api.patchConfig).mockRejectedValueOnce(new Error('write failed'))
     renderStep()
