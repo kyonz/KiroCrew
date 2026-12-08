@@ -20,8 +20,8 @@ export const HOSTED_CREWS_KEY = ['hosted-crews'] as const
 export const HOSTED_CREWS_POLL_MS = 60_000
 
 /** The relay's open: a form the browser submits at the top level. The relay
- *  answers with a redirect into the other Crew's one-time link, so the link is
- *  never readable by this page. */
+ *  answers with a sandboxed hand-off page that takes the browser to the other
+ *  Crew's one-time link, so the link is never readable by this page. */
 export const HOSTED_OPEN_PATH = '/_kiro/relay/open'
 
 export function useHostedCrews(): { data: HostedCrews | null; refetch: () => void } {

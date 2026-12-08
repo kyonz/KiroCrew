@@ -117,7 +117,8 @@ export function HostedCrewsGroup({ list, close }: { list: HostedCrews; close: ()
 }
 
 /** After the chip's name: the server, which a narrow bar drops first
- *  (`tb-drop-crew-name`), and the role, which it keeps. */
+ *  (`tb-drop-crew-name`), and the role, which a phone's bar drops with it
+ *  (`shell-chrome.css`): the chip's accessible name still says both. */
 function ChipSuffix({ list }: { list: HostedCrews }): ReactNode {
   return (
     <>
