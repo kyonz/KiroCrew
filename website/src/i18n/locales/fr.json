@@ -4009,6 +4009,15 @@
       "crew_settings": "Paramètres",
       "remote_crews_window": "Crews distants"
     },
+    "hostedCrews": {
+      "group": "Vos Crews sur {{server}}",
+      "all_crews": "Toutes les Crews sur {{server}}",
+      "role_owner": "Propriétaire",
+      "role_teammate": "Coéquipier",
+      "you_are_in": "Vous êtes dans {{name}}, une Crew sur {{server}} ({{type}}).",
+      "you_own_it": "Elle vous appartient.",
+      "shared_with_you_by": "{{name}} l’a partagée avec vous."
+    },
     "relayCrews": {
       "list_label": "Crews distantes que tu peux ouvrir via le relais",
       "type_personal": "Privée",

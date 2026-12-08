@@ -3841,6 +3841,15 @@
       "crew_settings": "설정",
       "remote_crews_window": "원격 크루"
     },
+    "hostedCrews": {
+      "group": "{{server}}의 내 Crew",
+      "all_crews": "{{server}}의 모든 Crew",
+      "role_owner": "소유자",
+      "role_teammate": "팀원",
+      "you_are_in": "{{server}}의 Crew {{name}}({{type}})에 있습니다.",
+      "you_own_it": "내가 소유한 Crew입니다.",
+      "shared_with_you_by": "{{name}}님이 공유했습니다."
+    },
     "relayCrews": {
       "list_label": "릴레이로 열 수 있는 원격 Crew",
       "type_personal": "비공개",

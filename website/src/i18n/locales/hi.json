@@ -3925,6 +3925,15 @@
       "crew_settings": "सेटिंग्स",
       "remote_crews_window": "रिमोट क्रू"
     },
+    "hostedCrews": {
+      "group": "{{server}} पर आपके Crew",
+      "all_crews": "{{server}} पर सभी Crew",
+      "role_owner": "मालिक",
+      "role_teammate": "टीम सदस्य",
+      "you_are_in": "आप {{server}} पर Crew {{name}} ({{type}}) में हैं।",
+      "you_own_it": "यह आपका है।",
+      "shared_with_you_by": "{{name}} ने इसे आपके साथ साझा किया।"
+    },
     "relayCrews": {
       "list_label": "रिले से खोले जा सकने वाले रिमोट Crew",
       "type_personal": "निजी",

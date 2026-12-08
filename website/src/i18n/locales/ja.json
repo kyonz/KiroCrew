@@ -3841,6 +3841,15 @@
       "crew_settings": "設定",
       "remote_crews_window": "リモート Crew"
     },
+    "hostedCrews": {
+      "group": "{{server}} のあなたの Crew",
+      "all_crews": "{{server}} のすべての Crew",
+      "role_owner": "オーナー",
+      "role_teammate": "チームメイト",
+      "you_are_in": "{{server}} の Crew「{{name}}」（{{type}}）にいます。",
+      "you_own_it": "あなたが所有しています。",
+      "shared_with_you_by": "{{name}} さんがあなたと共有しました。"
+    },
     "relayCrews": {
       "list_label": "リレー経由で開けるリモート Crew",
       "type_personal": "プライベート",

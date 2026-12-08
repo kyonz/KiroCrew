@@ -4009,6 +4009,15 @@
       "crew_settings": "Impostazioni",
       "remote_crews_window": "Crew remoti"
     },
+    "hostedCrews": {
+      "group": "Le tue Crew su {{server}}",
+      "all_crews": "Tutte le Crew su {{server}}",
+      "role_owner": "Proprietario",
+      "role_teammate": "Membro del team",
+      "you_are_in": "Sei in {{name}}, una Crew su {{server}} ({{type}}).",
+      "you_own_it": "È tua.",
+      "shared_with_you_by": "{{name}} l’ha condivisa con te."
+    },
     "relayCrews": {
       "list_label": "Crew remote che puoi aprire tramite il relay",
       "type_personal": "Privata",

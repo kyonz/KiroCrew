@@ -3925,6 +3925,15 @@
       "crew_settings": "সেটিংস",
       "remote_crews_window": "রিমোট ক্রু"
     },
+    "hostedCrews": {
+      "group": "{{server}}-এ আপনার Crew",
+      "all_crews": "{{server}}-এ সব Crew",
+      "role_owner": "মালিক",
+      "role_teammate": "টিমমেট",
+      "you_are_in": "আপনি {{server}}-এ Crew {{name}} ({{type}})-এ আছেন।",
+      "you_own_it": "এটি আপনার।",
+      "shared_with_you_by": "{{name}} এটি আপনার সাথে শেয়ার করেছেন।"
+    },
     "relayCrews": {
       "list_label": "রিলের মাধ্যমে খোলা যায় এমন রিমোট Crew",
       "type_personal": "প্রাইভেট",

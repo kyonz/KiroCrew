@@ -4093,6 +4093,15 @@
       "crew_settings": "Настройки",
       "remote_crews_window": "Удалённые команды"
     },
+    "hostedCrews": {
+      "group": "Ваши Crew на {{server}}",
+      "all_crews": "Все Crew на {{server}}",
+      "role_owner": "Владелец",
+      "role_teammate": "Участник команды",
+      "you_are_in": "Вы в {{name}} — Crew на {{server}} ({{type}}).",
+      "you_own_it": "Она принадлежит вам.",
+      "shared_with_you_by": "{{name}} поделился ею с вами."
+    },
     "relayCrews": {
       "list_label": "Удалённые Crew, которые можно открыть через ретранслятор",
       "type_personal": "Приватная",

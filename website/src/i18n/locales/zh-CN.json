@@ -3841,6 +3841,15 @@
       "crew_settings": "设置",
       "remote_crews_window": "远程 Crew"
     },
+    "hostedCrews": {
+      "group": "你在 {{server}} 上的 Crew",
+      "all_crews": "{{server}} 上的所有 Crew",
+      "role_owner": "所有者",
+      "role_teammate": "团队成员",
+      "you_are_in": "你正在 {{server}} 上的 Crew {{name}}（{{type}}）中。",
+      "you_own_it": "它归你所有。",
+      "shared_with_you_by": "{{name}} 与你共享了它。"
+    },
     "relayCrews": {
       "list_label": "可通过中继打开的远程 Crew",
       "type_personal": "私有",
