@@ -14,8 +14,8 @@ this server (a sign-in form on another site must not sign a browser in):
   An unknown username, an account without a password and a wrong password give
   the same answer in the same time.
 * ``POST /auth/password/link`` (JSON ``token``) names the account a one-time
-  set-password link is for, without spending it, so the page can say whose
-  password is being set.
+  set-password link is for (``username``, the person's display ``name`` and
+  ``email``), without spending it, so the page can greet them by name.
 * ``POST /auth/password/set`` (JSON ``token``, ``password``) spends the link,
   sets the password under the policy, and signs the person in.
 
@@ -144,8 +144,13 @@ async def link_account(request: web.Request) -> web.StreamResponse:
     account = await ctx.store.call(ctx.store.password_link_account, token) if token else None
     if account is None:
         return error_response(404, "link_expired", LINK_EXPIRED)
+    member = await ctx.store.call(ctx.store.member, account.member_id)
     return web.json_response(
-        {"username": account.username, "email": account.email},
+        {
+            "username": account.username,
+            "name": member.name if member is not None else "",
+            "email": account.email,
+        },
         headers={"Cache-Control": "no-store"},
     )
 

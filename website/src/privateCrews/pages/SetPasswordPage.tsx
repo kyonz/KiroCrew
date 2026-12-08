@@ -62,7 +62,7 @@ export function SetPasswordPage({ minLength = 12 }: { minLength?: number }) {
       <GateHeading
         mark={<OrgMark size={64} />}
         eyebrow={i18nT('privateCrews.setPassword.eyebrow')}
-        title={account.data ? i18nT('privateCrews.setPassword.title_named', { name: account.data.username }) : i18nT('privateCrews.setPassword.title')}
+        title={account.data ? i18nT('privateCrews.setPassword.title_named', { name: account.data.name || account.data.username }) : i18nT('privateCrews.setPassword.title')}
         hint={account.data?.email || undefined}
       />
       {/* No hand-off: nobody is signed in yet, so there is no agent to ask. */}

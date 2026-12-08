@@ -134,7 +134,7 @@ export class PrivateCrewsApi {
     try { await this.request('POST', '/auth/logout') } finally { this.csrf = '' }
   }
 
-  passwordLink = (token: string) => this.request<{ username: string; email: string }>('POST', '/auth/password/link', { body: { token }, anonymous: true })
+  passwordLink = (token: string) => this.request<{ username: string; name?: string; email: string }>('POST', '/auth/password/link', { body: { token }, anonymous: true })
 
   setPassword = async (token: string, password: string): Promise<Me> => {
     const answer = await this.request<Me>('POST', '/auth/password/set', { body: { token, password }, anonymous: true })

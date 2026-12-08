@@ -1370,7 +1370,8 @@ clock); a limited try answers `429` with `Retry-After` and is not checked at all
 Each try is counted before the password check awaits and given back when it
 succeeds, so a burst of parallel tries gets no more guesses than the limit. The
 setup code's per-address limit keys addresses the same way. The session is the
-same web session an identity provider's sign-in makes. `POST /auth/password/link` names the account a link is for and
+same web session an identity provider's sign-in makes. `POST /auth/password/link` names the account a link is for
+(`{username, name, email}`; the page greets the person by `name`) and
 `POST /auth/password/set` spends it. A local member changes their own password
 with `POST /api/v1/me/password`, which ends every other way in (their other
 browser sessions, their Crew viewer sessions and open relay streams, and every

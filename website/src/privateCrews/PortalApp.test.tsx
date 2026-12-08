@@ -152,6 +152,17 @@ describe('the portal', () => {
     view.unmount()
   })
 
+  it('greets a set-password link by the person\'s name, not their username', async () => {
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
+      http.post('*/auth/password/link', () => HttpResponse.json({ username: 'sam', name: 'Sam Rivera', email: 'sam@acme.example' })),
+    )
+    const view = renderPortal('/set-password?token=t-1')
+    expect(await screen.findByText('Hi, Sam Rivera')).toBeVisible()
+    expect(screen.queryByText('Hi, sam')).toBeNull()
+    view.unmount()
+  })
+
   it('walks a new administrator to the next setup step instead of saying all set', async () => {
     server.use(
       http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),

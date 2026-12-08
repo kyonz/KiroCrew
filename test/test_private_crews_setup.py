@@ -252,7 +252,11 @@ async def test_a_local_account_signs_in_with_a_one_time_link(tmp_path: Path) -> 
         assert made["link"].startswith(PUBLIC_URL + "/#/set-password?token=")
         person = Browser(client)
         status, who, _ = await person.post("/auth/password/link", {"token": token})
-        assert status == 200 and who == {"username": "ada", "email": "ada@corp.example"}
+        assert status == 200 and who == {
+            "username": "ada",
+            "name": "Ada",
+            "email": "ada@corp.example",
+        }
         status, body, _ = await person.request(
             "POST", "/auth/password/set", json_body={"token": token, "password": "short"}
         )
