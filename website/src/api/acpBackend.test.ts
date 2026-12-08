@@ -5,9 +5,10 @@
  * here puts a "could not read your balance; open to refresh" control in front of
  * a user whose harness has no balance to read.
  */
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
-import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, acpBackendName, acpBackendShortName, configuredAcpBackend, DEFAULT_ACP_BACKEND, isKiroBackend, kasInUse, mcpServerDeny, mcpWholeServerDeny, reportsCredits, reportsDollars, isKiroHarness } from './acpBackend'
+import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, acpBackendName, acpBackendShortName, configuredAcpBackend, DEFAULT_ACP_BACKEND, isKiroBackend, kasInUse, mcpServerDeny, mcpWholeServerDeny, reportsCredits, reportsDollars, isKiroHarness, spliceAcpBackendRow } from './acpBackend'
 import type { AcpBackendProbe } from './client/config'
 
 describe('isKiroBackend', () => {
@@ -188,5 +189,37 @@ describe('kasInUse', () => {
 
   it('reads a body with no agent section as naming no harness, not as KAS', () => {
     expect(kasInUse({})).toBe(false)
+  })
+})
+
+describe('spliceAcpBackendRow', () => {
+  const row = (id: string, installed: AcpBackendProbe['installed']): AcpBackendProbe =>
+    ({ id, installed } as unknown as AcpBackendProbe)
+  const hosted = { server_name: 'Acme Crews', kind: 'private', service_account: false, may_sign_in: false }
+
+  it('keeps the hosted answer, so a teammate still reads "owner only" after a recheck', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'missing'), row('goose', 'missing')], hosted, kiro_cli_runs_on_kas: true })
+    spliceAcpBackendRow(qc, row('kas', 'installed'))
+    expect(qc.getQueryData(['acpBackends'])).toEqual({
+      backends: [row('kas', 'installed'), row('goose', 'missing')],
+      hosted,
+      kiro_cli_runs_on_kas: true,
+    })
+  })
+
+  it('appends a row the list did not hold', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'installed')], hosted })
+    spliceAcpBackendRow(qc, row('goose', 'installed'))
+    expect(qc.getQueryData<{ backends: AcpBackendProbe[] }>(['acpBackends'])?.backends.map(b => b.id)).toEqual(['kas', 'goose'])
+  })
+
+  it('reads the whole answer again when it seeds a list nothing had read', () => {
+    const qc = new QueryClient()
+    spliceAcpBackendRow(qc, row('kas', 'installed'))
+    const state = qc.getQueryState(['acpBackends'])
+    expect(qc.getQueryData(['acpBackends'])).toEqual({ backends: [row('kas', 'installed')] })
+    expect(state?.isInvalidated).toBe(true)
   })
 })

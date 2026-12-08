@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans } from 'react-i18next'
 import { Check, CircleHelp, TriangleAlert, X } from 'lucide-react'
 
-import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLine, mcpWholeServerDeny, setupMarkerErrorBody, setupMarkerErrorMessage } from '../../api/acpBackend'
+import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLine, mcpWholeServerDeny, setupMarkerErrorBody, setupMarkerErrorMessage, spliceAcpBackendRow } from '../../api/acpBackend'
 import { api } from '../../api/client'
 import type { AcpBackendProbe } from '../../api/client'
 import ErrorBoundary from '../../components/ErrorBoundary'
@@ -454,19 +454,7 @@ export function AgentBackendTab() {
    * one row is both cheaper than a refetch and the only way the fresh verdict
    * survives inside the poll's TTL window.
    */
-  const spliceProbeRow = (row: AcpBackendProbe) =>
-    qc.setQueryData<{ backends: AcpBackendProbe[]; kiro_selection_runs_on_kas?: boolean; kiro_cli_runs_on_kas?: boolean; crewmate_harness?: CrewmateHarnessReadout }>(['acpBackends'], prev =>
-      prev
-        ? {
-            // The response's other fields (the Kiro CLI → Kiro Agent flag) are
-            // not this row's to drop.
-            ...prev,
-            backends: prev.backends.some(b => b.id === row.id)
-              ? prev.backends.map(b => (b.id === row.id ? row : b))
-              : [...prev.backends, row],
-          }
-        : { backends: [row] },
-    )
+  const spliceProbeRow = (row: AcpBackendProbe) => spliceAcpBackendRow(qc, row)
 
   /**
    * Re-take ONE backend's verdict, with this gateway's cached absence dropped first.
