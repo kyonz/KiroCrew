@@ -811,7 +811,10 @@ instead of a welcome: sign-in providers, a sandbox profile, an online runner
 own state and linking to where it is done; it leaves once every step is done
 or it is dismissed on that browser. The audit log reads each entry as a
 sentence with the names from the response's `labels`, keeps the raw action and
-ids on hover, and filters by actor and action category.
+ids on hover, and filters by actor and action category. Every action the server
+writes has a sentence (`AuditPage.ACTION_KEYS`, pinned against the server's
+`audit` calls by `test_private_crews_audit_labels.py`); only an action a newer
+server writes shows as recorded.
 
 **The components** are framework-free Web Components (ES modules, shadow DOM, no
 build step) under `portal/static/`. `/portal/<file>` serves them always, with

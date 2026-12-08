@@ -20,40 +20,60 @@ import { ART, CardSkeletons, PortalEmpty, PortalPageHeader } from '../art'
 
 const PAGE = 50
 
-/** The actions a person reads as a sentence; any other shows as recorded. */
-const ACTION_KEYS: Record<string, string> = {
-  'auth.sign_in': 'privateCrews.auditAction.auth_sign_in',
-  'auth.sign_out': 'privateCrews.auditAction.auth_sign_out',
-  'auth.refused': 'privateCrews.auditAction.auth_refused',
-  'auth.password_set': 'privateCrews.auditAction.auth_password_set',
-  'auth.password_changed': 'privateCrews.auditAction.auth_password_changed',
+/** Every action the server writes to the log, and the catalog sentence it
+ *  reads as (test_private_crews_audit_labels.py pins these against the
+ *  server's audit calls). An action a newer server writes shows as recorded. */
+export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'account.create': 'privateCrews.auditAction.account_create',
   'account.reset': 'privateCrews.auditAction.account_reset',
+  'auth.password_changed': 'privateCrews.auditAction.auth_password_changed',
+  'auth.password_set': 'privateCrews.auditAction.auth_password_set',
+  'auth.refused': 'privateCrews.auditAction.auth_refused',
+  'auth.sign_in': 'privateCrews.auditAction.auth_sign_in',
+  'auth.sign_out': 'privateCrews.auditAction.auth_sign_out',
+  'connect.approve': 'privateCrews.auditAction.connect_approve',
+  'connect.deny': 'privateCrews.auditAction.connect_deny',
+  'connect.refused': 'privateCrews.auditAction.connect_refused',
   'crew.create': 'privateCrews.auditAction.crew_create',
   'crew.delete': 'privateCrews.auditAction.crew_delete',
-  'crew.start': 'privateCrews.auditAction.crew_start',
-  'crew.stop': 'privateCrews.auditAction.crew_stop',
-  'crew.restart': 'privateCrews.auditAction.crew_restart',
-  'crew.rename': 'privateCrews.auditAction.crew_rename',
-  'crew.open': 'privateCrews.auditAction.crew_open',
-  'crew.run_as': 'privateCrews.auditAction.crew_run_as',
+  'crew.delete_failed': 'privateCrews.auditAction.crew_delete_failed',
+  'crew.drained': 'privateCrews.auditAction.crew_drained',
+  'crew.draining': 'privateCrews.auditAction.crew_draining',
   'crew.failed': 'privateCrews.auditAction.crew_failed',
-  'crew.start_failed': 'privateCrews.auditAction.crew_start_failed',
   'crew.idle_stop': 'privateCrews.auditAction.crew_idle_stop',
-  'share.add': 'privateCrews.auditAction.share_add',
-  'share.remove': 'privateCrews.auditAction.share_remove',
-  'share.claim': 'privateCrews.auditAction.share_claim',
+  'crew.key_delivered': 'privateCrews.auditAction.crew_key_delivered',
+  'crew.launch': 'privateCrews.auditAction.crew_launch',
+  'crew.lease.release': 'privateCrews.auditAction.crew_lease_release',
+  'crew.lease.start': 'privateCrews.auditAction.crew_lease_start',
+  'crew.open': 'privateCrews.auditAction.crew_open',
+  'crew.rename': 'privateCrews.auditAction.crew_rename',
+  'crew.restart': 'privateCrews.auditAction.crew_restart',
+  'crew.restarting': 'privateCrews.auditAction.crew_restarting',
+  'crew.run_as': 'privateCrews.auditAction.crew_run_as',
+  'crew.start': 'privateCrews.auditAction.crew_start',
+  'crew.start_failed': 'privateCrews.auditAction.crew_start_failed',
+  'crew.stop': 'privateCrews.auditAction.crew_stop',
+  'crew.stopped': 'privateCrews.auditAction.crew_stopped',
+  'crew.stopping': 'privateCrews.auditAction.crew_stopping',
+  'crew.viewer.open': 'privateCrews.auditAction.crew_viewer_open',
+  'member.kiro_key_removed': 'privateCrews.auditAction.member_kiro_key_removed',
+  'member.kiro_key_set': 'privateCrews.auditAction.member_kiro_key_set',
   'member.role': 'privateCrews.auditAction.member_role',
   'member.status': 'privateCrews.auditAction.member_status',
-  'member.kiro_key_set': 'privateCrews.auditAction.member_kiro_key_set',
-  'member.kiro_key_removed': 'privateCrews.auditAction.member_kiro_key_removed',
-  'runner.register': 'privateCrews.auditAction.runner_register',
-  'runner.registration_token': 'privateCrews.auditAction.runner_registration_token',
   'runner.delete': 'privateCrews.auditAction.runner_delete',
-  'settings.save': 'privateCrews.auditAction.settings_save',
+  'runner.register': 'privateCrews.auditAction.runner_register',
+  'runner.register_refused': 'privateCrews.auditAction.runner_register_refused',
+  'runner.registration_token': 'privateCrews.auditAction.runner_registration_token',
+  'runner.work_failed': 'privateCrews.auditAction.runner_work_failed',
+  'runner.work_lost': 'privateCrews.auditAction.runner_work_lost',
   'settings.revert': 'privateCrews.auditAction.settings_revert',
+  'settings.save': 'privateCrews.auditAction.settings_save',
   'settings.test': 'privateCrews.auditAction.settings_test',
   'setup.complete': 'privateCrews.auditAction.setup_complete',
+  'setup.refused': 'privateCrews.auditAction.setup_refused',
+  'share.add': 'privateCrews.auditAction.share_add',
+  'share.claim': 'privateCrews.auditAction.share_claim',
+  'share.remove': 'privateCrews.auditAction.share_remove',
   'token.create': 'privateCrews.auditAction.token_create',
   'token.delete': 'privateCrews.auditAction.token_delete',
 }
@@ -78,7 +98,7 @@ export function actionLabel(action: string): string {
 type Tone = 'danger' | 'quiet' | 'accent'
 
 function toneOf(action: string): Tone {
-  if (action.endsWith('.refused') || action.endsWith('failed') || action.includes('delete') || action.includes('remove')) return 'danger'
+  if (action.endsWith('refused') || action.endsWith('failed') || action.endsWith('_lost') || action.includes('delete') || action.includes('remove')) return 'danger'
   if (action.startsWith('auth.')) return 'quiet'
   return 'accent'
 }
