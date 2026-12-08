@@ -1,6 +1,8 @@
-// <kc-share-dialog>: who a team Crew is shared with, adding people or groups
-// from the directory (or by email), removing them, and copying a link that
-// opens the Crew, or one session in it, for whoever follows it.
+// <kc-share-dialog>: who a Crew is shared with, adding people or groups from
+// the directory (or by email), removing them, and copying a link that opens the
+// Crew, or one session in it, for whoever follows it. When the Crew holds its
+// owner's own credentials, the dialog lists them and adds a share only once the
+// owner confirms that teammates' agents could reach them.
 //
 // `.show(crew)` opens it; the `crew-id` attribute plus `open` does the same
 // from markup. Fires `kc-share-add` (cancelable), `kc-share-added`,
@@ -8,10 +10,11 @@
 
 import { KcElement, button, copyText, errorMessage, h, iconButton, initials, modal, withBusy } from './base.js';
 import { crewLink } from './crew-card.js';
-import { t } from '../strings.js';
+import { credentialLabel, t } from '../strings.js';
 import { icon } from '../icons.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CODE_UNCONFIRMED = 'personal_credentials_unconfirmed';
 
 export class KcShareDialog extends KcElement {
   static styles = `
@@ -38,6 +41,10 @@ export class KcShareDialog extends KcElement {
     .link-row { display: flex; gap: var(--_s2); }
     .link-row .input { flex: 1; font-family: var(--_font-mono); font-size: 0.9em; }
     .empty-line { color: var(--_muted); font-size: 0.9em; padding: var(--_s2); }
+    .warning { display: grid; gap: var(--_s2); }
+    .warning ul { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; }
+    .warning .confirm { display: flex; gap: var(--_s2); align-items: flex-start; font-weight: 500; color: var(--_fg-strong); cursor: pointer; }
+    .warning .confirm input { margin-top: 3px; }
   `;
 
   static get observedAttributes() {
@@ -48,6 +55,8 @@ export class KcShareDialog extends KcElement {
     super();
     this._crew = null;
     this._shares = [];
+    this._credentials = [];
+    this._confirmed = false;
     this._handle = null;
     this._suggestionsOpen = () => false;
     this._closeSuggestions = () => {};
@@ -93,21 +102,17 @@ export class KcShareDialog extends KcElement {
     if (this._handle) this._handle.close();
     this._crew = crew;
     this._shares = [];
-    const personal = crew.kind !== 'team';
+    this._credentials = [];
+    this._confirmed = false;
 
     this._people = h('ul', { class: 'people', part: 'share-list', attrs: { 'aria-label': t('share.people') } });
     this._error = h('p', { class: 'error-text', part: 'error', attrs: { role: 'alert' }, hidden: true });
-    const body = [];
-    if (personal) {
-      body.push(h('div', { class: 'banner info', part: 'notice' }, icon('lock'), h('p', { class: 'grow', text: t('share.personal') })));
-    } else {
-      body.push(this.buildAdder(), this._error, h('h3', { class: 'section-title', text: t('share.people') }), this._people);
-    }
-    body.push(this.buildLink());
+    this._warning = h('div', { class: 'banner warn', part: 'credential-warning', attrs: { role: 'region', 'aria-label': t('share.warn_title') }, hidden: true });
+    const body = [this._warning, this.buildAdder(), this._error, h('h3', { class: 'section-title', text: t('share.people') }), this._people, this.buildLink()];
 
     this._handle = modal(this.shadowRoot, {
       title: t('share.title', { name: crew.name }),
-      subtitle: personal ? '' : t('share.subtitle'),
+      subtitle: t('share.subtitle'),
       body,
       part: 'dialog share-dialog',
       wide: true,
@@ -117,7 +122,40 @@ export class KcShareDialog extends KcElement {
         if (this._searchAbort) this._searchAbort.abort();
       },
     });
-    if (!personal) this.loadShares();
+    this.loadShares();
+    this.loadCredentials();
+  }
+
+  /** What teammates' agents could reach once the Crew is shared; shown above the adder. */
+  async loadCredentials() {
+    try {
+      const { credentials } = await this.api.crewCredentials(this._crew.id);
+      this.renderWarning(credentials);
+    } catch {
+      // A refused share answers the same list, so the warning still appears then.
+    }
+  }
+
+  renderWarning(credentials) {
+    this._credentials = Array.isArray(credentials) ? credentials : [];
+    if (!this._credentials.length) {
+      this._warning.hidden = true;
+      this._warning.replaceChildren();
+      return;
+    }
+    const box = h('input', { type: 'checkbox', part: 'confirm-credentials', checked: this._confirmed, on: { change: (event) => (this._confirmed = event.currentTarget.checked) } });
+    this._warning.replaceChildren(
+      icon('alert'),
+      h(
+        'div',
+        { class: 'grow warning' },
+        h('strong', { text: t('share.warn_title') }),
+        h('p', { text: t('share.warn_body') }),
+        h('ul', { part: 'credential-list' }, ...this._credentials.map((entry) => h('li', { text: credentialLabel(entry) }))),
+        h('label', { class: 'confirm' }, box, h('span', { text: t('share.warn_confirm') })),
+      ),
+    );
+    this._warning.hidden = false;
   }
 
   close() {
@@ -309,7 +347,8 @@ export class KcShareDialog extends KcElement {
     if (!this.emit('kc-share-add', { crew, grantee }, { cancelable: true })) return false;
     this._error.hidden = true;
     try {
-      const share = await withBusy(busyButton, this.api.addShare(crew.id, grantee), t('share.adding'));
+      const confirmCredentials = this._credentials.length > 0 && this._confirmed;
+      const share = await withBusy(busyButton, this.api.addShare(crew.id, grantee, { confirmCredentials }), t('share.adding'));
       if (share && share.id) {
         this._shares = [...this._shares.filter((existing) => existing.id !== share.id), share];
       } else {
@@ -320,6 +359,11 @@ export class KcShareDialog extends KcElement {
       this.emit('kc-share-added', { crew, share });
       return true;
     } catch (err) {
+      if (err && err.code === CODE_UNCONFIRMED) {
+        this.renderWarning((err.detail && err.detail.credentials) || this._credentials);
+        this.showError(t('share.warn_required'));
+        return false;
+      }
       this.showError(errorMessage(err));
       return false;
     }

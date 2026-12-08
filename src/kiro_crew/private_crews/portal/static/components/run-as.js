@@ -27,34 +27,31 @@ export function runAsText(crew) {
   return owner ? t('runas.card_owner', { name: owner }) : t('runas.card_you');
 }
 
-/** What one choice means, in a sentence, for a Crew of `kind`. */
-function explain(choice, { kind, kiroKey, ownedByCaller, ownerName }) {
+/** What one choice means, in a sentence. */
+function explain(choice, { kiroKey, ownedByCaller, ownerName }) {
   if (choice.mode !== 'owner') return choice.description || t('runas.service_body');
   if (!ownedByCaller) return t('runas.owner_only', { name: ownerName || t('common.unknown') });
-  const who = kind === 'team' ? t('runas.owner_team') : t('runas.owner_personal');
-  if (kind === 'team') return `${who} ${t('runas.owner_team_sign_in')}`;
   const key = kiroKey && kiroKey.set ? t('runas.owner_with_key', { hint: kiroKey.hint ? `••••${kiroKey.hint}` : '••••' }) : t('runas.owner_no_key');
-  return `${who} ${key}`;
+  return `${t('runas.owner_shared')} ${key}`;
 }
 
 /**
- * The "Runs on" field: a select of the choices for `kind` and a line saying what
- * the selected one means. `options` from GET /api/v1/run-as. Returns
- * `{ node, value(), setKind(kind) }`. `current` is a value to keep selectable
- * even when the caller could not choose it now (the Crew's present setting).
+ * The "Runs on" field: a select of the choices and a line saying what the
+ * selected one means. `options` from GET /api/v1/run-as. Returns
+ * `{ node, value() }`. `current` is a value to keep selectable even when the
+ * caller could not choose it now (the Crew's present setting).
  */
-export function runAsPicker(options, { kind = 'personal', selected = '', current = '', ownedByCaller = true, ownerName = '' } = {}) {
+export function runAsPicker(options, { selected = '', current = '', ownedByCaller = true, ownerName = '' } = {}) {
   const select = h('select', { class: 'select', part: 'select run-as-select', name: 'run_as' });
   const note = h('p', { class: 'run-as-note', part: 'run-as-note', attrs: { 'aria-live': 'polite' } });
   const noteId = `kc-runas-${Math.random().toString(36).slice(2, 10)}`;
   note.id = noteId;
   select.setAttribute('aria-describedby', noteId);
   let choices = [];
-  let activeKind = kind;
 
   const draw = (want) => {
-    const entry = (options.kinds && options.kinds[activeKind]) || { choices: [], default: '' };
-    choices = (entry.choices || []).filter((choice) => choice.mode !== 'owner' || ownedByCaller);
+    const entry = { choices: options.choices || [], default: options.default || '' };
+    choices = entry.choices.filter((choice) => choice.mode !== 'owner' || ownedByCaller);
     if (current && !choices.some((c) => c.value === current)) {
       choices.unshift(isOwnerRunAs(current) ? { value: 'owner', mode: 'owner', name: ownerName } : { value: current, mode: 'service', name: current.slice(8) });
     }
@@ -78,7 +75,7 @@ export function runAsPicker(options, { kind = 'personal', selected = '', current
   const explainSelected = () => {
     const choice = choices.find((c) => c.value === select.value);
     if (!choice) return note.replaceChildren();
-    note.replaceChildren(icon(choice.mode === 'owner' ? 'user' : 'key'), h('span', { text: explain(choice, { kind: activeKind, kiroKey: options.kiro_key, ownedByCaller, ownerName }) }));
+    note.replaceChildren(icon(choice.mode === 'owner' ? 'user' : 'key'), h('span', { text: explain(choice, { kiroKey: options.kiro_key, ownedByCaller, ownerName }) }));
   };
   select.addEventListener('change', explainSelected);
   draw(selected);
@@ -88,10 +85,6 @@ export function runAsPicker(options, { kind = 'personal', selected = '', current
   return {
     node,
     value: () => select.value,
-    setKind(next) {
-      activeKind = next;
-      draw(select.value);
-    },
   };
 }
 
@@ -110,7 +103,7 @@ export async function changeRunAs(el, crew, onChanged) {
   }
   const ownedByCaller = crew.access === 'owner';
   const ownerName = (crew.owner && (crew.owner.name || crew.owner.email)) || '';
-  const picker = runAsPicker(options, { kind: crew.kind, selected: crew.run_as || 'owner', current: crew.run_as || 'owner', ownedByCaller, ownerName });
+  const picker = runAsPicker(options, { selected: crew.run_as || 'owner', current: crew.run_as || 'owner', ownedByCaller, ownerName });
   const error = h('p', { class: 'error-text', attrs: { role: 'alert' }, hidden: true });
   const save = button(t('common.save'), { kind: 'primary', type: 'submit', part: 'submit-button' });
   const cancel = button(t('common.cancel'), { part: 'cancel-button' });

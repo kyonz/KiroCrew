@@ -80,14 +80,12 @@ const catalog = {
   'crews.shared': 'Shared with you',
   'crews.filter': 'Filter Crews',
   'crews.empty_title': 'No Crews yet',
-  'crews.empty_body': 'Create a personal Crew for yourself, or a team Crew to share with people and groups.',
+  'crews.empty_body': 'Create a Crew to work in. Share it with people and groups whenever you like.',
   'crews.shared_empty': 'Nothing is shared with you yet.',
   'crews.no_match': 'No Crew matches “{query}”.',
   'crews.load_failed': 'Your Crews could not be loaded.',
   'crews.count': '{count} Crews',
 
-  'crew.kind.personal': 'Personal',
-  'crew.kind.team': 'Team',
   'crew.state.stopped': 'Stopped',
   'crew.state.provisioning': 'Provisioning',
   'crew.state.starting': 'Starting',
@@ -104,7 +102,7 @@ const catalog = {
   'crew.last_active': 'Active {when}',
   'crew.never_active': 'Not used yet',
   'crew.shared_with': 'Shared with {count}',
-  'crew.not_shared': 'Not shared',
+  'crew.not_shared': 'Only you',
   'crew.profile': 'Profile: {name}',
   'crew.open': 'Open',
   'crew.opening': 'Opening…',
@@ -126,14 +124,9 @@ const catalog = {
   'crew.popup_blocked': 'Your browser blocked the new tab, so the Crew opens here.',
 
   'create.title': 'New Crew',
-  'create.subtitle': 'A Crew is one agent with its own sandbox and storage.',
+  'create.subtitle': 'A Crew is one agent with its own sandbox and storage. Only you can open it until you share it.',
   'create.name': 'Name',
   'create.name_placeholder': 'e.g. Payments refactor',
-  'create.kind': 'Who it is for',
-  'create.personal_title': 'Personal',
-  'create.personal_body': 'Only you can open it.',
-  'create.team_title': 'Team',
-  'create.team_body': 'Share it with people and groups; everyone works in it together.',
   'create.profile': 'Sandbox profile',
   'create.profile_default': '{name} (default)',
   'create.submit': 'Create Crew',
@@ -162,7 +155,22 @@ const catalog = {
   'share.link_path': 'Session path',
   'share.link_copy': 'Copy link',
   'share.link_copied': 'Link copied.',
-  'share.personal': 'Personal Crews are never shared. Create a team Crew to work with others.',
+  'share.warn_title': 'Teammates’ agents can use what this Crew is signed in with',
+  'share.warn_body': 'Everyone you share it with works in the same Crew, so their agents can reach these:',
+  'share.warn_confirm': 'I understand, and want to share it anyway',
+  'share.warn_required': 'Confirm the warning above to share this Crew.',
+
+  // What a shared Crew's teammates' agents could reach, one line per kind.
+  'credential.owner_kiro_key': 'Your Kiro API key',
+  'credential.kiro_sign_in': 'Your Kiro sign-in',
+  'credential.limited_token': 'A limited Claude Code login',
+  'credential.harness_key': 'An agent harness API key',
+  'credential.harness_login': 'Your {harness} sign-in',
+  'credential.git_credentials': 'Stored Git credentials',
+  'credential.github_cli': 'Your GitHub CLI sign-in',
+  'credential.ssh_keys': 'SSH private keys',
+  'credential.mcp_tokens': 'MCP server and connector tokens',
+  'credential.other': 'Another stored credential',
 
   'tokens.title': 'Keys and tokens',
   'tokens.page_subtitle': 'The Kiro API key your Crews run on, and the tokens programs use to act as you.',
@@ -459,12 +467,10 @@ const catalog = {
   'settings.run_as.title': 'Kiro accounts',
   'settings.run_as.body': 'Whose Kiro account a Crew runs on: its owner’s own, or a service account your organization owns.',
   'settings.run_as.owner_title': 'Owners’ own accounts',
-  'settings.run_as.owner_hint': 'Which kinds of Crew may run on their owner’s Kiro account. On a team Crew, everyone’s work then uses the owner’s account.',
-  'settings.run_as.owner_kinds': 'Allowed for',
-  'settings.run_as.kind_personal': 'Personal Crews',
-  'settings.run_as.kind_team': 'Team Crews',
+  'settings.run_as.owner_hint': 'Whether a Crew may run on its owner’s Kiro account. Once the owner shares it, everyone’s work in it uses that account.',
+  'settings.run_as.owner_allowed': 'Let Crews run on their owner’s account',
   'settings.run_as.accounts': 'Service accounts',
-  'settings.run_as.accounts_hint': 'Kiro identities your organization owns, so a team Crew need not run on one person’s account.',
+  'settings.run_as.accounts_hint': 'Kiro identities your organization owns, so a shared Crew need not run on one person’s account.',
   'settings.run_as.add': 'Add service account',
   'settings.run_as.add_title': 'Add a service account',
   'settings.run_as.edit_title': 'Edit {name}',
@@ -479,15 +485,12 @@ const catalog = {
   'settings.run_as.api_key_hint': 'Stored encrypted on the server and never shown again. An env:NAME or file:/path reference is set in server.json only.',
   'settings.run_as.no_key': 'not set',
   'settings.run_as.other_env': 'It also sets {names}; edit those in server.json.',
-  'settings.run_as.kinds': 'Crews that may use it',
-  'settings.run_as.kinds_required': 'Choose at least one kind of Crew.',
   'settings.run_as.groups': 'Limit to groups',
   'settings.run_as.groups_hint': 'Only members of these groups may choose it. Write each as provider:group; a bare name works when one identity provider is set. Administrators always may. Empty lets everyone. Anyone who works in a Crew on it can read its key through the Crew’s agent.',
   'settings.run_as.limited': 'Groups: {groups}',
   'settings.run_as.defaults_title': 'Defaults',
   'settings.run_as.defaults_hint': 'What a new Crew runs on unless its creator picks something else. A service account limited to groups cannot be a default.',
-  'settings.run_as.default_personal': 'New personal Crews',
-  'settings.run_as.default_team': 'New team Crews',
+  'settings.run_as.default': 'New Crews',
   'settings.run_as.owner_option': 'The owner’s own account',
   'settings.run_as.no_default': 'Nothing allowed: add a service account',
 
@@ -520,14 +523,12 @@ const catalog = {
   'runas.label': 'Runs on',
   'runas.owner_choice': 'Your Kiro account',
   'runas.owner_choice_named': '{name}’s Kiro account',
-  'runas.owner_personal': 'Your Kiro sign-in.',
-  'runas.owner_team': 'Your Kiro sign-in: teammates’ work in this Crew uses your account.',
+  'runas.owner_shared': 'Your Kiro account: once you share the Crew, teammates’ work in it uses your account.',
   'runas.owner_with_key': 'It uses the Kiro API key you stored ({hint}).',
   'runas.owner_no_key': 'You sign in to Kiro inside the Crew the first time you open it, or store a key under Keys and tokens.',
-  'runas.owner_team_sign_in': 'You sign in to Kiro inside the Crew the first time you open it. Your stored Kiro API key is never handed to a team Crew, where teammates could read it.',
   'runas.owner_only': 'Only {name} can put this Crew on their own account.',
   'runas.service_body': 'A service account your administrator set up.',
-  'runas.none': 'Nothing is available for this kind of Crew',
+  'runas.none': 'Nothing is available to run a Crew on',
   'runas.default': '{name} (default)',
   'runas.card': 'Runs on {name}',
   'runas.card_you': 'Runs on your Kiro account',
@@ -542,8 +543,8 @@ const catalog = {
   'runas.restart': 'Restart now',
   'runas.restarting': '{name} is restarting.',
   'kirokey.title': 'Your Kiro API key',
-  'kirokey.body_set': 'Your personal Crews use this key from their next start. Team Crews never get it, since teammates could read it there: you sign in to Kiro inside them instead.',
-  'kirokey.body_unset': 'Your personal Crews can use a key you store here. Team Crews never get it, since teammates could read it there. Without one, you sign in to Kiro inside each Crew the first time you open it.',
+  'kirokey.body_set': 'Crews that run on your account use this key from their next start. Once you share one, teammates’ agents in it can read the key; you are asked to confirm that when you share.',
+  'kirokey.body_unset': 'Crews that run on your account can use a key you store here. Without one, you sign in to Kiro inside each Crew the first time you open it.',
   'kirokey.set': 'Stored {hint}',
   'kirokey.unset': 'No key stored',
   'kirokey.updated': 'Updated {when}',
@@ -607,6 +608,27 @@ export function t(key, vars) {
     if (vars && Object.prototype.hasOwnProperty.call(vars, name)) return String(vars[name]);
     return whole;
   });
+}
+
+/** Harness ids a Crew reports, as people know them; anything else shows its id. */
+const HARNESS_NAMES = {
+  kiro: 'Kiro CLI',
+  claude: 'Claude Code',
+  codex: 'Codex',
+  copilot: 'GitHub Copilot',
+  goose: 'Goose',
+  opencode: 'OpenCode',
+  mimocode: 'MiMo Code',
+  pi: 'Pi',
+  antigravity: 'Antigravity',
+};
+
+/** One line for a credential entry of `GET /api/v1/crews/{id}/credentials`. */
+export function credentialLabel(entry) {
+  const id = entry && entry.id;
+  if (id === 'harness_login') return t('credential.harness_login', { harness: HARNESS_NAMES[entry.harness] || entry.harness || '' });
+  const key = `credential.${id}`;
+  return Object.prototype.hasOwnProperty.call(catalog, key) ? t(key) : t('credential.other');
 }
 
 export function locale() {

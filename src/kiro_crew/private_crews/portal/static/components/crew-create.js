@@ -1,7 +1,7 @@
 // <kc-crew-create>: the "New Crew" dialog. Renders nothing until shown: call
 // `.show()` or set the `open` attribute. Fires `kc-crew-create` (cancelable,
 // before the request) and `kc-crew-created` with the new Crew. "Runs on" offers
-// what GET /api/v1/run-as lets the caller choose for the chosen kind.
+// what GET /api/v1/run-as lets the caller choose. Every Crew can be shared later.
 
 import { KcElement, button, errorMessage, h, modal, withBusy } from './base.js';
 import { t } from '../strings.js';
@@ -12,17 +12,6 @@ export class KcCrewCreate extends KcElement {
   static styles = `
     ${runAsStyles}
     :host { display: contents; }
-    .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--_s3); border: 0; padding: 0; margin: 0; }
-    .kinds legend { padding: 0; margin-bottom: var(--_s2); }
-    @media (max-width: 520px) { .kinds { grid-template-columns: 1fr; } }
-    .kind { position: relative; display: grid; align-content: start; grid-template-columns: auto 1fr; gap: 2px var(--_s3); align-items: start; padding: var(--_s3) var(--_s4); border: 1px solid var(--_border-strong); border-radius: var(--_radius); background: var(--_surface); cursor: pointer; transition: border-color .12s, background-color .12s, box-shadow .12s; }
-    .kind:hover { border-color: var(--_accent); }
-    .kind:has(input:checked) { border-color: var(--_accent); background: var(--_accent-subtle); box-shadow: 0 0 0 1px var(--_accent); }
-    .kind:has(input:focus-visible) { outline: 2px solid var(--_focus); outline-offset: 2px; }
-    .kind input { position: absolute; opacity: 0; pointer-events: none; }
-    .kind .icon { grid-row: span 2; margin-top: 2px; color: var(--_accent-text); }
-    .kind strong { color: var(--_fg-strong); font-weight: 600; }
-    .kind span { color: var(--_muted); font-size: 0.88em; line-height: 1.4; }
   `;
 
   static get observedAttributes() {
@@ -38,8 +27,8 @@ export class KcCrewCreate extends KcElement {
     if (this.hasAttribute('open') && !this._handle) this.show();
   }
 
-  /** Open the dialog. `kind` preselects `personal` or `team`. */
-  async show({ kind } = {}) {
+  /** Open the dialog. */
+  async show() {
     if (this._handle) return;
     const nameInput = h('input', {
       class: 'input',
@@ -47,16 +36,6 @@ export class KcCrewCreate extends KcElement {
       name: 'name',
       attrs: { autofocus: true, required: true, maxlength: '80', autocomplete: 'off', placeholder: t('create.name_placeholder') },
     });
-    const preferred = kind || this.getAttribute('default-kind') || 'personal';
-    const kindOption = (value, iconName) =>
-      h(
-        'label',
-        { class: 'kind', part: `kind-option kind-${value}` },
-        h('input', { type: 'radio', name: 'kind', value, checked: value === preferred, on: { change: () => runAs && runAs.setKind(value) } }),
-        icon(iconName, { size: 18 }),
-        h('strong', { text: t(`create.${value}_title`) }),
-        h('span', { text: t(`create.${value}_body`) }),
-      );
     const profileSelect = h('select', { class: 'select', part: 'select profile-select', name: 'profile', disabled: true }, h('option', { text: t('common.loading'), value: '' }));
     const profileField = h('label', { class: 'field' }, h('span', { class: 'label', text: t('create.profile') }), profileSelect);
     // Filled once GET /api/v1/run-as answers; without it the server's default applies.
@@ -77,7 +56,6 @@ export class KcCrewCreate extends KcElement {
       part: 'dialog create-dialog',
       body: [
         h('label', { class: 'field' }, h('span', { class: 'label', text: t('create.name') }), nameInput),
-        h('fieldset', { class: 'kinds', part: 'kinds' }, h('legend', { class: 'label', text: t('create.kind') }), kindOption('personal', 'user'), kindOption('team', 'users')),
         profileField,
         runAsSlot,
         error,
@@ -98,7 +76,6 @@ export class KcCrewCreate extends KcElement {
         nameInput.removeAttribute('aria-invalid');
         const request = {
           name,
-          kind: handle.form.querySelector('input[name="kind"]:checked')?.value || 'personal',
           profile_id: profileSelect.value || undefined,
           run_as: (runAs && runAs.value()) || undefined,
         };
@@ -120,13 +97,12 @@ export class KcCrewCreate extends KcElement {
     this.api
       .runAsChoices()
       .then((options) => {
-        const kind = handle.form.querySelector('input[name="kind"]:checked')?.value || preferred;
-        runAs = runAsPicker(options, { kind });
+        runAs = runAsPicker(options);
         runAsSlot.replaceChildren(runAs.node);
         runAsSlot.hidden = false;
       })
       .catch(() => {
-        // The server applies its default for the kind when none is sent.
+        // The server applies its default when none is sent.
       });
     try {
       const { profiles, default_profile } = await this.api.profiles();

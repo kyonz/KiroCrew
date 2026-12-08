@@ -119,7 +119,7 @@ export class KcCrewAvatar extends KcElement {
     .tile span, .tile img { display: block; width: 100%; height: 100%; }
     .tile img { user-select: none; }
     .initials { display: grid; place-items: center; width: 100%; height: 100%; border-radius: var(--_radius); background: var(--_accent-subtle); color: var(--_accent-text); font-weight: 600; font-size: 0.85em; letter-spacing: .02em; }
-    .initials.team { background: color-mix(in srgb, var(--_info) 14%, transparent); color: var(--_info); }
+    .initials.shared { background: color-mix(in srgb, var(--_info) 14%, transparent); color: var(--_info); }
     .eyes-layer { position: absolute; inset: 0; }
 
     /* crewIconMotion.css, as the dashboard ships it. */
@@ -153,7 +153,7 @@ export class KcCrewAvatar extends KcElement {
   `;
 
   static get observedAttributes() {
-    return ['name', 'pose', 'bg', 'state', 'connected', 'size', 'team'];
+    return ['name', 'pose', 'bg', 'state', 'connected', 'size', 'shared'];
   }
 
   constructor() {
@@ -193,7 +193,7 @@ export class KcCrewAvatar extends KcElement {
     const state = this.getAttribute('state') || 'stopped';
     this.noticeUp(state);
     if (!mascotOn()) {
-      this.paint(h('span', { class: ['initials', this.hasAttribute('team') && 'team'], part: 'initials', attrs: { 'aria-hidden': 'true' } }, initials(this.getAttribute('name') || '')));
+      this.paint(h('span', { class: ['initials', this.hasAttribute('shared') && 'shared'], part: 'initials', attrs: { 'aria-hidden': 'true' } }, initials(this.getAttribute('name') || '')));
       return;
     }
     const layers = this._layers && this._layers.pose === this.pose ? this._layers : null;

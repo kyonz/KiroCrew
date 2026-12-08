@@ -12,6 +12,11 @@ import { icon } from '../icons.js';
 import { changeRunAs, isOwnerRunAs, runAsText } from './run-as.js';
 
 /** What `access` lets the caller do with `crew`. */
+/** Whether `crew` is shared: with the caller, or (its owner's view) with anyone. */
+export function isShared(crew) {
+  return Boolean(crew && (crew.shared_with_you || Number(crew.share_count) > 0));
+}
+
 export function crewPermissions(crew) {
   const access = crew && crew.access;
   const manage = access === 'owner' || access === 'admin';
@@ -19,7 +24,7 @@ export function crewPermissions(crew) {
     open: Boolean(access),
     start: Boolean(access),
     stop: manage,
-    share: manage && crew.kind === 'team',
+    share: manage,
     rename: manage,
     runAs: manage,
     delete: manage,
@@ -85,7 +90,7 @@ export class KcCrewCard extends KcElement {
     .sub span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sub .icon { width: 13px; height: 13px; }
     .avatar.square { width: 38px; height: 38px; font-size: 0.85em; }
-    .avatar.team { background: color-mix(in srgb, var(--_info) 14%, transparent); color: var(--_info); }
+    .avatar.shared { background: color-mix(in srgb, var(--_info) 14%, transparent); color: var(--_info); }
     .status { display: flex; flex-wrap: wrap; gap: 6px; }
     .detail { font-size: 0.88em; color: var(--_muted); padding: var(--_s2) var(--_s3); border-radius: var(--_radius-sm); background: var(--_surface-2); overflow-wrap: anywhere; }
     .detail.failed { color: var(--_danger); background: color-mix(in srgb, var(--_danger) 8%, transparent); }
@@ -155,7 +160,7 @@ export class KcCrewCard extends KcElement {
     }
     const can = crewPermissions(crew);
     const state = crew.state || 'stopped';
-    const team = crew.kind === 'team';
+    const shared = isShared(crew);
     const ownerName = crew.owner ? crew.owner.name || crew.owner.email : '';
     const owner = crew.access === 'owner' ? t('crew.owned_by_you') : ownerName ? t('crew.owned_by', { name: ownerName }) : '';
 
@@ -198,9 +203,9 @@ export class KcCrewCard extends KcElement {
         h('span', { text: activity ? t('crew.last_active', { when: relativeTime(activity) }) : t('crew.never_active') }),
       ),
     ];
-    if (team) {
+    if (crew.share_count !== undefined) {
       const count = Number(crew.share_count) || 0;
-      facts.push(h('span', { class: 'fact', part: 'fact shares' }, icon('users'), h('span', { text: count ? t('crew.shared_with', { count }) : t('crew.not_shared') })));
+      facts.push(h('span', { class: 'fact', part: 'fact shares' }, icon(count ? 'users' : 'user'), h('span', { text: count ? t('crew.shared_with', { count }) : t('crew.not_shared') })));
     }
     if (crew.profile_id) {
       facts.push(h('span', { class: 'fact', part: 'fact profile' }, icon('server'), h('span', { text: crew.profile_name || crew.profile_id })));
@@ -221,9 +226,7 @@ export class KcCrewCard extends KcElement {
             h(
               'div',
               { class: 'sub', part: 'meta' },
-              icon(team ? 'users' : 'user'),
-              h('span', { text: team ? t('crew.kind.team') : t('crew.kind.personal') }),
-              owner ? h('span', { attrs: { 'aria-hidden': 'true' }, text: '·' }) : null,
+              icon(shared ? 'users' : 'user'),
               owner ? h('span', { text: crew.access === 'admin' && !crew.shared_with_you && crew.owner ? `${owner} · ${t('crew.access.admin')}` : owner }) : null,
             ),
           ),
@@ -254,7 +257,7 @@ export class KcCrewCard extends KcElement {
     set('name', crew.name || '');
     set('pose', look.pose || '');
     set('bg', look.bg || '');
-    set('team', crew.kind === 'team');
+    set('shared', isShared(crew));
     set('celebrate-key', crew.access === 'owner' && crew.owner ? crew.owner.id : '');
     set('connected', Boolean(crew.connected));
     set('state', state);

@@ -16,11 +16,13 @@ const CSRF_HEADER = 'X-PCS-CSRF';
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, detail = {}) {
     super(message || code || `HTTP ${status}`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code || (status ? `http_${status}` : 'network');
+    /** The error object's other fields, such as the credentials a share would expose. */
+    this.detail = detail;
   }
 }
 
@@ -116,7 +118,7 @@ export class ApiClient extends EventTarget {
     }
     if (!response.ok) {
       const error = payload && payload.error ? payload.error : {};
-      const failure = new ApiError(response.status, error.code, error.message);
+      const failure = new ApiError(response.status, error.code, error.message, error);
       if (response.status === 401) {
         this._me = null;
         this.csrf = '';
@@ -226,8 +228,8 @@ export class ApiClient extends EventTarget {
     return unwrapCrew(await this.request('GET', `/api/v1/crews/${enc(id)}`));
   }
 
-  async createCrew({ name, kind, profile_id, run_as }) {
-    const body = { name, kind };
+  async createCrew({ name, profile_id, run_as }) {
+    const body = { name };
     if (profile_id) body.profile_id = profile_id;
     if (run_as) body.run_as = run_as;
     return unwrapCrew(await this.request('POST', '/api/v1/crews', { body }));
@@ -247,10 +249,10 @@ export class ApiClient extends EventTarget {
     return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/restart`));
   }
 
-  /** `{kinds: {personal|team: {default, choices}}, kiro_key: {set, hint}}`. */
+  /** `{default, choices, kiro_key: {set, hint}}`. */
   async runAsChoices() {
     const answer = await this.request('GET', '/api/v1/run-as');
-    return { kinds: answer.kinds || {}, kiro_key: answer.kiro_key || { set: false } };
+    return { default: answer.default || '', choices: answer.choices || [], kiro_key: answer.kiro_key || { set: false } };
   }
 
   // -- the caller's own Kiro API key ------------------------------------------
@@ -293,9 +295,21 @@ export class ApiClient extends EventTarget {
   }
 
   /** `grantee` is `{member_id}`, `{email}` or `{group}`. */
-  async addShare(crewId, grantee) {
-    const answer = await this.request('POST', `/api/v1/crews/${enc(crewId)}/shares`, { body: grantee });
+  /**
+   * Share the Crew. A Crew holding its owner's own credentials is shared only with
+   * `confirmCredentials`; without it the server answers 409
+   * `personal_credentials_unconfirmed`, whose `detail.credentials` lists them.
+   */
+  async addShare(crewId, grantee, { confirmCredentials = false } = {}) {
+    const body = confirmCredentials ? { ...grantee, confirm_personal_credentials: true } : grantee;
+    const answer = await this.request('POST', `/api/v1/crews/${enc(crewId)}/shares`, { body });
     return answer.share || answer;
+  }
+
+  /** `{credentials: [{id, harness?}], reported_at}`: what teammates' agents could reach. */
+  async crewCredentials(crewId) {
+    const answer = await this.request('GET', `/api/v1/crews/${enc(crewId)}/credentials`);
+    return { credentials: answer.credentials || [], reported_at: answer.reported_at || null };
   }
 
   async removeShare(crewId, shareId) {
