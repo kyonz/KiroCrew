@@ -12937,7 +12937,12 @@
         "hosted_line_local_browser_only": "In dieser gehosteten Crew nicht verfügbar: {{name}} meldet sich nur über einen Browser auf dem Rechner der Crew an, den niemand erreicht, der diese Crew nutzt.",
         "hosted_line_no_terminal": "In dieser gehosteten Crew nicht verfügbar: {{name}} meldet sich in einem Terminal an, und diese Crew bietet kein Terminal, das du öffnen kannst. Eine persönliche Crew bietet eins.",
         "hosted_line_server_managed": "In dieser gehosteten Crew nicht verfügbar: Der Server verwaltet das Kiro-Konto dieser Crew und liefert keinen Schlüssel, den {{name}} nutzen kann.",
-        "hosted_line_generic": "In dieser gehosteten Crew nicht verfügbar: Die Anmeldung lässt sich nicht in deinem Browser abschließen."
+        "hosted_line_needs_service_account": "In dieser gehosteten Crew nicht verfügbar: Eine Team-Crew erhält nie die eigene {{name}}-Anmeldung ihres Besitzers. Ein Admin kann einem Dienstkonto {{credential}} hinzufügen, und der Besitzer kann diese Crew dann darauf umstellen.",
+        "hosted_line_service_account_lacks_key": "In dieser gehosteten Crew nicht verfügbar: Das Dienstkonto, auf dem sie läuft, enthält keinen Schlüssel, den {{name}} verwenden kann. Ein Admin kann diesem Konto {{credential}} hinzufügen.",
+        "hosted_line_generic": "In dieser gehosteten Crew nicht verfügbar: Die Anmeldung lässt sich nicht in deinem Browser abschließen.",
+        "server_credential_anthropic": "einen Anthropic-API-Schlüssel",
+        "server_credential_generic": "seinen Schlüssel",
+        "server_credential_kiro": "einen Kiro-API-Schlüssel"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Blendet Live-Diagnose zu Scrollposition und Ankern über dem Chat ein",
@@ -22895,6 +22900,8 @@
     "runAs": {
       "failed": "Es konnte nicht geändert werden, als wer die Crew läuft.",
       "hint": "Wessen Kiro-Schlüssel die Crew nutzt und auf wessen Verbrauch sie damit zählt.",
+      "harnesses": "Meldet {{names}} an",
+      "harnesses_notice": "Eine Crew auf {{account}} nutzt {{names}} mit den Schlüsseln der Organisation, ohne Anmeldung.",
       "label": "Läuft als",
       "no_key_yet": "Diese Crew läuft mit deinem eigenen Kiro-Schlüssel, und du hast noch keinen gespeichert. Du kannst sie jetzt erstellen und deinen Schlüssel vor dem Start unter Schlüssel und Tokens hinzufügen.",
       "owner_key": "Der eigene Kiro-Schlüssel der Eigentümerin oder des Eigentümers",
@@ -22909,6 +22916,9 @@
       "accounts_hint": "Kiro-Schlüssel der Organisation, für Crews, die nicht über den Schlüssel einer einzelnen Person laufen sollen.",
       "add": "Dienstkonto hinzufügen",
       "add_title": "Neues Dienstkonto",
+      "anthropic_key": "Anthropic-API-Schlüssel (Claude Code)",
+      "anthropic_key_hint": "Lässt Crews auf diesem Konto, auch Team-Crews, Claude Code ohne Anmeldung nutzen. Versiegelt auf dem Server gespeichert und nie wieder angezeigt.",
+      "anthropic_key_set": "Anthropic-Schlüssel {{hint}}",
       "api_key": "Kiro-API-Schlüssel",
       "api_key_hint": "Versiegelt auf dem Server gespeichert und nie wieder angezeigt.",
       "body": "Mit wessen Kiro-Schlüssel eine Crew läuft.",
@@ -22923,9 +22933,9 @@
       "groups_hint": "Leer lassen, um es allen anzubieten.",
       "id_hint": "Kleinbuchstaben, Ziffern, '-' und '_'. Später nicht änderbar.",
       "key_missing": "Noch kein Schlüssel",
-      "key_set": "Schlüssel {{hint}}",
       "kinds": "Angeboten für",
       "kinds_required": "Wähle mindestens eine Art von Crew.",
+      "kiro_key_set": "Kiro-Schlüssel {{hint}}",
       "no_default": "Noch nichts zur Auswahl",
       "other_env": "Setzt auch {{names}}.",
       "owner_hint": "Welche Arten von Crew mit dem eigenen Kiro-Schlüssel ihres Besitzers laufen dürfen.",

@@ -13263,7 +13263,12 @@
         "hosted_line_local_browser_only": "No disponible en esta Crew alojada: {{name}} solo inicia sesión mediante un navegador en la propia máquina de la Crew, a la que nadie que use esta Crew puede acceder.",
         "hosted_line_no_terminal": "No disponible en esta Crew alojada: {{name}} inicia sesión desde una terminal, y esta Crew no tiene ninguna Terminal que puedas abrir. Una Crew personal sí la ofrece.",
         "hosted_line_server_managed": "No disponible en esta Crew alojada: el servidor gestiona la cuenta de Kiro de esta Crew y no entrega ninguna clave que {{name}} pueda usar.",
-        "hosted_line_generic": "No disponible en esta Crew alojada: su inicio de sesión no se puede completar desde tu navegador."
+        "hosted_line_needs_service_account": "No disponible en esta Crew alojada: una Crew de equipo nunca recibe el inicio de sesión de {{name}} de su propietario. Un administrador puede añadir {{credential}} a una cuenta de servicio, y el propietario puede pasar esta Crew a ella.",
+        "hosted_line_service_account_lacks_key": "No disponible en esta Crew alojada: la cuenta de servicio con la que se ejecuta no lleva ninguna clave que {{name}} pueda usar. Un administrador puede añadir {{credential}} a esa cuenta.",
+        "hosted_line_generic": "No disponible en esta Crew alojada: su inicio de sesión no se puede completar desde tu navegador.",
+        "server_credential_anthropic": "una clave de API de Anthropic",
+        "server_credential_generic": "su clave",
+        "server_credential_kiro": "una clave de API de Kiro"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Superpone al chat un diagnóstico en vivo del desplazamiento y los anclajes",
@@ -23400,6 +23405,8 @@
     "runAs": {
       "failed": "No se pudo cambiar con qué cuenta se ejecuta la Crew.",
       "hint": "Qué clave de Kiro usa la Crew y, por tanto, a qué consumo se imputa.",
+      "harnesses": "Inicia sesión en {{names}}",
+      "harnesses_notice": "Una Crew en {{account}} usa {{names}} con las claves de la organización, sin iniciar sesión.",
       "label": "Se ejecuta como",
       "no_key_yet": "Este Crew se ejecuta con tu propia clave de Kiro y aún no has guardado ninguna. Puedes crearlo ahora y añadir tu clave en Claves y tokens antes de iniciarlo.",
       "owner_key": "La propia clave de Kiro del propietario",
@@ -23414,6 +23421,9 @@
       "accounts_hint": "Claves de Kiro de la organización, para Crews que no deberían usar la clave de una sola persona.",
       "add": "Añadir cuenta de servicio",
       "add_title": "Nueva cuenta de servicio",
+      "anthropic_key": "Clave de API de Anthropic (Claude Code)",
+      "anthropic_key_hint": "Permite que las Crews de esta cuenta, incluidas las de equipo, usen Claude Code sin iniciar sesión. Se guarda sellada en el servidor y no se vuelve a mostrar.",
+      "anthropic_key_set": "Clave de Anthropic {{hint}}",
       "api_key": "Clave de API de Kiro",
       "api_key_hint": "Se guarda sellada en el servidor y no se vuelve a mostrar.",
       "body": "Con qué clave de Kiro se ejecuta una Crew.",
@@ -23428,9 +23438,9 @@
       "groups_hint": "Déjalo vacío para ofrecerla a todos.",
       "id_hint": "Minúsculas, dígitos, '-' y '_'. No se puede cambiar después.",
       "key_missing": "Aún sin clave",
-      "key_set": "Clave {{hint}}",
       "kinds": "Disponible para",
       "kinds_required": "Elige al menos un tipo de Crew.",
+      "kiro_key_set": "Clave de Kiro {{hint}}",
       "no_default": "Todavía no hay nada que elegir",
       "other_env": "También define {{names}}.",
       "owner_hint": "Qué tipos de Crew pueden usar la propia clave de Kiro de su propietario.",

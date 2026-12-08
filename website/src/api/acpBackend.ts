@@ -338,6 +338,18 @@ export function hostedUnavailableLabel(probe: AcpBackendProbe | undefined): stri
 }
 
 /**
+ * The credential a service account would carry for a harness, as the object of
+ * "an admin can add …". A variable the catalog has no phrase for is named as is.
+ */
+export function serverCredentialPhrase(env: string | undefined): string {
+  switch (env) {
+    case 'KIRO_API_KEY': return i18nT('pages.developer.agentBackendTab.server_credential_kiro')
+    case 'ANTHROPIC_API_KEY': return i18nT('pages.developer.agentBackendTab.server_credential_anthropic')
+    default: return env || i18nT('pages.developer.agentBackendTab.server_credential_generic')
+  }
+}
+
+/**
  * The sentence that says why a hosted Crew cannot sign the harness in, led by the
  * label, one catalog string per reason. `''` when the harness is available.
  */
@@ -351,6 +363,16 @@ export function hostedUnavailableLine(probe: AcpBackendProbe | undefined): strin
       return i18nT('pages.developer.agentBackendTab.hosted_line_no_terminal', vars)
     case 'server_managed':
       return i18nT('pages.developer.agentBackendTab.hosted_line_server_managed', vars)
+    case 'needs_service_account':
+      return i18nT('pages.developer.agentBackendTab.hosted_line_needs_service_account', {
+        ...vars,
+        credential: serverCredentialPhrase(probe.remote_sign_in?.server_credential),
+      })
+    case 'service_account_lacks_key':
+      return i18nT('pages.developer.agentBackendTab.hosted_line_service_account_lacks_key', {
+        ...vars,
+        credential: serverCredentialPhrase(probe.remote_sign_in?.server_credential),
+      })
     default:
       return i18nT('pages.developer.agentBackendTab.hosted_line_generic', vars)
   }

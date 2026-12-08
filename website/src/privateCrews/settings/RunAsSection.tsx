@@ -1,7 +1,9 @@
 /**
  * Settings > Run as: whose Kiro key a Crew runs with. Its owner's own key, or
  * a service account the organization holds a key for, per kind of Crew, and
- * which is the default for a new one.
+ * which is the default for a new one. A service account may also hold another
+ * agent harness's key (an Anthropic API key for Claude Code), which is how that
+ * harness reaches a team Crew: the owner's own sign-in never does.
  */
 import { useEffect, useState } from 'react'
 import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -22,6 +24,37 @@ const KIND_LABEL: Record<CrewKind, string> = {
   team: 'privateCrews.crew.kind_team',
 }
 export const KEY_VAR = 'KIRO_API_KEY'
+/** Claude Code's key (`ANTHROPIC_API_KEY`, its `server_credential_env` on the gateway). */
+export const ANTHROPIC_KEY_VAR = 'ANTHROPIC_API_KEY'
+
+/** The harness keys a service account holds, each a write-only field and a card line. */
+const CREDENTIALS: { env: string; label: () => string; hint: () => string; set: (hint: string) => string }[] = [
+  {
+    env: KEY_VAR,
+    label: () => i18nT('privateCrews.runAsSettings.api_key'),
+    hint: () => i18nT('privateCrews.runAsSettings.api_key_hint'),
+    set: hint => i18nT('privateCrews.runAsSettings.kiro_key_set', { hint }),
+  },
+  {
+    env: ANTHROPIC_KEY_VAR,
+    label: () => i18nT('privateCrews.runAsSettings.anthropic_key'),
+    hint: () => i18nT('privateCrews.runAsSettings.anthropic_key_hint'),
+    set: hint => i18nT('privateCrews.runAsSettings.anthropic_key_set', { hint }),
+  },
+]
+const CREDENTIAL_VARS = CREDENTIALS.map(c => c.env)
+
+/** One card line per key the account holds ("Kiro key ••••abcd · Anthropic key ••••wxyz"). */
+function keysLine(env: Doc, secrets: Record<string, StoredSecret>): string {
+  const parts = CREDENTIALS.flatMap(({ env: name, set }) => {
+    const value = env[name]
+    if (!value) return []
+    if (typeof value === 'string' && !isStored(value)) return [`${name}: ${value}`]
+    const stored = isStored(value) ? secrets[value.slice(6)] : undefined
+    return [set(`••••${stored?.hint ?? ''}`)]
+  })
+  return parts.length ? parts.join(' · ') : i18nT('privateCrews.runAsSettings.key_missing')
+}
 
 const kindsOf = (v: unknown): CrewKind[] => (Array.isArray(v) ? KINDS.filter(k => v.includes(k)) : KINDS)
 
@@ -54,7 +87,7 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
   const edit = (fn: (d: Doc) => void) => setDraft(d => { const n = clone(d); fn(n); return n })
   const env = obj(draft.env)
   const editEnv = (fn: (e: Doc) => void) => edit(d => { const e = obj(d.env); fn(e); if (Object.keys(e).length) d.env = e; else delete d.env })
-  const others = Object.keys(env).filter(k => k !== KEY_VAR)
+  const others = Object.keys(env).filter(k => !CREDENTIAL_VARS.includes(k))
   const id = str(draft.id)
   const apply = () => {
     const found: Record<string, string> = {}
@@ -88,7 +121,9 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
           <TextField doc={draft} field="name" onEdit={edit} label={i18nT('privateCrews.settings.field_name')} />
         </div>
         <TextField doc={draft} field="description" onEdit={edit} label={i18nT('privateCrews.runAsSettings.description')} description={i18nT('privateCrews.runAsSettings.description_hint')} />
-        <SecretDocField doc={env} field={KEY_VAR} onEdit={editEnv} label={i18nT('privateCrews.runAsSettings.api_key')} description={i18nT('privateCrews.runAsSettings.api_key_hint')} secrets={secrets} />
+        {CREDENTIALS.map(c => (
+          <SecretDocField key={c.env} doc={env} field={c.env} onEdit={editEnv} label={c.label()} description={c.hint()} secrets={secrets} />
+        ))}
         {others.length > 0 && <p className="text-[12px] text-muted">{i18nT('privateCrews.runAsSettings.other_env', { names: others.join(', ') })}</p>}
         <SettingsGroupHeader size="sm" title={i18nT('privateCrews.runAsSettings.kinds')} />
         <KindToggles value={kindsOf(draft.kinds)} onChange={k => edit(d => { d.kinds = k })} />
@@ -159,8 +194,6 @@ export function RunAsSection() {
         <EmptyState icon={<KeyRound size={26} />} title={i18nT('privateCrews.runAsSettings.empty_title')} subtitle={i18nT('privateCrews.runAsSettings.empty_body')} />
       ) : accounts.map((a, i) => {
         const id = str(a.id)
-        const key = obj(a.env)[KEY_VAR]
-        const stored = isStored(key) ? secrets[key.slice(6)] : undefined
         return (
           <SettingsCard key={id || i} index={i}>
             <CardHead
@@ -171,7 +204,7 @@ export function RunAsSection() {
                   {list(a.groups).map(g => <Badge key={g} variant="aim">{g}</Badge>)}
                 </span>
               )}
-              subtitle={key ? (stored?.hint ? i18nT('privateCrews.runAsSettings.key_set', { hint: `••••${stored.hint}` }) : typeof key === 'string' && !isStored(key) ? key : i18nT('privateCrews.runAsSettings.key_set', { hint: '••••' })) : i18nT('privateCrews.runAsSettings.key_missing')}
+              subtitle={keysLine(obj(a.env), secrets)}
             >
               <IconButton aria-label={i18nT('privateCrews.settings.edit_named', { name: str(a.name) || id })} onClick={() => setDialog({ initial: a, index: i })}><Pencil size={14} /></IconButton>
               <IconButton aria-label={i18nT('privateCrews.settings.remove_named', { name: str(a.name) || id })} onClick={() => { void remove(i) }}><Trash2 size={14} /></IconButton>

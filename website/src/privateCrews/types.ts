@@ -84,10 +84,14 @@ export interface Directory { members: Person[]; groups: string[] }
 
 export interface Profile { id: string; name: string; backend: string; default?: boolean }
 
-export interface RunAsChoice { value: string; mode: 'owner' | 'service'; name: string; description: string }
+/** One choice of who a Crew runs as. `harnesses` are the agent harnesses (config ids,
+ *  `kiro` for Kiro CLI) a service account's keys sign in; empty for `owner`. */
+export interface RunAsChoice { value: string; mode: 'owner' | 'service'; name: string; description: string; harnesses: string[] }
 export interface RunAsKind { default: string; choices: RunAsChoice[] }
 export interface KiroKey { set: boolean; hint: string | null; updated_at: number | null }
-export interface RunAsChoices { kinds: Partial<Record<CrewKind, RunAsKind>>; kiro_key: KiroKey }
+/** A variable a service account may carry to sign agent harnesses in, and which. */
+export interface HarnessCredential { env: string; harnesses: string[] }
+export interface RunAsChoices { kinds: Partial<Record<CrewKind, RunAsKind>>; kiro_key: KiroKey; harness_credentials: HarnessCredential[] }
 
 export interface ApiToken { id: string; name: string; created_at: number; expires_at: number | null; last_used_at: number | null }
 

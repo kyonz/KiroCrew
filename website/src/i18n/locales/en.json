@@ -5874,7 +5874,12 @@
         "hosted_line_local_browser_only": "Not available on this hosted Crew: {{name}} signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
         "hosted_line_no_terminal": "Not available on this hosted Crew: {{name}} signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.",
         "hosted_line_server_managed": "Not available on this hosted Crew: its server manages this Crew's Kiro account and delivers no key {{name}} can use.",
-        "hosted_line_generic": "Not available on this hosted Crew: its sign-in can't be finished from your browser."
+        "hosted_line_needs_service_account": "Not available on this hosted Crew: a team Crew never gets its owner's own {{name}} sign-in. An admin can add {{credential}} to a service account, and the owner can then move this Crew onto it.",
+        "hosted_line_service_account_lacks_key": "Not available on this hosted Crew: the service account it runs on carries no key {{name}} can use. An admin can add {{credential}} to that account.",
+        "hosted_line_generic": "Not available on this hosted Crew: its sign-in can't be finished from your browser.",
+        "server_credential_anthropic": "an Anthropic API key",
+        "server_credential_generic": "its key",
+        "server_credential_kiro": "a Kiro API key"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "Overlays the chat with live scroll and anchor diagnostics",
@@ -10565,6 +10570,8 @@
     "runAs": {
       "failed": "Couldn't change who the Crew runs as.",
       "hint": "Whose Kiro key the Crew uses, and so whose usage it counts toward.",
+      "harnesses": "Signs in {{names}}",
+      "harnesses_notice": "A Crew on {{account}} runs {{names}} on the organization's keys, with no sign-in.",
       "label": "Runs as",
       "no_key_yet": "This Crew runs on your own Kiro key, and you haven't saved one yet. You can create it now, then add your key under Keys & tokens before you start it.",
       "owner_key": "The owner's own Kiro key",
@@ -10579,6 +10586,9 @@
       "accounts_hint": "Kiro keys the organization holds, for Crews that shouldn't run on one person's key.",
       "add": "Add service account",
       "add_title": "New service account",
+      "anthropic_key": "Anthropic API key (Claude Code)",
+      "anthropic_key_hint": "Lets Crews on this account, team Crews included, run Claude Code with no sign-in. Stored sealed on the server and never shown again.",
+      "anthropic_key_set": "Anthropic key {{hint}}",
       "api_key": "Kiro API key",
       "api_key_hint": "Stored sealed on the server and never shown again.",
       "body": "Whose Kiro key a Crew runs with.",
@@ -10593,9 +10603,9 @@
       "groups_hint": "Leave empty to offer it to everyone.",
       "id_hint": "Lower-case letters, digits, '-' and '_'. Can't change later.",
       "key_missing": "No key yet",
-      "key_set": "Key {{hint}}",
       "kinds": "Offered for",
       "kinds_required": "Pick at least one kind of Crew.",
+      "kiro_key_set": "Kiro key {{hint}}",
       "no_default": "Nothing to choose yet",
       "other_env": "Also sets {{names}}.",
       "owner_hint": "Which kinds of Crew may run on their owner's own Kiro key.",

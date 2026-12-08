@@ -13,18 +13,45 @@ import SimpleSelect from '../../components/SimpleSelect'
 import { Btn, FormSkeleton, Input } from '../../components/ui'
 import { SettingsField } from '../../components/settings'
 import { i18nT } from '../../i18n/t'
+import { fmtList } from '../../i18n/format'
+import { acpBackendName } from '../../api/acpBackend'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
 import type { Crew, CrewKind, RunAsChoice, RunAsKind } from '../types'
 
-/** The run-as choices of one kind, as SimpleSelect's parallel arrays. */
+/** The agent harnesses a choice signs in, named as the dashboard names them; `''` for none. */
+export function harnessNames(choice: RunAsChoice | undefined): string {
+  const ids = choice?.harnesses ?? []
+  return ids.length ? fmtList(ids.map(id => acpBackendName({ id }))) : ''
+}
+
+/** The run-as choices of one kind, as SimpleSelect's parallel arrays. A service
+ *  account's subline says which harnesses its keys sign in, after its description. */
 function runAsOptions(kind: RunAsKind | undefined) {
   const choices: RunAsChoice[] = kind?.choices ?? []
   return {
+    choices,
     values: choices.map(c => c.value),
     labels: choices.map(c => (c.mode === 'owner' ? i18nT('privateCrews.runAs.owner_key') : c.name)),
-    sublines: choices.map(c => c.description || undefined),
+    sublines: choices.map(c => {
+      const names = harnessNames(c)
+      const harnesses = names ? i18nT('privateCrews.runAs.harnesses', { names }) : ''
+      return [c.description, harnesses].filter(Boolean).join(' · ') || undefined
+    }),
   }
+}
+
+/** Which harnesses the selected service account runs with no sign-in, or nothing. */
+function HarnessesNotice({ choice }: { choice: RunAsChoice | undefined }) {
+  const names = harnessNames(choice)
+  if (!choice || choice.mode !== 'service' || !names) return null
+  return (
+    <StatusNotice
+      tone="info"
+      testId="run-as-harnesses"
+      message={i18nT('privateCrews.runAs.harnesses_notice', { account: choice.name, names })}
+    />
+  )
 }
 
 export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
@@ -132,6 +159,7 @@ export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
               </SettingsField>
             )}
             {ownerKeyMissing && <StatusNotice message={i18nT('privateCrews.runAs.no_key_yet')} />}
+            <HarnessesNotice choice={options.choices.find(c => c.value === runAsValue)} />
             {kind === 'team' && <StatusNotice tone="info" message={i18nT('privateCrews.runAs.team_usage')} />}
           </>
         )}
@@ -229,6 +257,7 @@ export function RunAsDialog({ crew, onClose, onSaved }: {
             onChange={setValue}
           />
         )}
+        <HarnessesNotice choice={options.choices.find(c => c.value === value)} />
         {crew && crew.state !== 'stopped' && <StatusNotice tone="info" message={i18nT('privateCrews.runAs.restart_note')} />}
       </div>
     </Modal>

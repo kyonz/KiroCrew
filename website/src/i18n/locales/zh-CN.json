@@ -12611,7 +12611,12 @@
         "hosted_line_local_browser_only": "在此托管 Crew 中不可用：{{name}} 只能通过 Crew 所在机器上的浏览器登录，而使用此 Crew 的人都无法访问那台机器。",
         "hosted_line_no_terminal": "在此托管 Crew 中不可用：{{name}} 需要在终端中登录，而此 Crew 没有你可以打开的终端。个人 Crew 提供终端。",
         "hosted_line_server_managed": "在此托管 Crew 中不可用：服务器管理此 Crew 的 Kiro 账号，且未提供 {{name}} 可用的密钥。",
-        "hosted_line_generic": "在此托管 Crew 中不可用：无法在你的浏览器中完成登录。"
+        "hosted_line_needs_service_account": "在此托管 Crew 中不可用：团队 Crew 永远不会获得其所有者本人的 {{name}} 登录。管理员可以为某个服务账户添加{{credential}}，然后所有者可以把此 Crew 切换到该账户。",
+        "hosted_line_service_account_lacks_key": "在此托管 Crew 中不可用：此 Crew 运行所用的服务账户没有 {{name}} 可用的密钥。管理员可以为该账户添加{{credential}}。",
+        "hosted_line_generic": "在此托管 Crew 中不可用：无法在你的浏览器中完成登录。",
+        "server_credential_anthropic": "Anthropic API 密钥",
+        "server_credential_generic": "其密钥",
+        "server_credential_kiro": "Kiro API 密钥"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "在聊天上叠加实时滚动与锚点诊断信息",
@@ -22390,6 +22395,8 @@
     "runAs": {
       "failed": "无法更改 Crew 的运行身份。",
       "hint": "Crew 使用谁的 Kiro 密钥，也就是用量计入谁的名下。",
+      "harnesses": "为 {{names}} 登录",
+      "harnesses_notice": "{{account}} 上的 Crew 使用组织的密钥运行 {{names}}，无需登录。",
       "label": "运行方式",
       "no_key_yet": "此 Crew 使用你自己的 Kiro 密钥运行，但你还没有保存密钥。你可以先创建它，在启动前到“密钥和令牌”中添加密钥。",
       "owner_key": "所有者自己的 Kiro 密钥",
@@ -22404,6 +22411,9 @@
       "accounts_hint": "组织持有的 Kiro 密钥，供不应使用某个人密钥的 Crew 使用。",
       "add": "添加服务账户",
       "add_title": "新服务账户",
+      "anthropic_key": "Anthropic API 密钥 (Claude Code)",
+      "anthropic_key_hint": "让此账户上的 Crew（包括团队 Crew）无需登录即可使用 Claude Code。在服务器上加密保存，不会再次显示。",
+      "anthropic_key_set": "Anthropic 密钥 {{hint}}",
       "api_key": "Kiro API 密钥",
       "api_key_hint": "在服务器上加密保存，不会再次显示。",
       "body": "Crew 使用谁的 Kiro 密钥运行。",
@@ -22418,9 +22428,9 @@
       "groups_hint": "留空则对所有人提供。",
       "id_hint": "小写字母、数字、'-' 和 '_'。之后不能更改。",
       "key_missing": "尚无密钥",
-      "key_set": "密钥 {{hint}}",
       "kinds": "适用于",
       "kinds_required": "请至少选择一种 Crew。",
+      "kiro_key_set": "Kiro 密钥 {{hint}}",
       "no_default": "暂无可选项",
       "other_env": "同时设置 {{names}}。",
       "owner_hint": "哪些种类的 Crew 可以使用其所有者自己的 Kiro 密钥运行。",

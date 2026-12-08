@@ -13,7 +13,7 @@
 import { apiTransport } from '../api/apiTransport'
 import type {
   ApiToken, AuditEntry, Crew, CrewKind, Directory, KiroKey, LocalAccount, Me, Member, PasswordLink,
-  Profile, RegistrationToken, RunAsChoices, Runner, ServerInfo, SettingsDoc, SettingsList, SettingsView,
+  Profile, RegistrationToken, RunAsChoices, RunAsKind, Runner, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, Share,
 } from './types'
 
@@ -183,7 +183,15 @@ export class PrivateCrewsApi {
   }
   runAsChoices = async (): Promise<RunAsChoices> => {
     const answer = await this.request<Partial<RunAsChoices>>('GET', '/api/v1/run-as')
-    return { kinds: answer.kinds ?? {}, kiro_key: answer.kiro_key ?? { set: false, hint: null, updated_at: null } }
+    const kinds: RunAsChoices['kinds'] = {}
+    for (const [kind, entry] of Object.entries(answer.kinds ?? {}) as [CrewKind, RunAsKind | undefined][]) {
+      if (entry) kinds[kind] = { ...entry, choices: (entry.choices ?? []).map(c => ({ ...c, harnesses: c.harnesses ?? [] })) }
+    }
+    return {
+      kinds,
+      kiro_key: answer.kiro_key ?? { set: false, hint: null, updated_at: null },
+      harness_credentials: answer.harness_credentials ?? [],
+    }
   }
 
   // -- the member's own keys ------------------------------------------------

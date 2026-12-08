@@ -12611,7 +12611,12 @@
         "hosted_line_local_browser_only": "このホスト型 Crew では利用できません: {{name}} は Crew 自身のマシン上のブラウザーでしかサインインできず、この Crew の利用者は誰もそこにアクセスできません。",
         "hosted_line_no_terminal": "このホスト型 Crew では利用できません: {{name}} はターミナルからサインインしますが、この Crew には開けるターミナルがありません。個人用 Crew にはあります。",
         "hosted_line_server_managed": "このホスト型 Crew では利用できません: この Crew の Kiro アカウントはサーバーが管理しており、{{name}} が使えるキーを提供していません。",
-        "hosted_line_generic": "このホスト型 Crew では利用できません: サインインをブラウザーから完了できません。"
+        "hosted_line_needs_service_account": "このホスト型 Crew では利用できません: チーム Crew にはオーナー個人の {{name}} サインインは渡されません。管理者がサービスアカウントに{{credential}}を追加すると、オーナーはこの Crew をそのアカウントに切り替えられます。",
+        "hosted_line_service_account_lacks_key": "このホスト型 Crew では利用できません: この Crew が使うサービスアカウントには {{name}} が使えるキーがありません。管理者がそのアカウントに{{credential}}を追加できます。",
+        "hosted_line_generic": "このホスト型 Crew では利用できません: サインインをブラウザーから完了できません。",
+        "server_credential_anthropic": "Anthropic API キー",
+        "server_credential_generic": "そのキー",
+        "server_credential_kiro": "Kiro API キー"
       },
       "debugToolsTab": {
         "overlays_the_chat_with_live_scroll_and_anchor_dia": "チャットにスクロールとアンカーの診断情報をリアルタイムで重ねて表示します",
@@ -22390,6 +22395,8 @@
     "runAs": {
       "failed": "Crew の実行アカウントを変更できませんでした。",
       "hint": "Crew がどの Kiro キーを使うか、つまり誰の利用量として数えるか。",
+      "harnesses": "{{names}} にサインイン",
+      "harnesses_notice": "{{account}} 上の Crew は、組織のキーでサインインなしに {{names}} を使います。",
       "label": "実行方法",
       "no_key_yet": "この Crew はあなた自身の Kiro キーで実行されますが、まだキーが保存されていません。今すぐ作成し、起動する前に「キーとトークン」でキーを追加してください。",
       "owner_key": "オーナー自身の Kiro キー",
@@ -22404,6 +22411,9 @@
       "accounts_hint": "組織が持つ Kiro キー。一人のキーで動かすべきでない Crew 向けです。",
       "add": "サービスアカウントを追加",
       "add_title": "新しいサービスアカウント",
+      "anthropic_key": "Anthropic API キー (Claude Code)",
+      "anthropic_key_hint": "このアカウントの Crew (チーム Crew を含む) が、サインインなしで Claude Code を使えるようになります。サーバーに暗号化して保存され、再表示はされません。",
+      "anthropic_key_set": "Anthropic キー {{hint}}",
       "api_key": "Kiro API キー",
       "api_key_hint": "サーバーに暗号化して保存され、再表示はされません。",
       "body": "Crew がどの Kiro キーで動くか。",
@@ -22418,9 +22428,9 @@
       "groups_hint": "空欄にすると全員に提供します。",
       "id_hint": "小文字、数字、'-'、'_'。後から変更できません。",
       "key_missing": "キー未設定",
-      "key_set": "キー {{hint}}",
       "kinds": "提供先",
       "kinds_required": "Crew の種類を 1 つ以上選んでください。",
+      "kiro_key_set": "Kiro キー {{hint}}",
       "no_default": "まだ選択肢がありません",
       "other_env": "{{names}} も設定します。",
       "owner_hint": "オーナー自身の Kiro キーで動かせる Crew の種類。",

@@ -93,7 +93,16 @@ export interface AcpBackendProbe {
   remote_sign_in?: {
     supported: boolean
     methods: string[]
-    reason: '' | 'local_browser_only' | 'no_terminal' | 'server_managed'
+    reason:
+      | ''
+      | 'local_browser_only'
+      | 'no_terminal'
+      | 'server_managed'
+      | 'needs_service_account'
+      | 'service_account_lacks_key'
+    /** The variable a service account would carry to sign this harness in
+     *  (`KIRO_API_KEY`, `ANTHROPIC_API_KEY`), `''` when the server can deliver none. */
+    server_credential?: string
     server_name?: string
   }
   /**

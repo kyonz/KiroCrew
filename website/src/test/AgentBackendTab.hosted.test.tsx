@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, within } from '@testing-library/react'
 
 import type { AcpBackendProbe } from '../api/client'
-import { acpProbeBlocksUse, acpProbeState, hostedUnavailableLine } from '../api/acpBackend'
+import { acpProbeBlocksUse, acpProbeState, hostedUnavailableLine, serverCredentialPhrase } from '../api/acpBackend'
 
 const { patchConfigMock, kirocrewConfigMock, schemaMock, acpBackendsMock, acpBackendRecheckMock } = vi.hoisted(() => ({
   patchConfigMock: vi.fn(() => Promise.resolve({})),
@@ -84,6 +84,25 @@ describe('the probe verdict on a hosted Crew', () => {
     )
     expect(hostedUnavailableLine(rows[0])).toBe('')
   })
+
+  it('points the owner of a team Crew at a service account for Claude Code', () => {
+    const claude = (reason: string): AcpBackendProbe => {
+      const row = hosted(probeRow('claude'), false, reason)
+      return { ...row, remote_sign_in: { ...row.remote_sign_in!, server_credential: 'ANTHROPIC_API_KEY' } }
+    }
+    expect(hostedUnavailableLine(claude('needs_service_account'))).toBe(
+      "Not available on this hosted Crew: a team Crew never gets its owner's own Claude Code sign-in. An admin can add an Anthropic API key to a service account, and the owner can then move this Crew onto it.",
+    )
+    expect(hostedUnavailableLine(claude('service_account_lacks_key'))).toBe(
+      'Not available on this hosted Crew: the service account it runs on carries no key Claude Code can use. An admin can add an Anthropic API key to that account.',
+    )
+  })
+
+  it('names a credential it has no phrase for by its variable', () => {
+    expect(serverCredentialPhrase('KIRO_API_KEY')).toBe('a Kiro API key')
+    expect(serverCredentialPhrase('OTHER_KEY')).toBe('OTHER_KEY')
+    expect(serverCredentialPhrase(undefined)).toBe('its key')
+  })
 })
 
 describe('Settings > Agent Harness on a hosted Crew', () => {
@@ -103,6 +122,20 @@ describe('Settings > Agent Harness on a hosted Crew', () => {
     expect(screen.getByRole('button', { name: 'Use Kiro CLI' })).toBeDisabled()
     expect(screen.queryByText('New sessions switch from Kiro Agent to Kiro CLI.')).toBeNull()
     expect(patchConfigMock).not.toHaveBeenCalled()
+  })
+
+  it('offers Claude Code on a team Crew whose service account carries its key', async () => {
+    schemaMock.mockReturnValue(schemaWith(['kiro', 'kas', 'claude']))
+    acpBackendsMock.mockResolvedValue({
+      backends: [
+        hosted(probeRow('kas'), true),
+        { ...hosted(probeRow('claude'), true), remote_sign_in: { supported: true, methods: ['server_key'], reason: '', server_credential: 'ANTHROPIC_API_KEY', server_name: 'Acme Crews' } },
+      ],
+      hosted: { server_name: 'Acme Crews', kind: 'team', service_account: true, may_sign_in: true },
+    })
+    wrap()
+    const row = (await screen.findByRole('radio', { name: 'Claude Code' })).closest('label') as HTMLElement
+    expect(within(row).queryByTestId('agent-hosted-unavailable')).toBeNull()
   })
 
   it('leaves a harness the Crew can sign in as it was', async () => {
