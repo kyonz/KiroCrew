@@ -95,6 +95,24 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "configKey": "dashboard.white_label.theme_color"
   },
   {
+    "id": "branding.favicon",
+    "labelKey": "pages.settings.brandingPanel.favicon",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Browser icon",
+    "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted."
+  },
+  {
+    "id": "branding.hidden-pages",
+    "labelKey": "pages.settings.brandingPanel.hidden_pages",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Hidden pages",
+    "description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that."
+  },
+  {
     "id": "branding.lock-the-theme",
     "label": "Lock the theme",
     "labelKey": "pages.settings.brandingPanel.lock_theme",
@@ -103,6 +121,15 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "type": "toggle",
     "occurrence": 1,
     "configKey": "dashboard.white_label.lock_theme"
+  },
+  {
+    "id": "branding.logo",
+    "labelKey": "pages.settings.brandingPanel.logo",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Logo",
+    "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted."
   },
   {
     "id": "branding.product-name",
@@ -3681,6 +3708,33 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "configKey": "dashboard.embedding.allowed_origins"
   },
   {
+    "id": "embedding.component",
+    "label": "Component",
+    "labelKey": "pages.settings.embedding.try_component_label",
+    "tab": "embedding",
+    "type": "select",
+    "occurrence": 1,
+    "settingId": "embedding.try.component"
+  },
+  {
+    "id": "embedding.components",
+    "labelKey": "pages.settings.embedding.components_label",
+    "tab": "embedding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Components",
+    "description": "What a token may show. Tick none to allow all of them."
+  },
+  {
+    "id": "embedding.host-origin",
+    "label": "Host origin",
+    "labelKey": "pages.settings.embedding.try_origin_label",
+    "tab": "embedding",
+    "type": "select",
+    "occurrence": 1,
+    "settingId": "embedding.try.origin"
+  },
+  {
     "id": "embedding.let-hosts-restyle-the-frame",
     "label": "Let hosts restyle the frame",
     "labelKey": "pages.settings.embedding.theme_overrides_label",
@@ -3689,6 +3743,23 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "type": "toggle",
     "occurrence": 1,
     "configKey": "dashboard.embedding.allow_theme_overrides"
+  },
+  {
+    "id": "embedding.name",
+    "label": "Name",
+    "labelKey": "pages.settings.embedding.host_name_label",
+    "tab": "embedding",
+    "type": "input",
+    "occurrence": 1
+  },
+  {
+    "id": "embedding.origins-this-key-may-mint-for",
+    "label": "Origins this key may mint for",
+    "labelKey": "pages.settings.embedding.host_origins_label",
+    "description": "One per line; each must also be an allowed origin above.",
+    "tab": "embedding",
+    "type": "input",
+    "occurrence": 1
   },
   {
     "id": "embedding.token-lifetime-seconds",

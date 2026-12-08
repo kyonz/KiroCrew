@@ -63,6 +63,12 @@ beforeEach(() => {
   m.updateEmbeddingConfig.mockImplementation(async (patch: Partial<EmbeddingConfig>) => ({ ...BASE, ...patch }))
   m.embedHosts.mockResolvedValue([HOST_ROW])
   m.copy.mockResolvedValue(true)
+  // Each test that drives one of these sets its own answer; the default keeps a
+  // stray call from answering with an earlier test's value.
+  m.confirm.mockResolvedValue(false)
+  m.createEmbedHost.mockRejectedValue(new Error('createEmbedHost: not set by this test'))
+  m.revokeEmbedHost.mockRejectedValue(new Error('revokeEmbedHost: not set by this test'))
+  m.mintEmbedToken.mockRejectedValue(new Error('mintEmbedToken: not set by this test'))
 })
 
 describe('EmbeddingPanel', () => {

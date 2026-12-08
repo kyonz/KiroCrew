@@ -78,12 +78,36 @@
       "guidable": true
     },
     {
+      "id": "branding.favicon",
+      "label": "Browser icon",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=branding.favicon",
+      "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
+      "guidable": true
+    },
+    {
+      "id": "branding.hidden-pages",
+      "label": "Hidden pages",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=branding.hidden-pages",
+      "description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that.",
+      "guidable": true
+    },
+    {
       "id": "branding.lock-the-theme",
       "label": "Lock the theme",
       "tab": "branding",
       "route": "/settings/branding?highlight=key%3Adashboard.white_label.lock_theme",
       "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
       "configKey": "dashboard.white_label.lock_theme",
+      "guidable": true
+    },
+    {
+      "id": "branding.logo",
+      "label": "Logo",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=branding.logo",
+      "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
       "guidable": true
     },
     {
@@ -2483,6 +2507,28 @@
       "guidable": false
     },
     {
+      "id": "embedding.component",
+      "label": "Component",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=embedding.component",
+      "guidable": true
+    },
+    {
+      "id": "embedding.components",
+      "label": "Components",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=embedding.components",
+      "description": "What a token may show. Tick none to allow all of them.",
+      "guidable": true
+    },
+    {
+      "id": "embedding.host-origin",
+      "label": "Host origin",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=embedding.host-origin",
+      "guidable": true
+    },
+    {
       "id": "embedding.let-hosts-restyle-the-frame",
       "label": "Let hosts restyle the frame",
       "tab": "embedding",
@@ -2490,6 +2536,21 @@
       "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
       "configKey": "dashboard.embedding.allow_theme_overrides",
       "guidable": true
+    },
+    {
+      "id": "embedding.name",
+      "label": "Name",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=embedding.name",
+      "guidable": true
+    },
+    {
+      "id": "embedding.origins-this-key-may-mint-for",
+      "label": "Origins this key may mint for",
+      "tab": "embedding",
+      "route": "/settings/embedding?highlight=embedding.origins-this-key-may-mint-for",
+      "description": "One per line; each must also be an allowed origin above.",
+      "guidable": false
     },
     {
       "id": "embedding.token-lifetime-seconds",

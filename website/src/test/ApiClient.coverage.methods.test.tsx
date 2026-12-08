@@ -678,6 +678,8 @@ describe('every api method issues one well-formed /api request', () => {
     importSessionFromFile: [new Blob(['{}'], { type: 'application/gzip' })],
     // `installThemeZip(file)` posts the archive's bytes the same way.
     installThemeZip: [new Blob(['PK'], { type: 'application/zip' })],
+    // `uploadWhiteLabelAsset(kind, file)` posts the image's bytes the same way.
+    uploadWhiteLabelAsset: ['logo', new Blob(['png'], { type: 'image/png' })],
     updateInstance: ['sw-1', {}, { signal: CALLER_SIGNAL }],
     chatSlotDetail: ['sw-1', undefined, undefined, CALLER_SIGNAL],
     sendChat: ['sw-1', 'sw-2', 'sw-3', CALLER_SIGNAL],
