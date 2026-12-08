@@ -227,6 +227,18 @@ type BareCounts = Partial<Record<(typeof BARE_CONTROL_TAGS)[number], number>>
  * settingsManual.ts entry; "transient" means it is not a persistent setting.
  */
 const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string }> = {
+  'BrandingAssetField.tsx': {
+    counts: { input: 1 },
+    reason: 'the hidden file picker behind the Upload/Replace button of the logo and favicon fields; manual: branding.logo and branding.favicon anchor on their SettingsField',
+  },
+  'BrandingPanel.tsx': {
+    counts: { Checkbox: 1 },
+    reason: 'one checkbox per navigation page in the hidden-pages list (dashboard.white_label.hidden_surfaces); manual: branding.hidden-pages anchors on its SettingsField',
+  },
+  'EmbeddingPanel.tsx': {
+    counts: { Checkbox: 1 },
+    reason: 'one checkbox per catalogue component (dashboard.embedding.components); manual: embedding.components anchors on its SettingsField',
+  },
   'BrowserCredentialDomains.tsx': {
     counts: { Input: 1 },
     reason: "the chip editor's entry field for a new sign-in domain -- part of the browser.credentials.domains composite the extractor indexes whole (the list carries the configKey)",
@@ -475,6 +487,14 @@ describe('settings coverage gate — bare controls', () => {
  * skipped"; this pins each one so a new silent skip fails the build.
  */
 const EXPECTED_DYNAMIC_SKIPS: Record<string, { count: number; reason: string }> = {
+  'BrandingPanel.tsx': {
+    count: 1,
+    reason:
+      'the powered-by switch names the upstream product through {{upstream}}, which stays ' +
+      'the stock name while a white label renames everything else, so the label cannot be a ' +
+      'bare key; it carries configKey dashboard.white_label.show_powered_by, so a SettingRef ' +
+      'or key link still lands on it, and it sits in the indexed Branding tab',
+  },
   'ChatRuntimeSharingHarnessRows.tsx': {
     count: 1,
     reason:
