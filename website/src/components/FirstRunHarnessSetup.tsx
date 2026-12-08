@@ -6,7 +6,8 @@ import { ArrowLeft, CircleDashed, RefreshCw } from 'lucide-react'
 
 import { api, type AcpBackendProbe, type KasBundleStatus } from '../api/client'
 import type { KiroPrerequisiteStatus } from '../api/client/onboarding'
-import { ACP_BACKEND_KAS, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLabel, hostedUnavailableLine, setupMarkerErrorMessage, type AcpBackendConfig } from '../api/acpBackend'
+import { ACP_BACKEND_KAS, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLabel, hostedUnavailableLine, offersLimitedLogin, setupMarkerErrorMessage, type AcpBackendConfig } from '../api/acpBackend'
+import { LimitedLoginCard } from '../pages/developer/LimitedLoginCard'
 import { useKasLoginStatus } from '../hooks/useKasLogin'
 import { rereadModelsAfterSwitch } from '../providers/adapters/acp'
 import { KIRO_PREREQUISITE_KEY } from '../hooks/useKiroPrerequisite'
@@ -590,8 +591,14 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
               />
             ),
             // Only a blocking state gets a detail; the harness's own sign-in
-            // sentence waits for the ready screen, where it is the next step.
-            detail: reason ? <><AgentNotReadyDetail reason={reason} name={list.nameOf(id)} probe={b} sandboxRemedy={status?.sandbox_remedy} />{checkAgain}</> : undefined,
+            // sentence waits for the ready screen, where it is the next step. A
+            // hosted Crew's limited sign-in is the exception: on a team Crew it is
+            // the only way in, so its owner signs in right here.
+            detail: reason
+              ? <><AgentNotReadyDetail reason={reason} name={list.nameOf(id)} probe={b} sandboxRemedy={status?.sandbox_remedy} />{checkAgain}</>
+              : offersLimitedLogin(b)
+                ? <LimitedLoginCard backend={id} name={list.nameOf(id)} />
+                : undefined,
           }
         }}
       />

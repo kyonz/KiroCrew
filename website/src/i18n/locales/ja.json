@@ -13023,6 +13023,34 @@
       },
       "kiroAccountCredits": {
         "title": "クレジット"
+      },
+      "limitedLogin": {
+        "cancel": "キャンセル",
+        "code_label": "サインインページのコード",
+        "failed": "サインインを完了できませんでした。",
+        "finish": "サインインを完了",
+        "intro": "ご自身の Claude アカウントの制限付きトークンで {{name}} にサインインします。このトークンはあなたのサブスクリプションで 1 年間モデルを実行し、claude.ai のコネクタ、Remote Control、claude.ai のデータにはアクセスできません。トークンはこの Crew に保存され、再表示されることはありません。",
+        "invalid_token": "これは claude setup-token のトークンではありません。",
+        "not_signed_in": "未サインイン",
+        "not_started": "このサインインは期限切れです。もう一度始めてください。",
+        "open_link": "サインインページを開く",
+        "open_step": "サインインページを開いて承認し、表示されたコードをここに貼り付けてください。",
+        "owner_only": "この Crew のエージェントにサインインできるのはオーナーだけです。",
+        "paste_label": "ご自身のコンピュータで claude setup-token が表示したトークン",
+        "paste_save": "トークンを保存",
+        "paste_summary": "claude setup-token のトークンをお持ちですか?",
+        "read_failed": "この Crew がサインイン済みか確認できませんでした。",
+        "revoke_note": "サインアウトするとトークンはこの Crew から削除されます。トークン自体は期限まで有効です。すぐに無効にするには、claude.ai の Claude アカウントで取り消してください。",
+        "sign_out": "サインアウト",
+        "signed_in": "サインイン済み",
+        "signed_in_now": "サインインしました。新しいチャットは制限付きログインを使います。",
+        "signed_out_now": "この Crew からサインアウトしました。どこでも使えないようにするには、claude.ai でトークンを取り消してください。",
+        "start": "Claude でサインイン",
+        "team_confirm": "理解したうえで、チームメンバーに自分のトークンで作業してもらいます",
+        "team_warning": "これはチーム Crew です。チームメンバーのチャットはすべてこのトークンで {{name}} を実行するため、メンバーのエージェントがトークンを読み取れます。トークンはあなたの Claude サブスクリプションでモデルを実行するだけで (コネクタ、Remote Control、claude.ai のデータは不可)、取り消さない限り 1 年間有効です。メンバーが実行したものはすべてあなたのプランの使用量になります。",
+        "teammate_signed_in": "この Crew のオーナーが制限付きログインで {{name}} にサインインしています。変更できるのはオーナーだけです。",
+        "teammate_signed_out": "{{name}} はまだサインインしていません。サインインできるのはこの Crew のオーナーだけです。",
+        "title": "制限付きログイン"
       }
     },
     "developerPage": {

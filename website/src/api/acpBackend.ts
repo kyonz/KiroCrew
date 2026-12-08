@@ -337,6 +337,12 @@ export function hostedUnavailableLabel(probe: AcpBackendProbe | undefined): stri
   return i18nT('pages.developer.agentBackendTab.hosted_unavailable')
 }
 
+/** Whether this hosted Crew offers the harness's limited sign-in (`limited_token`):
+ *  its owner mints or pastes a token Settings > Agent Harness keeps on the Crew. */
+export function offersLimitedLogin(probe: AcpBackendProbe | undefined): boolean {
+  return Boolean(probe?.remote_sign_in?.methods?.includes('limited_token'))
+}
+
 /**
  * The credential a service account would carry for a harness, as the object of
  * "an admin can add …". A variable the catalog has no phrase for is named as is.

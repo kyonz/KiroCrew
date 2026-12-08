@@ -5954,6 +5954,34 @@
       },
       "kiroAccountCredits": {
         "title": "Credits"
+      },
+      "limitedLogin": {
+        "cancel": "Cancel",
+        "code_label": "Code from the sign-in page",
+        "failed": "Couldn't finish the sign-in.",
+        "finish": "Finish sign-in",
+        "intro": "Sign {{name}} in with a limited token of your own Claude account. It runs the model on your subscription for a year and can't reach your claude.ai connectors, Remote Control or claude.ai data. The token stays on this Crew and is never shown again.",
+        "invalid_token": "That isn't a token from claude setup-token.",
+        "not_signed_in": "Not signed in",
+        "not_started": "That sign-in expired. Start it again.",
+        "open_link": "Open the sign-in page",
+        "open_step": "Open the sign-in page, approve, then paste the code it shows here.",
+        "owner_only": "Only this Crew's owner can sign its agent in.",
+        "paste_label": "Token printed by claude setup-token on your own computer",
+        "paste_save": "Save token",
+        "paste_summary": "Already have a token from claude setup-token?",
+        "read_failed": "Couldn't read whether this Crew is signed in.",
+        "revoke_note": "Signing out removes the token from this Crew. It stays valid until it expires; to end it now, revoke it in your Claude account at claude.ai.",
+        "sign_out": "Sign out",
+        "signed_in": "Signed in",
+        "signed_in_now": "Signed in. New chats use the limited login.",
+        "signed_out_now": "Signed out on this Crew. Revoke the token at claude.ai if it should stop working everywhere.",
+        "start": "Sign in with Claude",
+        "team_confirm": "I understand, and want my teammates to work on my token",
+        "team_warning": "This is a team Crew. Every teammate's chat runs {{name}} with this token, so a teammate's agent can read it. It only runs the model on your Claude subscription (no connectors, no Remote Control, no claude.ai data), lasts a year unless you revoke it, and everything teammates run counts against your plan.",
+        "teammate_signed_in": "This Crew's owner signed {{name}} in with a limited login. Only the owner can change it.",
+        "teammate_signed_out": "{{name}} isn't signed in yet. Only this Crew's owner can sign it in.",
+        "title": "Limited login"
       }
     },
     "embedSettingsPage": {

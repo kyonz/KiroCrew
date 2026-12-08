@@ -13023,6 +13023,34 @@
       },
       "kiroAccountCredits": {
         "title": "크레딧"
+      },
+      "limitedLogin": {
+        "cancel": "취소",
+        "code_label": "로그인 페이지의 코드",
+        "failed": "로그인을 완료하지 못했습니다.",
+        "finish": "로그인 완료",
+        "intro": "내 Claude 계정의 제한된 토큰으로 {{name}}에 로그인합니다. 이 토큰은 내 구독으로 1년 동안 모델을 실행하며 claude.ai 커넥터, Remote Control, claude.ai 데이터에는 접근할 수 없습니다. 토큰은 이 Crew에 보관되며 다시 표시되지 않습니다.",
+        "invalid_token": "claude setup-token의 토큰이 아닙니다.",
+        "not_signed_in": "로그인 안 됨",
+        "not_started": "로그인이 만료되었습니다. 다시 시작하세요.",
+        "open_link": "로그인 페이지 열기",
+        "open_step": "로그인 페이지를 열어 승인한 다음, 표시된 코드를 여기에 붙여 넣으세요.",
+        "owner_only": "이 Crew의 소유자만 에이전트에 로그인할 수 있습니다.",
+        "paste_label": "내 컴퓨터에서 claude setup-token이 출력한 토큰",
+        "paste_save": "토큰 저장",
+        "paste_summary": "claude setup-token으로 받은 토큰이 이미 있나요?",
+        "read_failed": "이 Crew의 로그인 여부를 확인하지 못했습니다.",
+        "revoke_note": "로그아웃하면 이 Crew에서 토큰이 삭제됩니다. 토큰은 만료될 때까지 유효하며, 지금 끝내려면 claude.ai의 Claude 계정에서 취소하세요.",
+        "sign_out": "로그아웃",
+        "signed_in": "로그인됨",
+        "signed_in_now": "로그인했습니다. 새 채팅은 제한된 로그인을 사용합니다.",
+        "signed_out_now": "이 Crew에서 로그아웃했습니다. 모든 곳에서 작동을 멈추게 하려면 claude.ai에서 토큰을 취소하세요.",
+        "start": "Claude로 로그인",
+        "team_confirm": "이해했으며 팀원이 내 토큰으로 작업하기를 원합니다",
+        "team_warning": "팀 Crew입니다. 팀원의 모든 채팅이 이 토큰으로 {{name}}을 실행하므로 팀원의 에이전트가 토큰을 읽을 수 있습니다. 이 토큰은 내 Claude 구독으로 모델만 실행하며(커넥터, Remote Control, claude.ai 데이터 없음), 취소하지 않으면 1년간 유효하고, 팀원이 실행하는 모든 작업은 내 요금제 사용량에 포함됩니다.",
+        "teammate_signed_in": "이 Crew의 소유자가 제한된 로그인으로 {{name}}에 로그인했습니다. 소유자만 변경할 수 있습니다.",
+        "teammate_signed_out": "{{name}}에 아직 로그인하지 않았습니다. 이 Crew의 소유자만 로그인할 수 있습니다.",
+        "title": "제한된 로그인"
       }
     },
     "developerPage": {

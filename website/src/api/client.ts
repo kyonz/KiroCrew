@@ -163,6 +163,8 @@ export type {
   SecretsListResponse,
   SecretUsagePlace,
   SecretsUsageResponse,
+  HarnessLimitedLogin,
+  HarnessLimitedLoginFlow,
 } from './client/security'
 export type {
   RemoteControlState,

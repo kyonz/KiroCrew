@@ -13675,6 +13675,34 @@
       },
       "kiroAccountCredits": {
         "title": "Crediti"
+      },
+      "limitedLogin": {
+        "cancel": "Annulla",
+        "code_label": "Codice dalla pagina di accesso",
+        "failed": "Impossibile completare l'accesso.",
+        "finish": "Completa l'accesso",
+        "intro": "Accedi a {{name}} con un token limitato del tuo account Claude. Usa il modello con il tuo abbonamento per un anno e non raggiunge i tuoi connettori claude.ai, Remote Control né i tuoi dati claude.ai. Il token resta in questa Crew e non viene più mostrato.",
+        "invalid_token": "Non è un token di claude setup-token.",
+        "not_signed_in": "Accesso non effettuato",
+        "not_started": "Questo accesso è scaduto. Ricomincia.",
+        "open_link": "Apri la pagina di accesso",
+        "open_step": "Apri la pagina di accesso, approva, poi incolla qui il codice che mostra.",
+        "owner_only": "Solo il proprietario di questa Crew può far accedere il suo agente.",
+        "paste_label": "Token stampato da claude setup-token sul tuo computer",
+        "paste_save": "Salva token",
+        "paste_summary": "Hai già un token da claude setup-token?",
+        "read_failed": "Impossibile verificare se questa Crew ha effettuato l'accesso.",
+        "revoke_note": "Disconnettersi rimuove il token da questa Crew. Resta valido finché non scade; per terminarlo subito, revocalo nel tuo account Claude su claude.ai.",
+        "sign_out": "Esci",
+        "signed_in": "Accesso effettuato",
+        "signed_in_now": "Accesso effettuato. Le nuove chat usano l'accesso limitato.",
+        "signed_out_now": "Disconnesso da questa Crew. Revoca il token su claude.ai se deve smettere di funzionare ovunque.",
+        "start": "Accedi con Claude",
+        "team_confirm": "Ho capito e voglio che i miei colleghi lavorino con il mio token",
+        "team_warning": "Questa è una Crew di team. Ogni chat di un collega esegue {{name}} con questo token, quindi l'agente di un collega può leggerlo. Usa solo il modello con il tuo abbonamento Claude (nessun connettore, nessun Remote Control, nessun dato claude.ai), dura un anno se non lo revochi, e tutto ciò che eseguono i colleghi conta sul tuo piano.",
+        "teammate_signed_in": "Il proprietario di questa Crew ha effettuato l'accesso a {{name}} con un accesso limitato. Solo il proprietario può cambiarlo.",
+        "teammate_signed_out": "{{name}} non ha ancora effettuato l'accesso. Solo il proprietario di questa Crew può farlo.",
+        "title": "Accesso limitato"
       }
     },
     "developerPage": {

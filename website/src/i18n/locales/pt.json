@@ -13675,6 +13675,34 @@
       },
       "kiroAccountCredits": {
         "title": "Créditos"
+      },
+      "limitedLogin": {
+        "cancel": "Cancelar",
+        "code_label": "Código da página de login",
+        "failed": "Não foi possível concluir o login.",
+        "finish": "Concluir login",
+        "intro": "Conecte o {{name}} com um token limitado da sua própria conta Claude. Ele usa o modelo com a sua assinatura por um ano e não acessa seus conectores do claude.ai, o Remote Control nem seus dados do claude.ai. O token fica nesta Crew e nunca é mostrado de novo.",
+        "invalid_token": "Isso não é um token do claude setup-token.",
+        "not_signed_in": "Não conectado",
+        "not_started": "Esse login expirou. Comece de novo.",
+        "open_link": "Abrir a página de login",
+        "open_step": "Abra a página de login, aprove e cole aqui o código que ela mostrar.",
+        "owner_only": "Só o proprietário desta Crew pode conectar o agente dela.",
+        "paste_label": "Token exibido pelo claude setup-token no seu próprio computador",
+        "paste_save": "Salvar token",
+        "paste_summary": "Já tem um token do claude setup-token?",
+        "read_failed": "Não foi possível verificar se esta Crew está conectada.",
+        "revoke_note": "Sair remove o token desta Crew. Ele continua válido até expirar; para encerrá-lo agora, revogue-o na sua conta Claude em claude.ai.",
+        "sign_out": "Sair",
+        "signed_in": "Conectado",
+        "signed_in_now": "Conectado. Novos chats usam o login limitado.",
+        "signed_out_now": "Desconectado nesta Crew. Revogue o token em claude.ai se ele deve parar de funcionar em todos os lugares.",
+        "start": "Entrar com Claude",
+        "team_confirm": "Entendo e quero que meus colegas trabalhem com o meu token",
+        "team_warning": "Esta é uma Crew de equipe. Cada chat de um colega executa o {{name}} com este token, então o agente de um colega pode lê-lo. Ele só usa o modelo com a sua assinatura Claude (sem conectores, sem Remote Control, sem dados do claude.ai), dura um ano, a menos que você o revogue, e tudo o que os colegas executam conta no seu plano.",
+        "teammate_signed_in": "O proprietário desta Crew conectou o {{name}} com um login limitado. Só o proprietário pode alterá-lo.",
+        "teammate_signed_out": "O {{name}} ainda não está conectado. Só o proprietário desta Crew pode conectá-lo.",
+        "title": "Login limitado"
       }
     },
     "developerPage": {

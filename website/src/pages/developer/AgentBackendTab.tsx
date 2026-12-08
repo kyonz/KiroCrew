@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans } from 'react-i18next'
 import { Check, CircleHelp, TriangleAlert, X } from 'lucide-react'
 
-import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLine, mcpWholeServerDeny, setupMarkerErrorBody, setupMarkerErrorMessage, spliceAcpBackendRow } from '../../api/acpBackend'
+import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLine, mcpWholeServerDeny, offersLimitedLogin, setupMarkerErrorBody, setupMarkerErrorMessage, spliceAcpBackendRow } from '../../api/acpBackend'
 import { api } from '../../api/client'
 import type { AcpBackendProbe } from '../../api/client'
 import ErrorBoundary from '../../components/ErrorBoundary'
@@ -23,6 +23,7 @@ import { CrewmateHarnessLine } from './CrewmateHarnessLine'
 import { KasBundleCard, KasEngineDeepLink } from './KasBundleCard'
 import { OrchestratorMemoryDeepLink, OrchestratorMemoryToggle } from './OrchestratorMemoryToggle'
 import { StrandsSetupCard } from './StrandsSetupCard'
+import { LimitedLoginCard } from './LimitedLoginCard'
 import { DeepSeekKeyCard } from './DeepSeekKeyCard'
 import { MCP_SERVERS_HREF } from '../connections/connectionsLinks'
 import { KIRO_SIGN_IN_BACKEND } from './kiroSignInLink'
@@ -1579,6 +1580,13 @@ export function AgentBackendTab() {
                     {value === DEEPSEEK && (
                       <ErrorBoundary scope="developer-deepseek-key" fallback={null}>
                         <DeepSeekKeyCard />
+                      </ErrorBoundary>
+                    )}
+                    {/* A hosted Crew owner's limited sign-in, on the harness rows whose
+                        probe offers it here (Claude Code's `claude setup-token`). */}
+                    {offersLimitedLogin(row) && (
+                      <ErrorBoundary scope="developer-limited-login" fallback={null}>
+                        <LimitedLoginCard backend={value} name={nameOf(value)} />
                       </ErrorBoundary>
                     )}
                     {facts(value)}

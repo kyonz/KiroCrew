@@ -13675,6 +13675,34 @@
       },
       "kiroAccountCredits": {
         "title": "Créditos"
+      },
+      "limitedLogin": {
+        "cancel": "Cancelar",
+        "code_label": "Código de la página de inicio de sesión",
+        "failed": "No se pudo terminar el inicio de sesión.",
+        "finish": "Terminar el inicio de sesión",
+        "intro": "Inicia sesión en {{name}} con un token limitado de tu propia cuenta de Claude. Usa el modelo con tu suscripción durante un año y no puede acceder a tus conectores de claude.ai, a Remote Control ni a tus datos de claude.ai. El token se queda en esta Crew y no se vuelve a mostrar.",
+        "invalid_token": "Eso no es un token de claude setup-token.",
+        "not_signed_in": "Sin iniciar sesión",
+        "not_started": "Ese inicio de sesión caducó. Vuelve a empezar.",
+        "open_link": "Abrir la página de inicio de sesión",
+        "open_step": "Abre la página de inicio de sesión, aprueba y luego pega aquí el código que muestra.",
+        "owner_only": "Solo el propietario de esta Crew puede iniciar sesión en su agente.",
+        "paste_label": "Token que imprimió claude setup-token en tu propio equipo",
+        "paste_save": "Guardar token",
+        "paste_summary": "¿Ya tienes un token de claude setup-token?",
+        "read_failed": "No se pudo comprobar si esta Crew tiene la sesión iniciada.",
+        "revoke_note": "Cerrar sesión quita el token de esta Crew. Sigue siendo válido hasta que caduque; para anularlo ya, revócalo en tu cuenta de Claude en claude.ai.",
+        "sign_out": "Cerrar sesión",
+        "signed_in": "Sesión iniciada",
+        "signed_in_now": "Sesión iniciada. Los chats nuevos usan el inicio de sesión limitado.",
+        "signed_out_now": "Sesión cerrada en esta Crew. Revoca el token en claude.ai si debe dejar de funcionar en todas partes.",
+        "start": "Iniciar sesión con Claude",
+        "team_confirm": "Lo entiendo y quiero que mis compañeros trabajen con mi token",
+        "team_warning": "Esta es una Crew de equipo. Cada chat de un compañero ejecuta {{name}} con este token, así que el agente de un compañero puede leerlo. Solo usa el modelo con tu suscripción de Claude (sin conectores, sin Remote Control, sin datos de claude.ai), dura un año salvo que lo revoques, y todo lo que ejecuten tus compañeros cuenta para tu plan.",
+        "teammate_signed_in": "El propietario de esta Crew inició sesión en {{name}} con un inicio de sesión limitado. Solo el propietario puede cambiarlo.",
+        "teammate_signed_out": "{{name}} aún no ha iniciado sesión. Solo el propietario de esta Crew puede hacerlo.",
+        "title": "Inicio de sesión limitado"
       }
     },
     "developerPage": {

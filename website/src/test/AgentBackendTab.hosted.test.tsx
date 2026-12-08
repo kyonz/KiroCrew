@@ -5,7 +5,7 @@
  * (`remote_sign_in` on its `GET /api/acp-backends` row, `kiro_crew.hosted_sign_in`).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, within } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 import type { AcpBackendProbe } from '../api/client'
 import { acpProbeBlocksUse, acpProbeState, hostedUnavailableLine, serverCredentialPhrase } from '../api/acpBackend'
@@ -29,6 +29,10 @@ vi.mock('../api/client', () => ({
 
 vi.mock('../components/settingRef/useConfigSchema', () => ({
   useConfigSchema: () => schemaMock(),
+}))
+
+vi.mock('../pages/developer/LimitedLoginCard', () => ({
+  LimitedLoginCard: ({ backend }: { backend: string }) => <div data-testid={`limited-login-card-${backend}`} />,
 }))
 
 vi.mock('../pages/developer/KiroAccountStatusLine', () => ({
@@ -136,6 +140,23 @@ describe('Settings > Agent Harness on a hosted Crew', () => {
     wrap()
     const row = (await screen.findByRole('radio', { name: 'Claude Code' })).closest('label') as HTMLElement
     expect(within(row).queryByTestId('agent-hosted-unavailable')).toBeNull()
+  })
+
+  it("offers the owner's limited Claude login on an owner-run team Crew", async () => {
+    schemaMock.mockReturnValue(schemaWith(['kiro', 'kas', 'claude']))
+    acpBackendsMock.mockResolvedValue({
+      backends: [
+        hosted(probeRow('kas'), true),
+        { ...hosted(probeRow('claude'), true), remote_sign_in: { supported: true, methods: ['limited_token'], reason: '', server_credential: 'ANTHROPIC_API_KEY', server_name: 'Acme Crews' } },
+      ],
+      hosted: { server_name: 'Acme Crews', kind: 'team', service_account: false, may_sign_in: true },
+    })
+    wrap()
+    fireEvent.click(await screen.findByRole('radio', { name: 'Claude Code' }))
+    expect(await screen.findByTestId('limited-login-card-claude')).toBeInTheDocument()
+    // Kiro Agent's row has no such sign-in, so no card.
+    fireEvent.click(screen.getByRole('radio', { name: 'Kiro Agent' }))
+    await waitFor(() => expect(screen.queryByTestId('limited-login-card-claude')).toBeNull())
   })
 
   it('leaves a harness the Crew can sign in as it was', async () => {

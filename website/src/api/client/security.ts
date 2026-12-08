@@ -28,6 +28,25 @@ export interface DeniedCommandRule {
   source?: 'builtin' | 'edition'
 }
 
+/** An unfinished limited sign-in: its state, the address to open, a refusal. */
+export interface HarnessLimitedLoginFlow {
+  state: 'starting' | 'awaiting_code' | 'finishing' | 'done' | 'failed' | 'closed'
+  url?: string
+  error?: string
+}
+
+/** GET /api/harness-limited-login/{backend}. `available` false: not offered here. */
+export interface HarnessLimitedLogin {
+  available: boolean
+  stored?: boolean
+  /** A team Crew: teammates' agents can read the token, so the owner confirms first. */
+  team?: boolean
+  may_sign_in?: boolean
+  /** The Crew can run the token command itself (POSIX); otherwise paste only. */
+  setup_supported?: boolean
+  flow?: HarnessLimitedLoginFlow
+}
+
 /** A user-authored denied-command pattern. */
 export interface DeniedUserRule {
   id: string
@@ -649,6 +668,28 @@ export function createSecurityEndpoints({ get, post, put, del, patch, j, jfetch:
     harnessKeyNames: () => get('/api/harness-keys').then(j) as Promise<{ names: string[] }>,
     /** Store one harness key, write-only, under its harness-owned vault name. */
     harnessKeySave: (name: string, value: string) => post('/api/harness-keys', { name, value }).then(j),
+    /** A hosted Crew owner's limited sign-in of *backend* (Claude Code's
+     *  `claude setup-token`): whether one is stored, never the token
+     *  (`dashboard/handlers/harness_limited_login.py`). */
+    harnessLimitedLogin: (backend: string) =>
+      get('/api/harness-limited-login/' + encodeURIComponent(backend)).then(j) as Promise<HarnessLimitedLogin>,
+    /** Run the harness's token command; answers the address the owner opens. */
+    harnessLimitedLoginStart: (backend: string, confirmTeam: boolean) =>
+      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/start', { confirm_team: confirmTeam })
+        .then(j) as Promise<{ url: string; flow: HarnessLimitedLoginFlow }>,
+    /** Paste the code the sign-in page showed; the token it yields stays on the Crew. */
+    harnessLimitedLoginCode: (backend: string, code: string) =>
+      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/code', { code }).then(j) as Promise<{ ok: boolean; stored: boolean }>,
+    /** Keep a token the owner minted on their own machine. Write-only. */
+    harnessLimitedLoginToken: (backend: string, token: string, confirmTeam: boolean) =>
+      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/token', { token, confirm_team: confirmTeam })
+        .then(j) as Promise<{ ok: boolean; stored: boolean }>,
+    /** Stop an unfinished sign-in. */
+    harnessLimitedLoginCancel: (backend: string) =>
+      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/cancel', {}).then(j) as Promise<{ ok: boolean }>,
+    /** Remove the token from the Crew (it stays valid until revoked with the vendor). */
+    harnessLimitedLoginSignOut: (backend: string) =>
+      del('/api/harness-limited-login/' + encodeURIComponent(backend)).then(j) as Promise<{ ok: boolean; stored: boolean }>,
   }
 
   const consents = {

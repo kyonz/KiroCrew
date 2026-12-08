@@ -13349,6 +13349,34 @@
       },
       "kiroAccountCredits": {
         "title": "Credits"
+      },
+      "limitedLogin": {
+        "cancel": "Abbrechen",
+        "code_label": "Code von der Anmeldeseite",
+        "failed": "Die Anmeldung konnte nicht abgeschlossen werden.",
+        "finish": "Anmeldung abschließen",
+        "intro": "Melde {{name}} mit einem eingeschränkten Token deines eigenen Claude-Kontos an. Es nutzt das Modell ein Jahr lang über dein Abo und erreicht weder deine claude.ai-Connectors noch Remote Control oder deine claude.ai-Daten. Das Token bleibt in dieser Crew und wird nie wieder angezeigt.",
+        "invalid_token": "Das ist kein Token von claude setup-token.",
+        "not_signed_in": "Nicht angemeldet",
+        "not_started": "Diese Anmeldung ist abgelaufen. Starte sie erneut.",
+        "open_link": "Anmeldeseite öffnen",
+        "open_step": "Öffne die Anmeldeseite, bestätige und füge dann den dort angezeigten Code hier ein.",
+        "owner_only": "Nur der Inhaber dieser Crew kann ihren Agenten anmelden.",
+        "paste_label": "Token, das claude setup-token auf deinem eigenen Computer ausgegeben hat",
+        "paste_save": "Token speichern",
+        "paste_summary": "Hast du schon ein Token von claude setup-token?",
+        "read_failed": "Es konnte nicht gelesen werden, ob diese Crew angemeldet ist.",
+        "revoke_note": "Abmelden entfernt das Token aus dieser Crew. Es bleibt gültig, bis es abläuft; um es sofort zu beenden, widerrufe es in deinem Claude-Konto auf claude.ai.",
+        "sign_out": "Abmelden",
+        "signed_in": "Angemeldet",
+        "signed_in_now": "Angemeldet. Neue Chats nutzen die eingeschränkte Anmeldung.",
+        "signed_out_now": "In dieser Crew abgemeldet. Widerrufe das Token auf claude.ai, wenn es überall aufhören soll zu funktionieren.",
+        "start": "Mit Claude anmelden",
+        "team_confirm": "Ich habe verstanden und möchte, dass mein Team mit meinem Token arbeitet",
+        "team_warning": "Dies ist eine Team-Crew. Jeder Chat eines Teammitglieds führt {{name}} mit diesem Token aus, daher kann der Agent eines Teammitglieds es lesen. Es nutzt nur das Modell über dein Claude-Abo (keine Connectors, kein Remote Control, keine claude.ai-Daten), gilt ein Jahr, sofern du es nicht widerrufst, und alles, was Teammitglieder ausführen, zählt für deinen Tarif.",
+        "teammate_signed_in": "Der Inhaber dieser Crew hat {{name}} mit einer eingeschränkten Anmeldung angemeldet. Nur der Inhaber kann das ändern.",
+        "teammate_signed_out": "{{name}} ist noch nicht angemeldet. Nur der Inhaber dieser Crew kann es anmelden.",
+        "title": "Eingeschränkte Anmeldung"
       }
     },
     "developerPage": {

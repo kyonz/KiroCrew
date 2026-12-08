@@ -13675,6 +13675,34 @@
       },
       "kiroAccountCredits": {
         "title": "Crédits"
+      },
+      "limitedLogin": {
+        "cancel": "Annuler",
+        "code_label": "Code de la page de connexion",
+        "failed": "Impossible de terminer la connexion.",
+        "finish": "Terminer la connexion",
+        "intro": "Connectez {{name}} avec un jeton limité de votre propre compte Claude. Il utilise le modèle avec votre abonnement pendant un an et n'accède ni à vos connecteurs claude.ai, ni à Remote Control, ni à vos données claude.ai. Le jeton reste dans cette Crew et n'est plus jamais affiché.",
+        "invalid_token": "Ce n'est pas un jeton de claude setup-token.",
+        "not_signed_in": "Non connecté",
+        "not_started": "Cette connexion a expiré. Recommencez.",
+        "open_link": "Ouvrir la page de connexion",
+        "open_step": "Ouvrez la page de connexion, approuvez, puis collez ici le code qu'elle affiche.",
+        "owner_only": "Seul le propriétaire de cette Crew peut connecter son agent.",
+        "paste_label": "Jeton affiché par claude setup-token sur votre propre ordinateur",
+        "paste_save": "Enregistrer le jeton",
+        "paste_summary": "Vous avez déjà un jeton de claude setup-token ?",
+        "read_failed": "Impossible de savoir si cette Crew est connectée.",
+        "revoke_note": "Se déconnecter retire le jeton de cette Crew. Il reste valide jusqu'à son expiration ; pour y mettre fin maintenant, révoquez-le dans votre compte Claude sur claude.ai.",
+        "sign_out": "Se déconnecter",
+        "signed_in": "Connecté",
+        "signed_in_now": "Connecté. Les nouvelles discussions utilisent la connexion limitée.",
+        "signed_out_now": "Déconnecté de cette Crew. Révoquez le jeton sur claude.ai s'il doit cesser de fonctionner partout.",
+        "start": "Se connecter avec Claude",
+        "team_confirm": "J'ai compris et je veux que mes coéquipiers utilisent mon jeton",
+        "team_warning": "Ceci est une Crew d'équipe. Chaque discussion d'un coéquipier exécute {{name}} avec ce jeton, donc l'agent d'un coéquipier peut le lire. Il utilise seulement le modèle avec votre abonnement Claude (pas de connecteurs, pas de Remote Control, pas de données claude.ai), dure un an sauf révocation, et tout ce que vos coéquipiers exécutent est décompté de votre forfait.",
+        "teammate_signed_in": "Le propriétaire de cette Crew a connecté {{name}} avec une connexion limitée. Seul le propriétaire peut la modifier.",
+        "teammate_signed_out": "{{name}} n'est pas encore connecté. Seul le propriétaire de cette Crew peut le connecter.",
+        "title": "Connexion limitée"
       }
     },
     "developerPage": {
