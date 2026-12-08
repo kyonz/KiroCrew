@@ -22,6 +22,7 @@ says a plain reason without reading the server's own words:
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 from dataclasses import dataclass
@@ -34,11 +35,14 @@ from kiro_crew.executor_resolver import executor_connector
 from kiro_crew.executors import relay_viewer_executor
 from kiro_crew.relay_client.connection import env_proxy_for
 from kiro_crew.stream_capped_read import read_capped
+from kiro_crew.white_label.assets import CONTENT_TYPE_BY_EXT, sniff_format
 
 logger = logging.getLogger(__name__)
 
 CALL_TIMEOUT_SECONDS = 15.0
 ANSWER_MAX_BYTES = 512 * 1024
+#: The largest logo the connect dialog is handed inline.
+LOGO_MAX_BYTES = 256 * 1024
 API_PREFIX = "/api/v1"
 USER_AGENT = "kiro-crew-private-servers/1"
 
@@ -91,6 +95,17 @@ async def _request(
     if body is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode("utf-8")
+    status, raw = await _fetch(method, url, headers, data, ANSWER_MAX_BYTES)
+    try:
+        payload = json.loads(raw) if raw else None
+    except (ValueError, RecursionError):
+        payload = None
+    return status, payload
+
+
+async def _fetch(
+    method: str, url: str, headers: dict[str, str], data: Optional[bytes], cap: int
+) -> tuple[int, bytes]:
     try:
         connector = executor_connector(relay_viewer_executor())
         async with aiohttp.ClientSession(trust_env=False, connector=connector) as session:
@@ -104,23 +119,19 @@ async def _request(
                 timeout=aiohttp.ClientTimeout(total=CALL_TIMEOUT_SECONDS),
             ) as response:
                 status = response.status
-                raw = await _read_capped(response.content)
+                raw = await _read_capped(response.content, cap)
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
         raise ServerRefused(
             UNREACHABLE, f"the server could not be reached ({type(exc).__name__})"
         ) from None
     if 300 <= status < 400:
         raise ServerRefused(UNREACHABLE, "the server answered with a redirect", status=status)
-    try:
-        payload = json.loads(raw) if raw else None
-    except (ValueError, RecursionError):
-        payload = None
-    return status, payload
+    return status, raw
 
 
-async def _read_capped(stream: aiohttp.StreamReader) -> bytes:
-    raw = await read_capped(stream, ANSWER_MAX_BYTES)
-    if len(raw) > ANSWER_MAX_BYTES:
+async def _read_capped(stream: aiohttp.StreamReader, cap: int) -> bytes:
+    raw = await read_capped(stream, cap)
+    if len(raw) > cap:
         raise ServerRefused(SERVER_ERROR, "the server's answer is too large")
     return raw
 
@@ -136,15 +147,49 @@ def _refused(status: int, payload: Any, operation: str) -> ServerRefused:
     return ServerRefused(code, f"{operation} refused ({code})", status=status)
 
 
-def _absolute(base: str, value: Any) -> Optional[str]:
-    """A logo address the dashboard can show: ``https://`` or a path on an https server."""
+def _image_type(data: bytes) -> Optional[str]:
+    """The Content-Type of a logo by its bytes, or ``None`` for anything else."""
+    fmt = sniff_format(data)
+    if fmt is not None:
+        return CONTENT_TYPE_BY_EXT["jpg" if fmt == "jpeg" else fmt]
+    head = data[:1024].lstrip().lower()
+    if head.startswith((b"<?xml", b"<svg")) and b"<svg" in head:
+        # Only ever drawn by an <img>, where an SVG runs no script and loads
+        # nothing, unlike the white-label store's files, which are served.
+        return "image/svg+xml"
+    return None
+
+
+async def _logo(base: str, value: Any) -> Optional[str]:
+    """A logo address the dashboard can show, or ``None`` for the initial tile.
+
+    An ``https://`` address is the browser's to load (the dashboard's CSP admits
+    any https image). A path on the server is read here and handed over as a
+    ``data:`` URL: the dashboard's CSP refuses an ``http`` image, a loopback
+    trial server is ``http``, and this way the person's browser never needs to
+    reach the server at all.
+    """
     if not isinstance(value, str) or not value or len(value) > 2048:
         return None
     if value.startswith("https://"):
         return value
-    if value.startswith("/") and not value.startswith("//") and base.startswith("https://"):
-        return base + value
-    return None
+    if not value.startswith("/") or value.startswith("//"):
+        return None
+    try:
+        status, raw = await _fetch(
+            "GET",
+            base + value,
+            {"Accept": "image/*", "User-Agent": USER_AGENT},
+            None,
+            LOGO_MAX_BYTES,
+        )
+    except ServerRefused as exc:
+        logger.info("private servers: logo -> %s", exc.code)
+        return None
+    content_type = _image_type(raw) if status == 200 else None
+    if content_type is None:
+        return None
+    return f"data:{content_type};base64,{base64.b64encode(raw).decode('ascii')}"
 
 
 async def fetch_info(url: str) -> ServerInfo:
@@ -161,7 +206,7 @@ async def fetch_info(url: str) -> ServerInfo:
         url=url,
         product_name=name.strip()[:64],
         accent_color=accent if isinstance(accent, str) and len(accent) == 7 else None,
-        logo_url=_absolute(url, payload.get("logo_url")),
+        logo_url=await _logo(url, payload.get("logo_url")),
         providers=tuple(
             str(p.get("name"))[:64]
             for p in (providers if isinstance(providers, list) else [])[:20]

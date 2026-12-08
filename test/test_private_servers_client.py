@@ -152,6 +152,52 @@ async def test_probe_names_the_server(env: Env) -> None:
 
 
 @pytest.mark.asyncio
+async def test_probe_hands_over_a_logo_on_the_server_inline(env: Env) -> None:
+    # A loopback trial server is http, whose images the dashboard's CSP refuses.
+    branding = dataclasses.replace(env.ctx.config.branding, logo_url="/logo.png")
+    env.ctx.config = dataclasses.replace(env.ctx.config, branding=branding)
+    status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
+    assert status == 200, answer
+    assert answer["server"]["logoUrl"].startswith("data:image/png;base64,iVBORw0KGgo")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "logo, expected",
+    [
+        ("https://cdn.example.com/acme.png", "https://cdn.example.com/acme.png"),
+        ("/api/v1/info", None),
+        ("/no-such-logo.png", None),
+        ("", None),
+    ],
+)
+async def test_probe_keeps_an_https_logo_and_drops_one_that_is_not_an_image(
+    env: Env, logo: str, expected: Any
+) -> None:
+    branding = dataclasses.replace(env.ctx.config.branding, logo_url=logo)
+    env.ctx.config = dataclasses.replace(env.ctx.config, branding=branding)
+    status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
+    assert status == 200, answer
+    assert answer["server"]["logoUrl"] == expected
+
+
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        (b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>', "image/svg+xml"),
+        (b"  <svg viewBox='0 0 1 1'></svg>", "image/svg+xml"),
+        (b"\xff\xd8\xff\xe0rest", "image/jpeg"),
+        (b"<html><body>not a logo</body></html>", None),
+        (b"", None),
+    ],
+)
+def test_a_logo_is_typed_by_its_bytes(data: bytes, expected: Any) -> None:
+    from kiro_crew.private_servers.client import _image_type
+
+    assert _image_type(data) == expected
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("url", ["", "ftp://x", "http://crews.example.com", "https://a/b?c"])
 async def test_probe_refuses_an_unusable_address(env: Env, url: str) -> None:
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": url})
