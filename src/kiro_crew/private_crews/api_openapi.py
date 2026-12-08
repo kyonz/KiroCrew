@@ -19,7 +19,7 @@ from kiro_crew.private_crews.api_common import (
     Route,
 )
 from kiro_crew.private_crews.config import ServerConfig
-from kiro_crew.private_crews.store import CREW_KINDS, CREW_STATES, MEMBER_STATUSES, ROLES
+from kiro_crew.private_crews.store import CREW_STATES, MEMBER_STATUSES, ROLES
 from kiro_crew.private_crews.web_auth import session_cookie_name
 
 OPENAPI_VERSION = "3.1.0"
@@ -60,7 +60,6 @@ CREW = _obj(
         "id": _STR,
         "endpoint_id": _STR,
         "name": _STR,
-        "kind": {"type": "string", "enum": list(CREW_KINDS)},
         "owner_id": _STR,
         "owner": ref("Person"),
         "profile_id": _STR,
@@ -96,7 +95,7 @@ CREW = _obj(
         "updated_at": _NUM,
         "last_activity_at": _NUM,
     },
-    ("id", "name", "kind", "state", "desired", "access", "can_open", "connected", "url", "owner"),
+    ("id", "name", "state", "desired", "access", "can_open", "connected", "url", "owner"),
 )
 SHARE = _obj(
     {

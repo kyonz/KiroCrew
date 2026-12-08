@@ -54,7 +54,7 @@ from typing import Any, Callable, Optional, TypeVar
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.config import CREW_KINDS, RUN_AS_OWNER, group_key
+from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
@@ -98,8 +98,6 @@ ROLES = (ROLE_MEMBER, ROLE_ADMIN)
 STATUS_ACTIVE = "active"
 STATUS_DISABLED = "disabled"
 MEMBER_STATUSES = (STATUS_ACTIVE, STATUS_DISABLED)
-KIND_PERSONAL = "personal"
-KIND_TEAM = "team"
 DESIRED_RUNNING = "running"
 DESIRED_STOPPED = "stopped"
 #: ``draining``: asked to stop or restart, the Crew lets its running work finish first.
@@ -142,7 +140,6 @@ CREATE TABLE IF NOT EXISTS crews (
     id TEXT PRIMARY KEY,
     endpoint_id TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    kind TEXT NOT NULL,
     owner_id TEXT NOT NULL REFERENCES members (id),
     profile_id TEXT NOT NULL,
     run_as TEXT NOT NULL,
@@ -154,7 +151,9 @@ CREATE TABLE IF NOT EXISTS crews (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL,
     last_activity_at REAL NOT NULL DEFAULT 0,
-    connected_at REAL NOT NULL DEFAULT 0
+    connected_at REAL NOT NULL DEFAULT 0,
+    credentials_json TEXT NOT NULL DEFAULT '[]',
+    credentials_at REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS crews_owner ON crews (owner_id);
 CREATE TABLE IF NOT EXISTS shares (
@@ -353,7 +352,6 @@ class Crew:
     id: str
     endpoint_id: str
     name: str
-    kind: str
     owner_id: str
     profile_id: str
     desired: str
@@ -367,13 +365,16 @@ class Crew:
     connected_at: float
     #: ``owner`` or ``service:<id>``: whose Kiro identity the Crew runs on.
     run_as: str = RUN_AS_OWNER
+    #: The credential labels the Crew last reported holding (never a secret;
+    #: :mod:`.share_credentials`), and when; ``0`` until it first reports.
+    credentials: tuple[str, ...] = ()
+    credentials_at: float = 0.0
 
     def to_public(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "endpoint_id": self.endpoint_id,
             "name": self.name,
-            "kind": self.kind,
             "owner_id": self.owner_id,
             "profile_id": self.profile_id,
             "desired": self.desired,
@@ -516,7 +517,6 @@ def _crew(row: sqlite3.Row) -> Crew:
         id=row["id"],
         endpoint_id=row["endpoint_id"],
         name=row["name"],
-        kind=row["kind"],
         owner_id=row["owner_id"],
         profile_id=row["profile_id"],
         desired=row["desired"],
@@ -529,6 +529,8 @@ def _crew(row: sqlite3.Row) -> Crew:
         last_activity_at=row["last_activity_at"],
         connected_at=row["connected_at"],
         run_as=row["run_as"],
+        credentials=tuple(str(c) for c in _loads(row["credentials_json"], [])),
+        credentials_at=row["credentials_at"],
     )
 
 
@@ -810,14 +812,11 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         self,
         *,
         name: str,
-        kind: str,
         owner_id: str,
         profile_id: str,
         max_per_owner: int,
         run_as: str = RUN_AS_OWNER,
     ) -> Crew:
-        if kind not in CREW_KINDS:
-            raise StoreError("invalid_kind", "kind must be personal or team")
         now = self.clock()
         crew_id = ids.new_crew_id()
         with self._tx() as db:
@@ -827,14 +826,13 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
             if owned["n"] >= max_per_owner:
                 raise StoreError("crew_limit", f"each person may own at most {max_per_owner} Crews")
             db.execute(
-                "INSERT INTO crews (id, endpoint_id, name, kind, owner_id, profile_id, run_as,"
-                " desired, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'stopped',"
+                "INSERT INTO crews (id, endpoint_id, name, owner_id, profile_id, run_as,"
+                " desired, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'stopped',"
                 " 'stopped', ?, ?)",
                 (
                     crew_id,
                     ids.new_endpoint_id(),
                     name,
-                    kind,
                     owner_id,
                     profile_id,
                     run_as,
@@ -857,7 +855,7 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         return [_crew(r) for r in self._all("SELECT * FROM crews ORDER BY created_at")]
 
     def crews_visible_to(self, member: Member) -> list[Crew]:
-        """Crews ``member`` owns, then team Crews shared with them or their groups."""
+        """Crews ``member`` owns, then Crews shared with them or their groups."""
         groups = list(member.group_keys)
         marks = ",".join("?" for _ in groups) or "''"
         # Each arm is an index lookup (crews_owner, shares_grantee), so the cost
@@ -865,9 +863,9 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         rows = self._all(
             "SELECT * FROM (SELECT * FROM crews WHERE owner_id = ?"
             " UNION SELECT c.* FROM shares s JOIN crews c ON c.id = s.crew_id"
-            " WHERE c.kind = 'team' AND s.grantee_type = 'member' AND s.grantee = ?"
+            " WHERE s.grantee_type = 'member' AND s.grantee = ?"
             " UNION SELECT c.* FROM shares s JOIN crews c ON c.id = s.crew_id"
-            f" WHERE c.kind = 'team' AND s.grantee_type = 'group' AND s.grantee IN ({marks}))"
+            f" WHERE s.grantee_type = 'group' AND s.grantee IN ({marks}))"
             " ORDER BY owner_id = ? DESC, name",
             (member.id, member.id, *groups, member.id),
         )
@@ -879,8 +877,6 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
             return False
         if crew.owner_id == member.id:
             return True
-        if crew.kind != KIND_TEAM:
-            return False
         groups = list(member.group_keys)
         marks = ",".join("?" for _ in groups) or "''"
         row = self._one(
@@ -901,6 +897,7 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
             "connected_at",
             "profile_id",
             "run_as",
+            "credentials_at",
         }
         sets: list[str] = []
         args: list[Any] = []
@@ -908,6 +905,9 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
             if key == "sandbox":
                 sets.append("sandbox_json = ?")
                 args.append(json.dumps(value, sort_keys=True))
+            elif key == "credentials":
+                sets.append("credentials_json = ?")
+                args.append(json.dumps(list(value)))
             elif key in allowed:
                 sets.append(f"{key} = ?")
                 args.append(value)

@@ -9,7 +9,11 @@ key set until every token it signed has expired, so a rotation never cuts a
 Crew off mid-lease.
 
 Host tokens let one Crew instance hold its endpoint's host connection; access
-tokens name the person a relayed request is from. Both last at most 300 seconds,
+tokens name the person a relayed request is from. Every Crew this server hosts
+can be shared, so both always carry the relay's ``kind`` ``team``
+(:data:`RELAY_CREW_KIND`): a Crew bound as ``team`` admits each person the server
+minted an access token for, and tells its owner apart by the launch contract
+(``KIROCREW_PRIVATE_CREWS_OWNER``), never by the token. Both last at most 300 seconds,
 the most a Crew accepts. A token is never logged or put in a ``repr``.
 """
 
@@ -52,6 +56,8 @@ CLOCK_SKEW_SECONDS = 30
 KEY_DIR = "keys"
 KEY_FILE = "signing-key.pem"
 RETIRED_KEY_FILE = "retired-key.pem"
+#: The relay protocol's Crew kind on every token this server mints and accepts.
+RELAY_CREW_KIND = "team"
 MAX_TOKEN_CHARS = 4096
 _P256_COORD_BYTES = 32
 
@@ -121,7 +127,6 @@ class HostClaims:
     """What a verified host token names."""
 
     endpoint_id: str
-    kind: str
     subject: str
     instance_id: str
     issued_at: float
@@ -135,7 +140,6 @@ class AccessClaims:
 
     user: str
     endpoint_id: str
-    kind: str
     expires_at: float
 
 
@@ -213,17 +217,17 @@ class Signer:
         return {"iat": now, "nbf": now, "exp": now + TOKEN_LIFETIME_SECONDS}
 
     def mint_host_token(
-        self, *, endpoint_id: str, kind: str, subject: str, instance_id: str
+        self, *, endpoint_id: str, subject: str, instance_id: str
     ) -> tuple[str, HostClaims]:
-        if not ENDPOINT_ID_RE.match(endpoint_id) or kind not in ("personal", "team"):
-            raise ValueError("a host token names a valid endpoint and kind")
+        if not ENDPOINT_ID_RE.match(endpoint_id):
+            raise ValueError("a host token names a valid endpoint")
         times = self._times()
         jti = str(uuid.uuid4())
         claims = {
             "iss": self.issuer,
             "aud": HOST_TOKEN_AUDIENCE,
             "sub": subject,
-            "kind": kind,
+            "kind": RELAY_CREW_KIND,
             "host": "crew",
             "ep": endpoint_id,
             "rgn": self.region,
@@ -232,16 +236,13 @@ class Signer:
             **times,
         }
         token = self._sign(HOST_TOKEN_TYPE, claims)
-        return token, HostClaims(
-            endpoint_id, kind, subject, instance_id, times["iat"], times["exp"], jti
-        )
+        return token, HostClaims(endpoint_id, subject, instance_id, times["iat"], times["exp"], jti)
 
     def mint_access_token(
         self,
         *,
         user: str,
         endpoint_id: str,
-        kind: str,
         embed_origin: str = "",
         embed_components: tuple[str, ...] = (),
     ) -> tuple[str, float]:
@@ -262,7 +263,7 @@ class Signer:
             "iss": self.issuer,
             "aud": ACCESS_TOKEN_AUDIENCE,
             "sub": user,
-            "kind": kind,
+            "kind": RELAY_CREW_KIND,
             "ep": endpoint_id,
             "rgn": self.region,
             "jti": str(uuid.uuid4()),
@@ -326,7 +327,7 @@ class Signer:
         endpoint = claims.get("ep")
         if not isinstance(endpoint, str) or not ENDPOINT_ID_RE.match(endpoint):
             raise TokenRefused("endpoint")
-        if claims.get("kind") not in ("personal", "team"):
+        if claims.get("kind") != RELAY_CREW_KIND:
             raise TokenRefused("kind")
         if not isinstance(claims.get("sub"), str) or not claims["sub"]:
             raise TokenRefused("subject")
@@ -340,7 +341,6 @@ class Signer:
             raise TokenRefused("instance")
         return HostClaims(
             endpoint_id=claims["ep"],
-            kind=claims["kind"],
             subject=claims["sub"],
             instance_id=instance,
             issued_at=float(claims["iat"]),
@@ -353,6 +353,5 @@ class Signer:
         return AccessClaims(
             user=claims["sub"],
             endpoint_id=claims["ep"],
-            kind=claims["kind"],
             expires_at=float(claims["exp"]),
         )

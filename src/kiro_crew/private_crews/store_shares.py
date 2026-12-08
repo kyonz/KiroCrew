@@ -34,7 +34,6 @@ class ShareRecords:
             GRANTEE_EMAIL,
             GRANTEE_GROUP,
             GRANTEE_MEMBER,
-            KIND_TEAM,
             StoreError,
             _share,
         )
@@ -44,11 +43,9 @@ class ShareRecords:
         if grantee_type == GRANTEE_EMAIL:
             grantee = grantee.strip().lower()
         with self._tx() as db:
-            crew = db.execute("SELECT kind FROM crews WHERE id = ?", (crew_id,)).fetchone()
+            crew = db.execute("SELECT 1 FROM crews WHERE id = ?", (crew_id,)).fetchone()
             if crew is None:
                 raise StoreError("not_found", "no such Crew")
-            if crew["kind"] != KIND_TEAM:
-                raise StoreError("personal_crew", "a personal Crew is never shared")
             existing = db.execute(
                 "SELECT * FROM shares WHERE crew_id = ? AND grantee_type = ? AND grantee = ?",
                 (crew_id, grantee_type, grantee),

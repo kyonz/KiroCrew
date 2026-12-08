@@ -11,7 +11,9 @@ another reader checks), ``string`` with lengths, ``enum`` and
 
 Errors are always ``{"error": {"code", "message"}, "code"}`` with a stable ``code`` a
 program branches on and a ``message`` a person reads; the top-level ``code``
-repeats the nested one for clients written to the dashboard's error contract.
+repeats the nested one for clients written to the dashboard's error contract. A
+refusal the caller can answer (a share that needs confirming) adds its facts to
+``error`` under names of its own (:attr:`ApiError.detail`).
 """
 
 from __future__ import annotations
@@ -49,7 +51,6 @@ Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 _STATUS_FOR_STORE_CODE = {
     "not_found": 404,
     "crew_limit": 409,
-    "personal_crew": 409,
     "last_admin": 409,
     "registration_refused": 403,
     "account_exists": 409,
@@ -62,17 +63,22 @@ _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 class ApiError(Exception):
     """An answer other than success: raised by a handler, rendered by the middleware."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(
+        self, status: int, code: str, message: str, detail: Optional[Mapping[str, Any]] = None
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        #: More of the refusal for a program to act on; never ``code`` or ``message``.
+        self.detail = dict(detail or {})
 
 
-def error_response(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code}, status=status
-    )
+def error_response(
+    status: int, code: str, message: str, detail: Optional[Mapping[str, Any]] = None
+) -> web.Response:
+    error = {**(detail or {}), "code": code, "message": message}
+    return web.json_response({"error": error, "code": code}, status=status)
 
 
 def not_found(what: str = "Crew") -> ApiError:
@@ -281,7 +287,7 @@ async def api_errors(request: web.Request, handler: Handler) -> web.StreamRespon
     try:
         return await handler(request)
     except ApiError as exc:
-        return error_response(exc.status, exc.code, exc.message)
+        return error_response(exc.status, exc.code, exc.message, exc.detail)
     except web.HTTPException as exc:
         if exc.status < 400:
             raise

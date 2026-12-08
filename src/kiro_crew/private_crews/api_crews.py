@@ -41,6 +41,7 @@ from kiro_crew.embedding.catalog import COMPONENT_IDS, component_path
 from kiro_crew.embedding.origins import OriginError, normalize_origin
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews import run_as as run_as_rules
+from kiro_crew.private_crews import share_credentials
 from kiro_crew.private_crews.api_common import (
     ApiError,
     call,
@@ -53,13 +54,11 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.config import GROUP_KEY_SEP, group_key
 from kiro_crew.private_crews.context import DrainingHub, ServerContext, end_viewer_access
 from kiro_crew.private_crews.store import (
-    CREW_KINDS,
     DESIRED_RUNNING,
     DESIRED_STOPPED,
     GRANTEE_EMAIL,
     GRANTEE_GROUP,
     GRANTEE_MEMBER,
-    KIND_TEAM,
     Crew,
     EmbedGrant,
     Member,
@@ -92,17 +91,16 @@ RUN_AS_SCHEMA: dict[str, Any] = {
     "pattern": r"owner|service:[a-z0-9][a-z0-9_-]{0,62}",
     "description": (
         "Whose Kiro identity the Crew runs on: owner (the owner's own key or sign-in) or "
-        "service:<id>, one of GET /api/v1/run-as's choices. The server's default for the "
-        "kind when left out."
+        "service:<id>, one of GET /api/v1/run-as's choices. The server's default when "
+        "left out."
     ),
 }
 CREATE_CREW_BODY: dict[str, Any] = {
     "type": "object",
-    "required": ["name", "kind"],
+    "required": ["name"],
     "additionalProperties": False,
     "properties": {
         "name": NAME_SCHEMA,
-        "kind": {"type": "string", "enum": list(CREW_KINDS)},
         "profile_id": {
             "type": "string",
             "maxLength": 63,
@@ -160,6 +158,11 @@ ADD_SHARE_BODY: dict[str, Any] = {
             "maxLength": MAX_GROUP_CHARS,
             "x-trim": True,
             "description": "provider:group, or a bare group name when one provider is set.",
+        },
+        share_credentials.CONFIRM_FIELD: {
+            "type": "boolean",
+            "description": "The person sharing read what teammates' agents could reach"
+            " (GET .../credentials) and agrees; required when the Crew holds any.",
         },
     },
 }
@@ -279,10 +282,10 @@ async def list_crews(request: web.Request) -> web.Response:
     return json_ok({"crews": [_with_hub(ctx, v) for v in views]})
 
 
-def checked_run_as(ctx: ServerContext, actor: Member, owner_id: str, kind: str, value: str) -> str:
+def checked_run_as(ctx: ServerContext, actor: Member, owner_id: str, value: str) -> str:
     """``value`` if ``actor`` may choose it for the Crew; the API's refusal otherwise."""
     try:
-        return run_as_rules.check_choice(ctx.config.run_as, actor, owner_id, kind, value)
+        return run_as_rules.check_choice(ctx.config.run_as, actor, owner_id, value)
     except run_as_rules.RunAsRefused as exc:
         raise ApiError(exc.status, exc.code, str(exc)) from None
 
@@ -294,15 +297,13 @@ async def create_crew(request: web.Request) -> web.Response:
     profile_id = body.get("profile_id") or ctx.config.default_profile
     if not profile_id or ctx.config.profile(profile_id) is None:
         raise ApiError(400, "invalid_profile", "Choose one of the server's sandbox profiles.")
-    kind = body["kind"]
     run_as = checked_run_as(
-        ctx, member, member.id, kind, body.get("run_as") or ctx.config.run_as.default_for(kind)
+        ctx, member, member.id, body.get("run_as") or ctx.config.run_as.default
     )
     crew = await call(
         ctx,
         ctx.store.create_crew,
         name=body["name"],
-        kind=kind,
         owner_id=member.id,
         profile_id=profile_id,
         max_per_owner=ctx.config.crews_per_member,
@@ -314,7 +315,6 @@ async def create_crew(request: web.Request) -> web.Response:
         member,
         "crew.create",
         crew.id,
-        kind=crew.kind,
         profile=profile_id,
         run_as=run_as,
     )
@@ -339,7 +339,7 @@ async def update_crew(request: web.Request) -> web.Response:
         fields["name"] = body["name"]
     run_as = body.get("run_as")
     if run_as is not None and run_as != crew.run_as:
-        fields["run_as"] = checked_run_as(ctx, member, crew.owner_id, crew.kind, run_as)
+        fields["run_as"] = checked_run_as(ctx, member, crew.owner_id, run_as)
     updated = await call(ctx, ctx.store.update_crew, crew.id, **fields) if fields else crew
     if updated is None:
         raise not_found()
@@ -581,14 +581,40 @@ async def add_share(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     body = await read_body(request, ADD_SHARE_BODY)
-    if crew.kind != KIND_TEAM:
-        raise ApiError(409, "personal_crew", "A personal Crew is never shared.")
     grantee_type, grantee = await _grantee(ctx, crew, body)
+    refusal = await call(
+        ctx,
+        share_credentials.share_refusal,
+        ctx.store,
+        crew,
+        body.get(share_credentials.CONFIRM_FIELD) is True,
+    )
+    if refusal is not None:
+        raise ApiError(
+            409,
+            share_credentials.CODE_UNCONFIRMED,
+            "This Crew holds sign-ins of its owner's that the people you share it with"
+            " could use. Confirm to share it anyway.",
+            refusal,
+        )
     share = await call(ctx, ctx.store.add_share, crew.id, grantee_type, grantee, member.id)
     await call(
-        ctx, ctx.audit, member, "share.add", crew.id, grantee_type=grantee_type, grantee=grantee
+        ctx,
+        ctx.audit,
+        member,
+        "share.add",
+        crew.id,
+        grantee_type=grantee_type,
+        grantee=grantee,
+        credentials_confirmed=body.get(share_credentials.CONFIRM_FIELD) is True,
     )
     return json_ok({"share": await call(ctx, _share_view_sync, ctx.store, share)}, created=True)
+
+
+async def get_credentials(request: web.Request) -> web.Response:
+    crew, _access, _ = await load_crew(request, need="manage")
+    ctx = ctx_of(request)
+    return json_ok(await call(ctx, share_credentials.credentials_view, ctx.store, crew))
 
 
 async def remove_share(request: web.Request) -> web.Response:

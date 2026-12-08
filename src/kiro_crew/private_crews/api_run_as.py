@@ -1,10 +1,8 @@
 """``/api/v1/run-as`` and ``/api/v1/me/kiro-key``: what a Crew can run on, and the caller's key.
 
-``GET /api/v1/run-as`` lists, per Crew kind, the choices the caller may make for
-a Crew of their own, the server's default and whether a Crew of that kind on its
-owner gets the owner's stored key (``owner_key_delivered``: never on a team Crew,
-where teammates could read it), plus whether the caller has stored a Kiro API
-key, so the New Crew dialog can say what ``owner`` will mean. Each service
+``GET /api/v1/run-as`` lists the choices the caller may make for a Crew of their
+own and the server's default, plus whether the caller has stored a Kiro API key,
+so the New Crew dialog can say what ``owner`` will mean. Each service
 account choice names the agent harnesses its environment signs in
 (``harnesses``), and ``harness_credentials`` lists every variable a service
 account may carry for a harness, so the portal can say which harnesses a choice
@@ -30,7 +28,6 @@ from aiohttp import web
 from kiro_crew.private_crews import run_as as run_as_rules
 from kiro_crew.private_crews.api_common import Route, call, ctx_of, json_ok, member_of, read_body
 from kiro_crew.private_crews.api_openapi import ref
-from kiro_crew.private_crews.config import CREW_KINDS
 
 MAX_KEY_CHARS = 4096
 
@@ -55,17 +52,14 @@ async def run_as_choices(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     config = ctx.config.run_as
-    kinds = {
-        kind: {
-            "default": config.default_for(kind),
-            "choices": [c.to_public() for c in run_as_rules.choices_for(config, member, kind)],
-            "owner_key_delivered": run_as_rules.delivers_owner_key(kind),
-        }
-        for kind in CREW_KINDS
-    }
     key = await call(ctx, run_as_rules.member_key_view, ctx.store, member.id)
     return json_ok(
-        {"kinds": kinds, "kiro_key": key, "harness_credentials": run_as_rules.harness_credentials()}
+        {
+            "default": config.default,
+            "choices": [c.to_public() for c in run_as_rules.choices_for(config, member)],
+            "kiro_key": key,
+            "harness_credentials": run_as_rules.harness_credentials(),
+        }
     )
 
 
@@ -106,27 +100,12 @@ ROUTES: list[Route] = [
         "/run-as",
         run_as_choices,
         "listRunAsChoices",
-        "What the caller may run a Crew of their own on, per kind, and the server's defaults",
+        "What the caller may run a Crew of their own on, and the server's default",
         response={
             "type": "object",
             "properties": {
-                "kinds": {
-                    "type": "object",
-                    "description": "Per Crew kind: {default, choices: [RunAsChoice]}.",
-                    "additionalProperties": {
-                        "type": "object",
-                        "properties": {
-                            "default": {"type": "string"},
-                            "choices": {"type": "array", "items": ref("RunAsChoice")},
-                            "owner_key_delivered": {
-                                "type": "boolean",
-                                "description": "Whether a Crew of this kind on its owner"
-                                " gets the owner's stored Kiro API key; never a team Crew,"
-                                " where teammates could read it.",
-                            },
-                        },
-                    },
-                },
+                "default": {"type": "string"},
+                "choices": {"type": "array", "items": ref("RunAsChoice")},
                 "kiro_key": _KEY_VIEW,
                 "harness_credentials": {
                     "type": "array",
@@ -158,8 +137,8 @@ ROUTES: list[Route] = [
         set_kiro_key,
         "setKiroKey",
         "Store or replace the caller's Kiro API key (sealed; never answered back)",
-        description="Personal Crews that run on their owner use it from their next start;"
-        " a team Crew never gets it, since teammates could read it there.",
+        description="Crews that run on their owner use it from their next start. Once a"
+        " Crew is shared, its teammates' agents can read it.",
         tag="account",
         body=KIRO_KEY_BODY,
         session_only=True,

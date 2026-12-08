@@ -5,7 +5,7 @@ answers them itself and never relays them (the Crew's relay client refuses that
 prefix too, so a Crew can neither receive nor answer them):
 
 * ``GET /_kiro/relay/crews`` lists the Crews the viewer may open on this server:
-  their own and the team Crews shared with them, each with its state, plus the
+  their own and the Crews shared with them, each with its state and whether it is shared, plus the
   server's name, the portal's Crews page and which of them is the one on screen,
   with the viewer's role in it (``owner`` or ``teammate``). The dashboard reads it
   to say where the person is and to fill its Crew switcher.
@@ -72,9 +72,9 @@ def _foreign(request: web.Request, ctx: ServerContext, crew: Crew, *, write: boo
     return origin.lower() != crew_origin(ctx.config, crew.endpoint_id).lower()
 
 
-def _crews(ctx: ServerContext, member: Member, current: Crew) -> list[tuple[Crew, str]]:
+def _crews(ctx: ServerContext, member: Member, current: Crew) -> list[tuple[Crew, str, bool]]:
     """The Crews *member* may open now, the one on screen always among them, each
-    with its owner's name."""
+    with its owner's name and whether it has any share."""
     crews = [
         crew for crew in ctx.store.crews_visible_to(member) if ctx.store.can_open(member, crew)
     ]
@@ -83,18 +83,19 @@ def _crews(ctx: ServerContext, member: Member, current: Crew) -> list[tuple[Crew
     named = []
     for crew in crews:
         owner = member if crew.owner_id == member.id else ctx.store.member(crew.owner_id)
-        named.append((crew, owner.name if owner is not None else ""))
+        shared = bool(ctx.store.shares(crew.id))
+        named.append((crew, owner.name if owner is not None else "", shared))
     return named
 
 
 def _row(
-    member: Member, crew: Crew, owner_name: str, current: Crew, connected: bool
+    member: Member, crew: Crew, owner_name: str, shared: bool, current: Crew, connected: bool
 ) -> dict[str, Any]:
     mine = crew.owner_id == member.id
     row: dict[str, Any] = {
         "id": crew.id,
         "name": crew.name,
-        "kind": crew.kind,
+        "shared": shared,
         "role": ROLE_OWNER if mine else ROLE_TEAMMATE,
         "state": crew.state,
         "connected": connected,
@@ -110,8 +111,8 @@ async def _list(ctx: ServerContext, member: Member, crew: Crew) -> web.Response:
     named = await ctx.store.call(_crews, ctx, member, crew)
     hub = ctx.hub
     rows = [
-        _row(member, c, owner, crew, hub is not None and hub.is_connected(c.endpoint_id))
-        for c, owner in named
+        _row(member, c, owner, shared, crew, hub is not None and hub.is_connected(c.endpoint_id))
+        for c, owner, shared in named
     ]
     config = ctx.config
     body = {

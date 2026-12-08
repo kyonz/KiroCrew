@@ -53,13 +53,11 @@ from kiro_crew.private_crews.sandboxes import join_identity, join_seed
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
-    ENV_KIND,
     ENV_LEASE_HOSTS,
     ENV_RUN_AS,
     ENV_SHARED_CREW_PREVIEW,
     ENV_URL,
 )
-from kiro_crew.private_crews.store import CREW_KINDS, KIND_TEAM
 from kiro_crew.relay_client.lease import (
     SECRET_URI_PREFIX,
     TOKEN_TYPE_API_KEY,
@@ -84,7 +82,6 @@ class JoinError(Exception):
 @dataclass(frozen=True)
 class Launch:
     url: str
-    kind: str
     home: Path
     key: str = field(repr=False)
 
@@ -101,7 +98,6 @@ def read_launch(environ: Mapping[str, str]) -> Launch:
     """The launch environment, checked; :class:`JoinError` names what is wrong."""
     url = environ.get(ENV_URL, "").strip().rstrip("/")
     key = environ.get(ENV_KEY, "").strip()
-    kind = environ.get(ENV_KIND, "").strip()
     home = environ.get(ENV_HOME, "").strip()
     if not url:
         raise JoinError(f"{ENV_URL} is not set")
@@ -117,8 +113,6 @@ def read_launch(environ: Mapping[str, str]) -> Launch:
         raise JoinError(f"{ENV_URL}: {problem}")
     if not _KEY_RE.fullmatch(key):
         raise JoinError(f"{ENV_KEY} is missing or is not a crew key")
-    if kind not in CREW_KINDS:
-        raise JoinError(f"{ENV_KIND} must be one of {', '.join(CREW_KINDS)}")
     if not home or not os.path.isabs(home):
         raise JoinError(f"{ENV_HOME} must be an absolute path")
     if (
@@ -127,7 +121,7 @@ def read_launch(environ: Mapping[str, str]) -> Launch:
         .startswith((RUN_AS_OWNER + ":", RUN_AS_SERVICE_PREFIX))
     ):
         raise JoinError(f"{ENV_RUN_AS} must name the owner or a service account")
-    return Launch(url=url, kind=kind, home=Path(home), key=key)
+    return Launch(url=url, home=Path(home), key=key)
 
 
 def store_key(launch: Launch) -> None:
@@ -206,8 +200,7 @@ def gateway_env(launch: Launch, environ: Mapping[str, str]) -> dict[str, str]:
         if launch.host.lower() not in (h.lower() for h in hosts):
             hosts.append(launch.host.lower())
         env[ENV_LEASE_HOSTS] = ",".join(hosts)
-    if launch.kind == KIND_TEAM:
-        env[ENV_SHARED_CREW_PREVIEW] = "1"
+    env[ENV_SHARED_CREW_PREVIEW] = "1"
     return env
 
 
@@ -274,7 +267,7 @@ def main(
             file=sys.stderr,
         )
         return 1
-    print(f"kirocrew private-crews join: starting the {launch.kind} Crew for {launch.url}")
+    print(f"kirocrew private-crews join: starting the Crew for {launch.url}")
     sys.stdout.flush()
     return exec_(gateway_argv(extra), gateway_env(launch, env_in))
 

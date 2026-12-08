@@ -34,12 +34,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 from aiohttp import web
 
+from kiro_crew.hosted_credentials import REPORT_TARGET as HOSTED_REPORT_TARGET
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext, context_of
 from kiro_crew.private_crews.store import (
     DESIRED_RUNNING,
-    KIND_PERSONAL,
-    KIND_TEAM,
     Crew,
     Member,
     Store,
@@ -60,6 +59,9 @@ logger = logging.getLogger(__name__)
 LEASE_PATHS = ("/cps", "/cps/")
 LIST_TARGET = f"{SERVICE_NAME}.ListCrewEndpoints"
 MINT_TARGET = f"{SERVICE_NAME}.CreateCrewAccessToken"
+#: This server's own operation, never Kiro's: a hosted Crew names the credentials
+#: it holds (``kiro_crew.hosted_credentials``), by label, for the share warning.
+REPORT_TARGET = HOSTED_REPORT_TARGET
 
 #: How long one renewal holds the lease (contract section 11.1).
 LEASE_SECONDS = 300
@@ -152,9 +154,7 @@ def advertised_crew_url(ctx: ServerContext, endpoint_id: str) -> str:
 
 
 def host_token_subject(crew: Crew) -> str:
-    """A host token's ``sub``: the owner's relay user ID, or the team Crew's id."""
-    if crew.kind == KIND_PERSONAL:
-        return ids.relay_user_id(crew.owner_id)
+    """A host token's ``sub``: the Crew's id, as the relay names a team Crew's host."""
     return crew.id
 
 
@@ -184,6 +184,7 @@ class LeaseService:
             RELEASE_TARGET: self._release,
             LIST_TARGET: self._list,
             MINT_TARGET: self._mint,
+            REPORT_TARGET: self._report,
         }
         operation = operations.get(target)
         try:
@@ -318,6 +319,19 @@ class LeaseService:
             ctx.audit("relay", "crew.lease.release", crew.id, instance=instance)
         return {}
 
+    async def _report(self, request: web.Request, ctx: ServerContext) -> dict[str, Any]:
+        from kiro_crew.private_crews.share_credentials import clean_report
+
+        crew = await self._crew_for_key(request, ctx)
+        labels = clean_report((await self._body(request)).get("credentials"))
+        if labels is None:
+            raise _invalid("credentials must be a list of known labels.")
+        if labels != crew.credentials or not crew.credentials_at:
+            await ctx.store.call(
+                ctx.store.update_crew, crew.id, credentials=labels, credentials_at=ctx.clock()
+            )
+        return {}
+
     # -- a viewer's calls ---------------------------------------------------------------
     async def _member(self, request: web.Request, ctx: ServerContext) -> Member:
         # A person's API token is never a crew key, so a TokenType is refused here.
@@ -354,7 +368,8 @@ class LeaseService:
             "endpointId": crew.endpoint_id,
             "crewUrl": advertised_crew_url(ctx, crew.endpoint_id),
             "name": crew.name,
-            "crewType": "TEAM" if crew.kind == KIND_TEAM else "PERSONAL",
+            # Every Crew here can be shared, so each is the relay's team type.
+            "crewType": "TEAM",
             "presence": status if connected or crew.connected_at else "NEVER_CONNECTED",
             "relayConnectionStatus": status,
             "protocolVersion": "1",
@@ -376,7 +391,7 @@ class LeaseService:
             raise Refusal(409, CREW_OFFLINE, "The Crew is offline.")
         self._charge_mint(member.id, ctx.clock())
         token, expires_at = ctx.signer.mint_access_token(
-            user=ids.relay_user_id(member.id), endpoint_id=crew.endpoint_id, kind=crew.kind
+            user=ids.relay_user_id(member.id), endpoint_id=crew.endpoint_id
         )
         return {
             "accessToken": token,
@@ -444,7 +459,6 @@ def _renew_lease(ctx: ServerContext, crew_id: str, instance: str, *, mint: bool)
     if mint or not held.host_token_jti or held.host_token_exp - now < MINT_THRESHOLD_SECONDS:
         token, claims = ctx.signer.mint_host_token(
             endpoint_id=crew.endpoint_id,
-            kind=crew.kind,
             subject=host_token_subject(crew),
             instance_id=instance,
         )
@@ -461,9 +475,9 @@ def _renew_lease(ctx: ServerContext, crew_id: str, instance: str, *, mint: bool)
 
 
 def _openable_crews(store: Store, member: Member) -> list[Crew]:
-    """Team Crews shared with *member* first, then their own, each group by name."""
+    """Crews shared with *member* first, then their own, each group by name."""
     crews = [c for c in store.crews_visible_to(member) if store.can_open(member, c)]
-    return sorted(crews, key=lambda c: (c.kind != KIND_TEAM, c.name, c.id))
+    return sorted(crews, key=lambda c: (c.owner_id == member.id, c.name, c.id))
 
 
 def _openable_crew(store: Store, member: Member, endpoint_id: str) -> Optional[Crew]:

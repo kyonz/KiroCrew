@@ -132,7 +132,7 @@ def _bearer(request: web.Request) -> str:
 def _admits(store: Store, claims: HostClaims, now: float) -> Optional[Crew]:
     """The Crew *claims* may hold the host connection for now, or ``None``."""
     crew = store.crew_by_endpoint(claims.endpoint_id)
-    if crew is None or crew.desired != DESIRED_RUNNING or crew.kind != claims.kind:
+    if crew is None or crew.desired != DESIRED_RUNNING:
         return None
     if claims.subject != host_token_subject(crew):
         return None
@@ -226,7 +226,6 @@ class HostConnection:
         self.ws = ws
         self.ctx = ctx
         self.crew_id = crew.id
-        self.kind = crew.kind
         self.endpoint_id = claims.endpoint_id
         self.instance_id = claims.instance_id
         self.features = frozenset(features)

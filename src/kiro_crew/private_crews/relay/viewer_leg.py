@@ -344,7 +344,6 @@ async def authenticate(
 ) -> Union[Viewer, web.Response]:
     member_id = ""
     session_id = ""
-    token_kind = ""
     auth = request.headers.get(MACHINE_AUTH_HEADER)
     if auth is not None:
         token = auth[len("Bearer ") :].strip() if auth.startswith("Bearer ") else ""
@@ -354,7 +353,7 @@ async def authenticate(
             return _json_error(401, "access_token_refused", "The access token was refused.")
         if claims.endpoint_id != endpoint_id or not ids.MEMBER_ID_RE.fullmatch(claims.user):
             return _json_error(401, "access_token_refused", "The access token was refused.")
-        member_id, token_kind = claims.user, claims.kind
+        member_id = claims.user
     else:
         session_id = request.cookies.get(viewer_cookie_name(ctx.config), "")
     crew, member, reason, embed = await ctx.store.call(
@@ -371,7 +370,7 @@ async def authenticate(
             "Open this Crew from the portal",
             "Sign in and open this Crew from the portal to reach it.",
         )
-    if member is None or (token_kind and token_kind != crew.kind):
+    if member is None:
         return _refusal(
             request,
             ctx,
@@ -433,7 +432,6 @@ class ViewerState:
             held = ctx.signer.mint_access_token(
                 user=ids.relay_user_id(member.id),
                 endpoint_id=crew.endpoint_id,
-                kind=crew.kind,
                 embed_origin=embed.origin if embed else "",
                 embed_components=embed.components if embed else (),
             )

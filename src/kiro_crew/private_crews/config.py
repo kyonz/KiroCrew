@@ -82,7 +82,6 @@ RESERVED_ENV_PREFIXES = ("KIROCREW_PRIVATE_CREWS_", "KIROCREW_RELAY_", "KIROCREW
 #: every Crew on it would share whoever it belongs to, an owner-run team Crew
 #: included.
 IDENTITY_ENV_NAMES: tuple[str, ...] = server_credential_env_names()
-CREW_KINDS = ("personal", "team")
 #: Joins a provider id and a group name into the key a group share and a service
 #: account's ``groups`` name: two identity providers can each send a group with
 #: the same name. :data:`_ID_RE` keeps it out of a provider id, so the first splits.
@@ -273,16 +272,14 @@ class SandboxProfile:
 class ServiceAccount:
     """A Kiro identity the organization owns, that Crews may run on instead of their owner's.
 
-    ``env`` maps variable names to secret references only; ``kinds`` limits the
-    Crew kinds that may use it and ``groups``, when set, the members who may
-    choose it (admins always may).
+    ``env`` maps variable names to secret references only; ``groups``, when set,
+    limits the members who may choose it (admins always may).
     """
 
     id: str
     name: str
     description: str = ""
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
-    kinds: tuple[str, ...] = CREW_KINDS
     groups: tuple[str, ...] = ()
 
 
@@ -291,22 +288,17 @@ class RunAsConfig:
     """Whose Kiro identity a Crew runs on (read by :mod:`.config_run_as`).
 
     A Crew's ``run_as`` is ``owner`` (its owner's own key or sign-in) or
-    ``service:<id>`` (one of :attr:`service_accounts`). ``owner_kinds`` are the
-    Crew kinds that may run on their owner; ``defaults`` the choice a new Crew of
-    each kind takes when its creator names none.
+    ``service:<id>`` (one of :attr:`service_accounts`). ``owner_allowed`` says
+    whether a Crew may run on its owner at all; ``default`` is the choice a new
+    Crew takes when its creator names none.
     """
 
-    owner_kinds: tuple[str, ...] = CREW_KINDS
-    defaults: Mapping[str, str] = field(
-        default_factory=lambda: {kind: RUN_AS_OWNER for kind in CREW_KINDS}
-    )
+    owner_allowed: bool = True
+    default: str = RUN_AS_OWNER
     service_accounts: tuple[ServiceAccount, ...] = ()
 
     def service(self, service_id: str) -> Optional[ServiceAccount]:
         return next((s for s in self.service_accounts if s.id == service_id), None)
-
-    def default_for(self, kind: str) -> str:
-        return self.defaults.get(kind, RUN_AS_OWNER)
 
 
 @dataclass(frozen=True)

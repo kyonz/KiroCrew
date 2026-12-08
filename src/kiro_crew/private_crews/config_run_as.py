@@ -7,19 +7,20 @@ environment (``KIRO_API_KEY`` and any other credential the Crew's harness reads)
 is a set of secret references resolved only at launch::
 
     "run_as": {
-      "owner": {"kinds": ["personal", "team"]},
-      "defaults": {"personal": "owner", "team": "service:eng-bot"},
+      "owner": {"allowed": true},
+      "default": "service:eng-bot",
       "service_accounts": [
         {"id": "eng-bot", "name": "Engineering bot", "description": "...",
          "env": {"KIRO_API_KEY": "vault:run_as.service_accounts.eng-bot.env.KIRO_API_KEY"},
-         "kinds": ["team"], "groups": ["engineering"]}
+         "groups": ["engineering"]}
       ]
     }
 
 Every key is optional; with none, every Crew runs on its owner. The reader
 refuses a value that is not a secret reference, a variable the launch contract
-owns, and a default its kind may not use, so a default always works for whoever creates a Crew: a default service account
-therefore cannot be limited to groups.
+owns, and a default nobody could use, so a default always works for whoever
+creates a Crew: it is ``owner`` only while Crews may run on their owner, and a
+default service account cannot be limited to groups.
 
 A ``groups`` entry is ``<provider>:<group>``, the group as that identity provider
 sends it, because two providers can each send a group with the same name. With
@@ -34,7 +35,6 @@ from kiro_crew.private_crews.config import (
     _ENV_NAME_RE,
     _ID_RE,
     _SECRET_REF_RE,
-    CREW_KINDS,
     GROUP_KEY_SEP,
     RESERVED_ENV_PREFIXES,
     RUN_AS_OWNER,
@@ -52,16 +52,6 @@ from kiro_crew.private_crews.config import (
 
 MAX_SERVICE_ACCOUNTS = 50
 MAX_SERVICE_ENV = 32
-
-
-def _kinds(data: Mapping[str, Any], name: str) -> tuple[str, ...]:
-    if "kinds" not in data:
-        return CREW_KINDS
-    kinds = _strings(data, "kinds", name, lower=True)
-    unknown = sorted(set(kinds) - set(CREW_KINDS))
-    if unknown:
-        raise ConfigError(f"{name}.kinds must name only {' and '.join(CREW_KINDS)}")
-    return tuple(k for k in CREW_KINDS if k in kinds)
 
 
 def _service_env(raw: object, name: str) -> dict[str, str]:
@@ -99,40 +89,32 @@ def _group(entry: str, where: str, provider_ids: tuple[str, ...]) -> str:
 def _service_account(raw: object, index: int, provider_ids: tuple[str, ...]) -> ServiceAccount:
     name = f"run_as.service_accounts[{index}]"
     data = _obj(raw, name)
-    _known(data, name, ("id", "name", "description", "env", "kinds", "groups"))
+    _known(data, name, ("id", "name", "description", "env", "groups"))
     account_id = _text(data, "id", name)
     if not _ID_RE.fullmatch(account_id):
         raise ConfigError(f"{name}.id must be lower-case letters, digits, - or _")
-    kinds = _kinds(data, name)
-    if not kinds:
-        raise ConfigError(f"{name}.kinds must name at least one kind of Crew")
     return ServiceAccount(
         id=account_id,
         name=_text(data, "name", name, default=account_id, limit=64) or account_id,
         description=_text(data, "description", name, limit=200),
         env=_service_env(data.get("env"), f"{name}.env"),
-        kinds=kinds,
         groups=tuple(
             _group(g, f"{name}.groups", provider_ids) for g in _strings(data, "groups", name)
         ),
     )
 
 
-def _default(
-    value: str, kind: str, owner_kinds: tuple[str, ...], accounts: Mapping[str, ServiceAccount]
-) -> str:
-    where = f"run_as.defaults.{kind}"
+def _default(value: str, owner_allowed: bool, accounts: Mapping[str, ServiceAccount]) -> str:
+    where = "run_as.default"
     if value == RUN_AS_OWNER:
-        if kind not in owner_kinds:
-            raise ConfigError(f"{where} is owner, but {kind} Crews may not run on their owner")
+        if not owner_allowed:
+            raise ConfigError(f"{where} is owner, but Crews may not run on their owner")
         return value
     if not value.startswith(RUN_AS_SERVICE_PREFIX):
         raise ConfigError(f"{where} must be owner or service:<id>")
     account = accounts.get(value[len(RUN_AS_SERVICE_PREFIX) :])
     if account is None:
         raise ConfigError(f"{where} names no service account")
-    if kind not in account.kinds:
-        raise ConfigError(f"{where} names {account.id}, which {kind} Crews may not use")
     if account.groups:
         raise ConfigError(
             f"{where} names {account.id}, which is limited to groups; a default is for everyone"
@@ -146,10 +128,12 @@ def run_as_config(raw: object, provider_ids: tuple[str, ...] = ()) -> RunAsConfi
     ``provider_ids`` are the configured identity providers a ``groups`` entry names.
     """
     data = _obj(raw, "run_as")
-    _known(data, "run_as", ("owner", "defaults", "service_accounts"))
+    _known(data, "run_as", ("owner", "default", "service_accounts"))
     owner = _obj(data.get("owner"), "run_as.owner")
-    _known(owner, "run_as.owner", ("kinds",))
-    owner_kinds = _kinds(owner, "run_as.owner")
+    _known(owner, "run_as.owner", ("allowed",))
+    owner_allowed = owner.get("allowed", True)
+    if not isinstance(owner_allowed, bool):
+        raise ConfigError("run_as.owner.allowed must be true or false")
     accounts_raw = data.get("service_accounts", [])
     if not isinstance(accounts_raw, list) or len(accounts_raw) > MAX_SERVICE_ACCOUNTS:
         raise ConfigError(
@@ -159,17 +143,14 @@ def run_as_config(raw: object, provider_ids: tuple[str, ...] = ()) -> RunAsConfi
     by_id = {a.id: a for a in accounts}
     if len(by_id) != len(accounts):
         raise ConfigError("run_as.service_accounts ids must be unique")
-    defaults_raw = _obj(data.get("defaults"), "run_as.defaults")
-    _known(defaults_raw, "run_as.defaults", CREW_KINDS)
-    defaults: dict[str, str] = {}
-    for kind in CREW_KINDS:
-        if kind in defaults_raw:
-            value = _text(defaults_raw, kind, "run_as.defaults", limit=80)
-        elif kind in owner_kinds:
-            value = RUN_AS_OWNER
-        else:
-            raise ConfigError(
-                f"run_as.defaults.{kind} is required: {kind} Crews may not run on their owner"
-            )
-        defaults[kind] = _default(value, kind, owner_kinds, by_id)
-    return RunAsConfig(owner_kinds=owner_kinds, defaults=defaults, service_accounts=accounts)
+    if "default" in data:
+        value = _text(data, "default", "run_as", limit=80)
+    elif owner_allowed:
+        value = RUN_AS_OWNER
+    else:
+        raise ConfigError("run_as.default is required: Crews may not run on their owner")
+    return RunAsConfig(
+        owner_allowed=owner_allowed,
+        default=_default(value, owner_allowed, by_id),
+        service_accounts=accounts,
+    )

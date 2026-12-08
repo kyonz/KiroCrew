@@ -48,14 +48,13 @@ from kiro_crew.private_crews.config import (
     resolve_secret,
 )
 from kiro_crew.private_crews.ids import CREW_ID_RE
-from kiro_crew.private_crews.store import KIND_TEAM, Crew
+from kiro_crew.private_crews.store import Crew
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 # -- the launch environment (spec section 4) -----------------------------------------------
 
 ENV_URL = "KIROCREW_PRIVATE_CREWS_URL"
 ENV_KEY = "KIROCREW_PRIVATE_CREWS_KEY"
-ENV_KIND = "KIROCREW_PRIVATE_CREWS_KIND"
 ENV_LEASE_HOSTS = "KIROCREW_RELAY_LEASE_HOSTS"
 ENV_SHARED_CREW_PREVIEW = "KIROCREW_SHARED_CREW_PREVIEW"
 ENV_HOME = "KIROCREW_HOME"
@@ -229,7 +228,6 @@ def launch_env(
             env[key] = value
     host = urlsplit(config.public_url).hostname or ""
     env[ENV_URL] = config.public_url
-    env[ENV_KIND] = crew.kind
     env[ENV_HOME] = data_home
     env[ENV_EMBED_ORIGINS] = " ".join(config.embedding.allowed_origins)
     env[ENV_RUN_AS] = run_as_marker(crew)
@@ -237,8 +235,8 @@ def launch_env(
     env[ENV_DRAIN_SECONDS] = str(config.drain_seconds)
     if host and not is_loopback_host(host):
         env[ENV_LEASE_HOSTS] = host
-    if crew.kind == KIND_TEAM:
-        env[ENV_SHARED_CREW_PREVIEW] = "1"
+    # Any Crew can be shared at any time, so every one attributes and admits people.
+    env[ENV_SHARED_CREW_PREVIEW] = "1"
     if crew_key:
         env[ENV_KEY] = crew_key
     return env
@@ -304,7 +302,6 @@ class LaunchSpec:
     """
 
     crew_id: str
-    kind: str
     image: str
     cpu: str
     memory: str
@@ -326,7 +323,6 @@ class LaunchSpec:
     ) -> "LaunchSpec":
         return cls(
             crew_id=crew.id,
-            kind=crew.kind,
             image=profile.image,
             cpu=profile.cpu,
             memory=profile.memory,

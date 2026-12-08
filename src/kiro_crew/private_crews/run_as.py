@@ -2,15 +2,15 @@
 
 A Crew's ``run_as`` is one of:
 
-* ``owner``: the Crew runs on its owner. A personal Crew gets the Kiro API key
-  the owner stored (``PUT /api/v1/me/kiro-key``, sealed in
-  ``member_credentials`` under the context ``member-kiro-key:<member id>``) as
-  ``KIRO_API_KEY``. A team Crew never gets it (:func:`delivers_owner_key`): the
-  key reaches the agent's environment, where every teammate's commands could
-  read a durable credential of the owner's, so the owner signs in inside the
-  Crew's own dashboard instead, as they do without a stored key. That sign-in
-  stays on the Crew's volume in a store the agent sandbox masks. On a team Crew
-  every teammate's work then runs on the owner's account.
+* ``owner``: the Crew runs on its owner. It gets the Kiro API key the owner
+  stored (``PUT /api/v1/me/kiro-key``, sealed in ``member_credentials`` under the
+  context ``member-kiro-key:<member id>``) as ``KIRO_API_KEY``; without one the
+  owner signs in inside the Crew's own dashboard, and that sign-in stays on the
+  Crew's volume. The key reaches the agent's environment, so once the owner
+  shares the Crew every teammate's agent can read it: sharing a Crew that holds
+  such a credential asks the owner to confirm first
+  (:mod:`kiro_crew.private_crews.share_credentials`). Every teammate's work runs
+  on the owner's account.
 * ``service:<id>``: one of the server's ``run_as.service_accounts``, an identity
   the organization owns; the launch delivers its environment, every value a
   secret reference resolved at that moment. Everyone who can work in a Crew on
@@ -18,19 +18,14 @@ A Crew's ``run_as`` is one of:
   choose the account, not who reads it. Its environment may carry any agent
   harness's model credential, each harness declaring the variables it signs in
   with (``AgentAuthDeclaration.server_credential_env``: ``KIRO_API_KEY`` for Kiro,
-  ``ANTHROPIC_API_KEY`` for Claude Code), so a service account is also how a
-  harness that otherwise signs in from a terminal reaches a team Crew
-  (:func:`harnesses_of`). A person's own full sign-in of such a harness never
-  does: a team Crew has no Terminal over the relay, and the owner stores no key
-  on this server but Kiro's, which a team Crew never gets. The only personal way
-  in is a harness's limited token, which the Crew's owner makes inside the Crew
-  (``kiro_crew.hosted_limited_token``) and this server never sees.
+  ``ANTHROPIC_API_KEY`` for Claude Code) (:func:`harnesses_of`).
 
 Who may choose (:func:`check_choice`): the creator at creation, later the
-Crew's owner or an admin. ``owner`` only by the owner themselves, so an admin
-cannot put a Crew onto someone else's credential; a service account only for
-the Crew kinds it lists, and, when it names ``groups``, only by a member of one
-of them (admins always may). A change applies at the Crew's next start.
+Crew's owner or an admin. ``owner`` only by the owner themselves, and only while
+the server lets Crews run on their owner (``run_as.owner.allowed``), so an admin
+cannot put a Crew onto someone else's credential; a service account that names
+``groups`` only by a member of one of them (admins always may). A change applies
+at the Crew's next start.
 
 What a launch hands over (:func:`identity_env`) is part of the launch's secret
 half only, the one place both delivery paths (a backend calling
@@ -59,7 +54,7 @@ from kiro_crew.private_crews.config import (
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.secret_box import SecretBox, SecretBoxError
-from kiro_crew.private_crews.store import KIND_PERSONAL, Crew, Member, Store
+from kiro_crew.private_crews.store import Crew, Member, Store
 from kiro_crew.private_crews.store_credentials import KIRO_API_KEY_KIND
 
 ENV_KIRO_API_KEY = "KIRO_API_KEY"
@@ -75,15 +70,6 @@ class RunAsRefused(Exception):
         super().__init__(message)
         self.status = status
         self.code = code
-
-
-def delivers_owner_key(kind: str) -> bool:
-    """Whether a ``kind`` Crew on its owner gets the owner's stored Kiro API key.
-
-    Only a personal Crew, which no one but its owner works in: the key lands in the
-    agent's environment, so on a team Crew any teammate could read it.
-    """
-    return kind == KIND_PERSONAL
 
 
 def member_key_context(member_id: str) -> str:
@@ -124,14 +110,14 @@ def _in_groups(member: Member, account: ServiceAccount) -> bool:
     )
 
 
-def check_choice(config: RunAsConfig, actor: Member, owner_id: str, kind: str, value: str) -> str:
-    """``value`` if ``actor`` may put a ``kind`` Crew owned by ``owner_id`` on it."""
+def check_choice(config: RunAsConfig, actor: Member, owner_id: str, value: str) -> str:
+    """``value`` if ``actor`` may put a Crew owned by ``owner_id`` on it."""
     if value == RUN_AS_OWNER:
-        if kind not in config.owner_kinds:
+        if not config.owner_allowed:
             raise RunAsRefused(
                 400,
                 "run_as_not_allowed",
-                f"On this server {kind} Crews cannot run on their owner's Kiro account.",
+                "On this server Crews cannot run on their owner's Kiro account.",
             )
         if actor.id != owner_id:
             raise RunAsRefused(
@@ -144,10 +130,6 @@ def check_choice(config: RunAsConfig, actor: Member, owner_id: str, kind: str, v
     if account is None:
         raise RunAsRefused(
             400, "unknown_service_account", "Choose owner or one of the server's service accounts."
-        )
-    if kind not in account.kinds:
-        raise RunAsRefused(
-            400, "run_as_not_allowed", f"{account.name} is not available for {kind} Crews."
         )
     if not _in_groups(actor, account):
         raise RunAsRefused(
@@ -176,13 +158,13 @@ class Choice:
         }
 
 
-def choices_for(config: RunAsConfig, member: Member, kind: str) -> list[Choice]:
-    """What ``member`` may choose for a ``kind`` Crew of their own, owner first."""
+def choices_for(config: RunAsConfig, member: Member) -> list[Choice]:
+    """What ``member`` may choose for a Crew of their own, owner first."""
     out: list[Choice] = []
-    if kind in config.owner_kinds:
+    if config.owner_allowed:
         out.append(Choice(RUN_AS_OWNER, MODE_OWNER, member.label))
     for account in config.service_accounts:
-        if kind in account.kinds and _in_groups(member, account):
+        if _in_groups(member, account):
             out.append(
                 Choice(
                     RUN_AS_SERVICE_PREFIX + account.id,
@@ -248,13 +230,11 @@ def identity_env(ctx: ServerContext, crew: Crew) -> dict[str, str]:
         owner = ctx.store.member(crew.owner_id)
         if owner is None or not owner.is_active:
             raise SandboxError("the Crew runs on its owner's account, which is disabled")
-        if crew.kind not in config.owner_kinds:
+        if not config.owner_allowed:
             raise SandboxError(
-                f"this server no longer lets {crew.kind} Crews run on their owner's account;"
+                "this server no longer lets Crews run on their owner's account;"
                 " choose a service account"
             )
-        if not delivers_owner_key(crew.kind):
-            return {}
         stored = ctx.store.member_credential(owner.id, KIRO_API_KEY_KIND)
         if stored is None:
             return {}
@@ -269,8 +249,6 @@ def identity_env(ctx: ServerContext, crew: Crew) -> dict[str, str]:
     account = config.service(account_id)
     if account is None:
         raise SandboxError(f"the service account {account_id!r} no longer exists")
-    if crew.kind not in account.kinds:
-        raise SandboxError(f"the service account {account.name} no longer allows {crew.kind} Crews")
     env: dict[str, str] = {}
     for name, reference in account.env.items():
         try:

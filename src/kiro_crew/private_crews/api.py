@@ -241,7 +241,7 @@ ROUTES: list[Route] = [
         _PATH_ID + "/shares",
         api_crews.list_shares,
         "listShares",
-        "Who a team Crew is shared with (owner or admin)",
+        "Who a Crew is shared with (owner or admin)",
         tag="sharing",
         response=list_of("shares", "Share"),
     ),
@@ -250,11 +250,43 @@ ROUTES: list[Route] = [
         _PATH_ID + "/shares",
         api_crews.add_share,
         "addShare",
-        "Share a team Crew with a member (by id or email) or a group (owner or admin)",
+        "Share a Crew with a member (by id or email) or a group (owner or admin)",
+        description=(
+            "A Crew that holds its owner's own credentials (getCrewCredentials) is "
+            "shared only with confirm_personal_credentials: true; without it the answer "
+            "is 409 personal_credentials_unconfirmed, whose error lists them under "
+            "credentials."
+        ),
         tag="sharing",
         body=api_crews.ADD_SHARE_BODY,
         response=wrap("share", ref("Share")),
         status=201,
+    ),
+    Route(
+        "GET",
+        _PATH_ID + "/credentials",
+        api_crews.get_credentials,
+        "getCrewCredentials",
+        "What a teammate's agent could reach once the Crew is shared (owner or admin)",
+        description=(
+            "Labels only, never a value: the owner's stored Kiro key when the Crew runs "
+            "on its owner, and what the Crew last reported holding (reported_at, null "
+            "before its first report)."
+        ),
+        tag="sharing",
+        response={
+            "type": "object",
+            "properties": {
+                "credentials": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"id": {"type": "string"}, "harness": {"type": "string"}},
+                    },
+                },
+                "reported_at": {"type": ["number", "null"]},
+            },
+        },
     ),
     Route(
         "DELETE",
