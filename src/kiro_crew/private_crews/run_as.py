@@ -20,9 +20,11 @@ A Crew's ``run_as`` is one of:
   with (``AgentAuthDeclaration.server_credential_env``: ``KIRO_API_KEY`` for Kiro,
   ``ANTHROPIC_API_KEY`` for Claude Code), so a service account is also how a
   harness that otherwise signs in from a terminal reaches a team Crew
-  (:func:`harnesses_of`). A person's own sign-in of such a harness never does: a
-  team Crew has no Terminal over the relay, and the owner stores no key but
-  Kiro's, which a team Crew never gets.
+  (:func:`harnesses_of`). A person's own full sign-in of such a harness never
+  does: a team Crew has no Terminal over the relay, and the owner stores no key
+  on this server but Kiro's, which a team Crew never gets. The only personal way
+  in is a harness's limited token, which the Crew's owner makes inside the Crew
+  (``kiro_crew.hosted_limited_token``) and this server never sees.
 
 Who may choose (:func:`check_choice`): the creator at creation, later the
 Crew's owner or an admin. ``owner`` only by the owner themselves, so an admin
