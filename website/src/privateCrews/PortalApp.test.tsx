@@ -137,6 +137,21 @@ describe('the portal', () => {
     view.unmount()
   })
 
+  it('moves a long state badge under the Crew name instead of cutting the name short', async () => {
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [crew({ state: 'draining', restarting: true })] })),
+      http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
+    )
+    const view = renderPortal('/crews')
+    expect(await screen.findByTestId('crew-state')).toHaveTextContent('Finishing current work')
+    const row = screen.getByTestId('crew-title-row')
+    // The row wraps, and the name asks for its whole width before it truncates.
+    expect(row.className).toMatch(/\bflex-wrap\b/)
+    expect(row.querySelector('h3')?.className).toMatch(/\bflex-auto\b/)
+    view.unmount()
+  })
+
   it('walks a new administrator to the next setup step instead of saying all set', async () => {
     server.use(
       http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),

@@ -120,8 +120,10 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
       <div className="flex items-center gap-3">
         <CrewMark crew={crew} size={40} />
         <div className="flex min-w-0 flex-1 flex-col justify-center">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-[3rem] flex-1 truncate text-[14px] font-semibold text-text-strong" title={crew.name}>{crew.name}</h3>
+          {/* Wraps, so a long state ("Finishing current work") moves under the
+              name instead of cutting it short; the name's basis is its full width. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="crew-title-row">
+            <h3 className="min-w-0 flex-auto truncate text-[14px] font-semibold text-text-strong" title={crew.name}>{crew.name}</h3>
             <CrewStateBadge crew={crew} />
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
