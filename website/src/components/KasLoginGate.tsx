@@ -40,6 +40,7 @@ import { useHostedSignInBlock } from '../hooks/useHostedSignIn'
 import { openAuthTab, refusalReason, useKasLoginFlow, type KasLoginExtra, type KasLoginFellBack } from '../hooks/useKasLogin'
 import { providerLabel, type KasLoginProvider } from './kasProviderLabel'
 import HostedSignInNote from './HostedSignInNote'
+import HostedSharedSignInNote from './HostedSharedSignInNote'
 import googleMarkUrl from '../assets/google-mark.svg'
 import awsMarkUrl from '../assets/aws-mark.svg'
 
@@ -519,6 +520,7 @@ function Chooser({
         // in place of choices the gateway would refuse after the click.
         <HostedSignInNote reason={hostedBlock} className={chrome.card ? 'mt-3 max-w-lg' : 'mt-7 max-w-md'} />
       ) : (<>
+      <HostedSharedSignInNote className={chrome.card ? 'mt-3 max-w-lg' : 'mt-7 max-w-md'} />
       <div
         className={
           chrome.card

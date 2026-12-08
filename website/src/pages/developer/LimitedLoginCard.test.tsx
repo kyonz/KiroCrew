@@ -1,6 +1,6 @@
 /**
- * A hosted Crew owner's limited Claude Code login card: the team warning the owner
- * confirms first, the sign-in address and pasted code, a pasted token, sign-out,
+ * A hosted Crew owner's limited Claude Code login card: the shared-Crew warning
+ * the owner confirms first (any hosted Crew can be shared), the sign-in address and pasted code, a pasted token, sign-out,
  * and what a teammate sees. The token never comes back from the gateway.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -56,13 +56,13 @@ function serve(initial: HarnessLimitedLogin) {
   return bodies
 }
 
-const OWNER_TEAM: HarnessLimitedLogin = { available: true, stored: false, team: true, may_sign_in: true, setup_supported: true }
+const OWNER: HarnessLimitedLogin = { available: true, stored: false, may_sign_in: true, setup_supported: true }
 
 describe('LimitedLoginCard', () => {
-  it('has the team Crew owner confirm the warning, then signs in with the pasted code', async () => {
-    const bodies = serve(OWNER_TEAM)
+  it('has the Crew owner confirm the shared-Crew warning, then signs in with the pasted code', async () => {
+    const bodies = serve(OWNER)
     renderCard()
-    expect(await screen.findByTestId('limited-login-team-warning')).toHaveTextContent(
+    expect(await screen.findByTestId('limited-login-shared-warning')).toHaveTextContent(
       "a teammate's agent can read it",
     )
     const start = screen.getByTestId('limited-login-start')
@@ -79,14 +79,14 @@ describe('LimitedLoginCard', () => {
 
     expect(await screen.findByTestId('limited-login-notice')).toHaveTextContent('Signed in.')
     await waitFor(() => expect(screen.getByTestId('limited-login-sign-out')).toBeVisible())
-    expect(bodies).toEqual([{ confirm_team: true }, { code: 'abc#state' }])
+    expect(bodies).toEqual([{ confirm_shared: true }, { code: 'abc#state' }])
   })
 
   it('keeps a pasted token and refuses another credential in plain words', async () => {
-    const bodies = serve({ ...OWNER_TEAM, team: false })
+    const bodies = serve(OWNER)
     renderCard()
-    expect(screen.queryByTestId('limited-login-team-warning')).toBeNull()
     const field = await screen.findByTestId('limited-login-token')
+    fireEvent.click(screen.getByTestId('limited-login-confirm'))
     expect(field).toHaveAttribute('type', 'password')
     fireEvent.change(field, { target: { value: 'sk-ant-api03-full-key' } })
     fireEvent.click(screen.getByTestId('limited-login-save-token'))
@@ -96,11 +96,11 @@ describe('LimitedLoginCard', () => {
     fireEvent.change(field, { target: { value: 'sk-ant-oat01-fake' } })
     fireEvent.click(screen.getByTestId('limited-login-save-token'))
     await waitFor(() => expect(screen.getByTestId('limited-login-sign-out')).toBeVisible())
-    expect(bodies.at(-1)).toEqual({ token: 'sk-ant-oat01-fake', confirm_team: false })
+    expect(bodies.at(-1)).toEqual({ token: 'sk-ant-oat01-fake', confirm_shared: true })
   })
 
   it('signs out and says the token is revoked at claude.ai', async () => {
-    serve({ ...OWNER_TEAM, stored: true })
+    serve({ ...OWNER, stored: true })
     renderCard()
     fireEvent.click(await screen.findByTestId('limited-login-sign-out'))
     expect(await screen.findByTestId('limited-login-notice')).toHaveTextContent('claude.ai')
@@ -108,7 +108,7 @@ describe('LimitedLoginCard', () => {
   })
 
   it('shows a teammate the status and no way to change it', async () => {
-    serve({ available: true, stored: true, team: true, may_sign_in: false, setup_supported: true })
+    serve({ available: true, stored: true, may_sign_in: false, setup_supported: true })
     renderCard()
     expect(await screen.findByTestId('limited-login-owner-only')).toHaveTextContent(
       "This Crew's owner signed Claude Code in with a limited login.",
@@ -119,7 +119,7 @@ describe('LimitedLoginCard', () => {
   })
 
   it('offers only the pasted token where the Crew cannot run the command', async () => {
-    serve({ ...OWNER_TEAM, team: false, setup_supported: false })
+    serve({ ...OWNER, setup_supported: false })
     renderCard()
     expect(await screen.findByTestId('limited-login-token')).toBeInTheDocument()
     expect(screen.queryByTestId('limited-login-start')).toBeNull()

@@ -23,7 +23,7 @@ const ADA = { id: 'm1', email: 'ada@example.com', name: 'Ada Lovelace', role: 'a
 
 function crew(overrides: Partial<Crew>): Crew {
   return {
-    id: 'c1', endpoint_id: 'e1', name: 'Release helpers', kind: 'personal', owner_id: 'm1',
+    id: 'c1', endpoint_id: 'e1', name: 'Release helpers', owner_id: 'm1',
     owner: { id: 'm1', name: 'Ada Lovelace', email: 'ada@example.com' }, profile_id: 'default',
     run_as: 'owner', run_as_label: '', desired: 'running', state: 'running', state_detail: '',
     connected: true, url: '', access: 'owner', can_open: true, share_count: 0,
@@ -89,7 +89,7 @@ describe('the portal', () => {
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [
         crew({}),
-        crew({ id: 'c2', name: 'Docs team', kind: 'team', access: 'teammate', owner_id: 'm2', state: 'stopped', connected: false,
+        crew({ id: 'c2', name: 'Docs team', access: 'teammate', owner_id: 'm2', state: 'stopped', connected: false,
           owner: { id: 'm2', name: 'Grace Hopper', email: 'grace@example.com' } }),
       ] })),
       http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
@@ -114,8 +114,8 @@ describe('the portal', () => {
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [
         crew({}),
-        crew({ id: 'c2', name: 'Research notebook', kind: 'team', access: 'admin', shared_with_you: true, owner_id: 'm2', owner: grace, share_count: 2 }),
-        crew({ id: 'c3', name: 'Docs team', kind: 'team', access: 'admin', shared_with_you: false, can_open: false, owner_id: 'm2', owner: grace,
+        crew({ id: 'c2', name: 'Research notebook', access: 'admin', shared_with_you: true, owner_id: 'm2', owner: grace, share_count: 2 }),
+        crew({ id: 'c3', name: 'Docs team', access: 'admin', shared_with_you: false, can_open: false, owner_id: 'm2', owner: grace,
           state: 'stopped', connected: false }),
       ] })),
       http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
@@ -185,7 +185,7 @@ describe('the portal', () => {
   it('shows who a share reaches by name and email, and an email invite as pending', async () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [crew({ kind: 'team', share_count: 2 })] })),
+      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [crew({ share_count: 2 })] })),
       http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'kubernetes' }], default_profile: 'default' })),
       http.get('*/api/v1/crews/c1/shares', () => HttpResponse.json({ shares: [
         { id: 's1', grantee_type: 'member', grantee: 'm2', label: 'm2', created_at: 1, member: { id: 'm2', name: 'Grace Hopper', email: 'grace@example.com' } },

@@ -1,28 +1,23 @@
 /**
- * Settings > Run as: whose Kiro key a Crew runs with. Its owner's own key, or
- * a service account the organization holds a key for, per kind of Crew, and
- * which is the default for a new one. A service account may also hold another
- * agent harness's key (an Anthropic API key for Claude Code), which is how that
- * harness reaches a team Crew: the owner's own sign-in never does.
+ * Settings > Run as: whose Kiro key a Crew runs with. Its owner's own key (when
+ * the server allows it), or a service account the organization holds a key for,
+ * and which is the default for a new one. A service account may also hold
+ * another agent harness's key (an Anthropic API key for Claude Code), so a
+ * shared Crew can run that harness on the organization's key rather than on one
+ * person's sign-in.
  */
 import { useEffect, useState } from 'react'
 import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
 import Modal from '../../components/Modal'
-import ErrorNotice from '../../components/ErrorNotice'
 import SimpleSelect from '../../components/SimpleSelect'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsCard, SettingsField, SettingsGroupHeader, SettingsToggle } from '../../components/settings'
 import { Badge, Btn, EmptyState, IconButton } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
-import type { CrewKind, StoredSecret } from '../types'
+import type { StoredSecret } from '../types'
 import { CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, SecretDocField, SectionFrame, TextField } from './fields'
 import { type Doc, ID_PATTERN, clone, isStored, list, obj, str, useSectionEditor } from './useSectionEditor'
 
-const KINDS: CrewKind[] = ['personal', 'team']
-const KIND_LABEL: Record<CrewKind, string> = {
-  personal: 'privateCrews.crew.kind_personal',
-  team: 'privateCrews.crew.kind_team',
-}
 export const KEY_VAR = 'KIRO_API_KEY'
 /** Claude Code's key (`ANTHROPIC_API_KEY`, its `server_credential_env` on the gateway). */
 export const ANTHROPIC_KEY_VAR = 'ANTHROPIC_API_KEY'
@@ -56,23 +51,6 @@ function keysLine(env: Doc, secrets: Record<string, StoredSecret>): string {
   return parts.length ? parts.join(' · ') : i18nT('privateCrews.runAsSettings.key_missing')
 }
 
-const kindsOf = (v: unknown): CrewKind[] => (Array.isArray(v) ? KINDS.filter(k => v.includes(k)) : KINDS)
-
-function KindToggles({ value, onChange }: { value: CrewKind[]; onChange: (kinds: CrewKind[]) => void }) {
-  return (
-    <>
-      {KINDS.map(k => (
-        <SettingsToggle
-          key={k}
-          label={i18nT(KIND_LABEL[k])}
-          checked={value.includes(k)}
-          onChange={on => onChange(KINDS.filter(x => (x === k ? on : value.includes(x))))}
-        />
-      ))}
-    </>
-  )
-}
-
 function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply }: {
   initial: Doc | null
   editingId: string | null
@@ -94,12 +72,9 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
     if (!id) found.id = i18nT('privateCrews.settings.field_required')
     else if (!ID_PATTERN.test(id)) found.id = i18nT('privateCrews.settings.id_invalid')
     else if (takenIds.includes(id)) found.id = i18nT('privateCrews.settings.id_taken')
-    if (kindsOf(draft.kinds).length === 0) found.kinds = i18nT('privateCrews.runAsSettings.kinds_required')
     setErrors(found)
     if (Object.keys(found).length) return
-    const out = clone(draft)
-    if (kindsOf(out.kinds).length === KINDS.length) delete out.kinds
-    onApply(out)
+    onApply(clone(draft))
   }
   return (
     <Modal
@@ -125,10 +100,6 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
           <SecretDocField key={c.env} doc={env} field={c.env} onEdit={editEnv} label={c.label()} description={c.hint()} secrets={secrets} />
         ))}
         {others.length > 0 && <p className="text-[12px] text-muted">{i18nT('privateCrews.runAsSettings.other_env', { names: others.join(', ') })}</p>}
-        <SettingsGroupHeader size="sm" title={i18nT('privateCrews.runAsSettings.kinds')} />
-        <KindToggles value={kindsOf(draft.kinds)} onChange={k => edit(d => { d.kinds = k })} />
-        {/* No hand-off: the dialog holds the account being configured. */}
-        <ErrorNotice variant="inline" message={errors.kinds ?? null} testId="field-error" noHandoffReason="unsaved service account draft" />
         <ListField doc={draft} field="groups" onEdit={edit} label={i18nT('privateCrews.runAsSettings.groups')} description={i18nT('privateCrews.runAsSettings.groups_hint')} />
       </div>
     </Modal>
@@ -139,9 +110,10 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
 export function runAsOutgoing(doc: Doc): Doc {
   const out = clone(doc)
   const owner = obj(out.owner)
-  if (Array.isArray(owner.kinds) && kindsOf(owner.kinds).length === KINDS.length) delete owner.kinds
+  if (owner.allowed !== false) delete owner.allowed
   if (Object.keys(owner).length) out.owner = owner; else delete out.owner
-  if (!Object.keys(obj(out.defaults)).length) delete out.defaults
+  // `owner` is the default while Crews may run on their owner, so it is not written.
+  if (!str(out.default) || (out.default === 'owner' && !out.owner)) delete out.default
   if (!(Array.isArray(out.service_accounts) && out.service_accounts.length)) delete out.service_accounts
   return out
 }
@@ -152,19 +124,17 @@ export function RunAsSection() {
   const { confirm, confirmDialog } = useConfirm()
   const [dialog, setDialog] = useState<{ initial: Doc; index: number | null } | null>(null)
   const accounts = (Array.isArray(doc.service_accounts) ? doc.service_accounts : []).map(obj)
-  const ownerKinds = kindsOf(obj(doc.owner).kinds)
-  const defaults = obj(doc.defaults)
+  const ownerAllowed = obj(doc.owner).allowed !== false
   const secrets = view?.secrets ?? {}
 
-  const optionsFor = (kind: CrewKind) => {
-    const values: string[] = []
-    const labels: string[] = []
-    if (ownerKinds.includes(kind)) { values.push('owner'); labels.push(i18nT('privateCrews.runAs.owner_key')) }
-    for (const a of accounts) {
-      if (kindsOf(a.kinds).includes(kind) && list(a.groups).length === 0) { values.push(`service:${str(a.id)}`); labels.push(str(a.name) || str(a.id)) }
-    }
-    return { values, labels }
+  const values: string[] = []
+  const labels: string[] = []
+  if (ownerAllowed) { values.push('owner'); labels.push(i18nT('privateCrews.runAs.owner_key')) }
+  for (const a of accounts) {
+    if (list(a.groups).length === 0) { values.push(`service:${str(a.id)}`); labels.push(str(a.name) || str(a.id)) }
   }
+  // A default that is no longer offered reads as the first that is.
+  const chosenDefault = values.includes(str(doc.default)) ? str(doc.default) : values[0] || ''
   const remove = async (i: number) => {
     const a = accounts[i]
     const ok = await confirm({
@@ -179,7 +149,20 @@ export function RunAsSection() {
     <SectionFrame editor={editor} outgoing={runAsOutgoing} title={i18nT('privateCrews.settingsNav.run_as')} description={i18nT('privateCrews.runAsSettings.body')}>
       <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.owner_title')} description={i18nT('privateCrews.runAsSettings.owner_hint')} />
       <SettingsCard>
-        <KindToggles value={ownerKinds} onChange={k => update(d => { const o = obj(d.owner); o.kinds = k; d.owner = o })} />
+        <SettingsToggle
+          label={i18nT('privateCrews.runAsSettings.owner_allowed')}
+          checked={ownerAllowed}
+          onChange={on => update(d => {
+            const o = obj(d.owner)
+            o.allowed = on
+            d.owner = o
+            // Without the owner, a default of `owner` would leave nothing to start a Crew on.
+            if (!on && (!str(d.default) || d.default === 'owner')) {
+              const first = accounts.find(a => list(a.groups).length === 0)
+              if (first) d.default = `service:${str(first.id)}`; else delete d.default
+            }
+          })}
+        />
       </SettingsCard>
       <GroupHeaderRow
         title={i18nT('privateCrews.runAsSettings.accounts')}
@@ -200,7 +183,6 @@ export function RunAsSection() {
               title={(
                 <span className={CARD_TITLE_ROW}>
                   {str(a.name) || id}
-                  {kindsOf(a.kinds).map(k => <Badge key={k} variant="muted">{i18nT(KIND_LABEL[k])}</Badge>)}
                   {list(a.groups).map(g => <Badge key={g} variant="aim">{g}</Badge>)}
                 </span>
               )}
@@ -215,21 +197,16 @@ export function RunAsSection() {
       })}
       <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.defaults_title')} description={i18nT('privateCrews.runAsSettings.defaults_hint')} />
       <SettingsCard>
-        {KINDS.map(kind => {
-          const { values, labels } = optionsFor(kind)
-          return (
-            <SettingsField key={kind} label={i18nT(KIND_LABEL[kind])} layout="inline-auto">
-              <SimpleSelect
-                aria-label={i18nT(KIND_LABEL[kind])}
-                options={values}
-                optionLabels={labels}
-                value={str(defaults[kind]) || values[0] || ''}
-                triggerFallback={i18nT('privateCrews.runAsSettings.no_default')}
-                onChange={v => update(d => { const def = obj(d.defaults); def[kind] = v; d.defaults = def })}
-              />
-            </SettingsField>
-          )
-        })}
+        <SettingsField label={i18nT('privateCrews.runAsSettings.default_new')} layout="inline-auto">
+          <SimpleSelect
+            aria-label={i18nT('privateCrews.runAsSettings.default_new')}
+            options={values}
+            optionLabels={labels}
+            value={chosenDefault}
+            triggerFallback={i18nT('privateCrews.runAsSettings.no_default')}
+            onChange={v => update(d => { d.default = v })}
+          />
+        </SettingsField>
       </SettingsCard>
       <AccountDialog
         initial={dialog?.initial ?? null}

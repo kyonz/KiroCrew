@@ -6,9 +6,9 @@
  * It shows only when there is somewhere to go (`hooks/useCrewContext`):
  *
  * - **Inside a hosted Crew** (a Crew a private server hosts, opened through its
- *   relay): the pill names this Crew, with its type's mark (a lock for a Private
- *   Crew, a group for a Shared one), the server's name and the person's role
- *   (Owner or Teammate). Its menu is `HostedCrewsGroup`: the person's Crews on
+ *   relay): the pill names this Crew, with a group mark once it is shared (a
+ *   person's mark before), the server's name and the person's role (Owner or
+ *   Teammate). Its menu is `HostedCrewsGroup`: the person's Crews on
  *   that server from the relay's own list, this one checked, and the portal's
  *   Crews page. Choosing one leaves this Crew for it in the same tab (or the same
  *   window of the desktop app).
@@ -30,7 +30,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Home, Lock, Users } from 'lucide-react'
+import { Check, ChevronDown, Home, User, Users } from 'lucide-react'
 import type { CrewContext } from '../hooks/useCrewContext'
 import { PRIVATE_SERVER_CREWS_KEY } from '../hooks/usePrivateServers'
 import { useBranding } from '../hooks/useBranding'
@@ -70,7 +70,7 @@ export default function CrewContextPill({ ctx, form }: { ctx: CrewContext; form:
   const hosted = ctx.kind === 'hosted' ? ctx.list : null
   const where = hosted ? hostedWhereText(hosted) : t('components.crewPill.local_where')
   const name = hosted ? hosted.current.name : t('components.crewPill.this_crew')
-  const Glyph = hosted ? (hosted.current.kind === 'team' ? Users : Lock) : Home
+  const Glyph = hosted ? (hosted.current.shared ? Users : User) : Home
   const tip = useLabelTip(where)
   const close = () => setOpen(false)
   const ref = useRef<HTMLButtonElement>(null)
@@ -116,7 +116,7 @@ export default function CrewContextPill({ ctx, form }: { ctx: CrewContext; form:
           }
         >
           {open ? null : tip.bubble}
-          <Glyph className="lucide-inline shrink-0" aria-hidden data-testid="crew-pill-glyph" data-kind={hosted?.current.kind ?? 'local'} />
+          <Glyph className="lucide-inline shrink-0" aria-hidden data-testid="crew-pill-glyph" data-kind={hosted ? (hosted.current.shared ? 'shared' : 'unshared') : 'local'} />
           <span className="tb-crew-pill-name truncate min-w-0">{name}</span>
           {hosted && (
             <>

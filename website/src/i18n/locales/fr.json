@@ -4014,9 +4014,9 @@
       "all_crews": "Toutes les Crews sur {{server}}",
       "role_owner": "Propriétaire",
       "role_teammate": "Coéquipier",
-      "you_are_in": "Vous êtes dans {{name}}, une Crew sur {{server}} ({{type}}).",
       "you_own_it": "Elle vous appartient.",
-      "shared_with_you_by": "{{name}} l’a partagée avec vous."
+      "shared_with_you_by": "{{name}} l’a partagée avec vous.",
+      "you_are_in_on": "Tu es dans {{name}}, sur {{server}}."
     },
     "crewPill": {
       "this_crew": "Cette Crew",
@@ -8551,7 +8551,11 @@
       "refusal_crew_gone": "Cette Crew ne t’est plus accessible.",
       "refusal_generic": "Un problème est survenu en communiquant avec le serveur. Réessaie.",
       "create_on": "En créer une sur {{name}}",
-      "starts_when_opened": "Démarre quand tu l’ouvres"
+      "starts_when_opened": "Démarre quand tu l’ouvres",
+      "shared_by_you": "Partagée par toi"
+    },
+    "hostedSharedSignIn": {
+      "note": "Les personnes avec qui tu partages cette Crew y travaillent aussi, donc leurs agents peuvent utiliser ce avec quoi tu te connectes ici."
     }
   },
   "hooks": {
@@ -13277,9 +13281,9 @@
         "missing_agent_summary": "Un agent manque ?",
         "hosted_unavailable": "Non disponible dans cette Crew hébergée",
         "hosted_line_local_browser_only": "Non disponible dans cette Crew hébergée : {{name}} se connecte uniquement via un navigateur sur la machine de la Crew, que personne utilisant cette Crew ne peut atteindre.",
-        "hosted_line_no_terminal": "Non disponible dans cette Crew hébergée : {{name}} se connecte depuis un terminal, et cette Crew n'a pas de Terminal que vous pouvez ouvrir. Une Crew personnelle en propose un.",
+        "hosted_line_no_terminal": "Indisponible sur cette Crew hébergée : {{name}} se connecte depuis un terminal, et le terminal de cette Crew est désactivé. Son propriétaire peut l'activer dans les paramètres.",
         "hosted_line_server_managed": "Non disponible dans cette Crew hébergée : le serveur gère le compte Kiro de cette Crew et ne fournit aucune clé utilisable par {{name}}.",
-        "hosted_line_needs_service_account": "Non disponible dans cette Crew hébergée : une Crew d'équipe ne reçoit jamais la connexion {{name}} personnelle de son propriétaire. Un administrateur peut ajouter {{credential}} à un compte de service, puis le propriétaire peut y basculer cette Crew.",
+        "hosted_line_needs_service_account": "Indisponible sur cette Crew hébergée : ici, {{name}} ne fonctionne qu'avec une clé fournie par le serveur. Un administrateur peut ajouter {{credential}} à un compte de service, puis le propriétaire peut y déplacer cette Crew.",
         "hosted_line_service_account_lacks_key": "Non disponible dans cette Crew hébergée : le compte de service sur lequel elle s'exécute ne contient aucune clé utilisable par {{name}}. Un administrateur peut ajouter {{credential}} à ce compte.",
         "hosted_line_generic": "Non disponible dans cette Crew hébergée : sa connexion ne peut pas être terminée depuis votre navigateur.",
         "server_credential_anthropic": "une clé API Anthropic",
@@ -13714,11 +13718,11 @@
         "signed_in_now": "Connecté. Les nouvelles discussions utilisent la connexion limitée.",
         "signed_out_now": "Déconnecté de cette Crew. Révoquez le jeton sur claude.ai s'il doit cesser de fonctionner partout.",
         "start": "Se connecter avec Claude",
-        "team_confirm": "J'ai compris et je veux que mes coéquipiers utilisent mon jeton",
-        "team_warning": "Ceci est une Crew d'équipe. Chaque discussion d'un coéquipier exécute {{name}} avec ce jeton, donc l'agent d'un coéquipier peut le lire. Il utilise seulement le modèle avec votre abonnement Claude (pas de connecteurs, pas de Remote Control, pas de données claude.ai), dure un an sauf révocation, et tout ce que vos coéquipiers exécutent est décompté de votre forfait.",
         "teammate_signed_in": "Le propriétaire de cette Crew a connecté {{name}} avec une connexion limitée. Seul le propriétaire peut la modifier.",
         "teammate_signed_out": "{{name}} n'est pas encore connecté. Seul le propriétaire de cette Crew peut le connecter.",
-        "title": "Connexion limitée"
+        "title": "Connexion limitée",
+        "shared_confirm": "J'ai compris et je veux que les coéquipiers d'une Crew partagée utilisent mon jeton",
+        "shared_warning": "Toute personne avec qui tu partages cette Crew exécute {{name}} avec ce jeton, donc l'agent d'un coéquipier peut le lire. Il exécute uniquement le modèle sur ton abonnement Claude (pas de connecteurs, pas de Remote Control, pas de données claude.ai), dure un an sauf révocation, et tout ce que tes coéquipiers exécutent est décompté de ton forfait."
       }
     },
     "developerPage": {
@@ -23276,15 +23280,13 @@
     "create": {
       "created": "{{name}} est prête à démarrer",
       "failed": "Impossible de créer la Crew.",
-      "kind": "Type",
-      "kind_personal_hint": "Toi seul peux l'ouvrir.",
-      "kind_team_hint": "Tu peux la partager avec des personnes et des groupes.",
       "name": "Nom",
       "name_placeholder": "Assistants de version",
       "sandbox": "Bac à sable",
       "sandbox_hint": "Le profil de bac à sable dans lequel le Crew démarre.",
       "submit": "Créer la Crew",
-      "title": "Nouvelle Crew"
+      "title": "Nouvelle Crew",
+      "private_until_shared": "Toi seul peux l'ouvrir tant que tu ne la partages pas."
     },
     "crew": {
       "access_admin": "Accès administrateur",
@@ -23297,10 +23299,7 @@
       "delete_body": "Sa sandbox, ses fichiers et son historique sont supprimés pour tous ceux avec qui elle est partagée. Cette action est irréversible.",
       "delete_title": "Supprimer {{name}} ?",
       "deleted": "{{name}} a été supprimée",
-      "kind_personal": "Personnelle",
-      "kind_team": "Équipe",
       "never_active": "Pas encore utilisée",
-      "not_shared": "Pas encore partagée",
       "open": "Ouverts",
       "owned_by": "Appartient à {{name}}",
       "owned_by_you": "À toi",
@@ -23327,7 +23326,8 @@
       "state_starting": "Démarrage",
       "state_stopped": "Arrêté",
       "state_stopping": "Arrêt",
-      "stop": "Arrêter"
+      "stop": "Arrêter",
+      "only_you": "Toi seul"
     },
     "crews": {
       "empty_body": "Une Crew est ton propre agent, qui tourne sur ce serveur. Crées-en une pour commencer.",
@@ -23343,10 +23343,10 @@
       "no_profiles": "Aucun profil de bac à sable n'est encore configuré, donc impossible de créer des Crews. Un administrateur en ajoute un dans les Paramètres.",
       "stat_running": "En cours",
       "stat_shared": "Partagés avec vous",
-      "stat_team": "Crews d'équipe",
       "stat_total": "Crews",
       "subtitle": "Tes Crews et les Crews partagées avec toi.",
-      "title": "Crews"
+      "title": "Crews",
+      "stat_shared_by_you": "Partagées par toi"
     },
     "jsonSettings": {
       "body": "Cette section n'a pas encore de formulaire ici. Modifie ses paramètres en JSON.",
@@ -23393,7 +23393,7 @@
     "limits": {
       "body": "Ce que chaque personne peut utiliser.",
       "crews_per_member": "Crews par personne",
-      "crews_per_member_hint": "Compte les Crews qu'une personne possède, personnelles et d'équipe."
+      "crews_per_member_hint": "Compte les Crews dont une personne est propriétaire."
     },
     "members": {
       "actions": "Actions pour {{name}}",
@@ -23471,7 +23471,7 @@
       "api_key": "Clé API Kiro",
       "api_key_hint": "Stockée scellée sur le serveur et plus jamais affichée.",
       "body": "La clé Kiro avec laquelle une Crew s'exécute.",
-      "defaults_hint": "L'identité d'exécution d'une nouvelle Crew de chaque type, sauf choix contraire de son propriétaire.",
+      "defaults_hint": "Avec quoi une nouvelle Crew s'exécute, sauf si son propriétaire choisit autre chose.",
       "defaults_title": "Valeurs par défaut",
       "description": "Description",
       "description_hint": "Affiché aux personnes qui choisissent l'identité d'exécution d'une Crew.",
@@ -23482,15 +23482,15 @@
       "groups_hint": "Laisse vide pour le proposer à tout le monde.",
       "id_hint": "Lettres minuscules, chiffres, '-' et '_'. Non modifiable ensuite.",
       "key_missing": "Pas encore de clé",
-      "kinds": "Proposé pour",
-      "kinds_required": "Choisis au moins un type de Crew.",
       "kiro_key_set": "Clé Kiro {{hint}}",
       "no_default": "Rien à choisir pour l'instant",
       "other_env": "Définit aussi {{names}}.",
-      "owner_hint": "Les types de Crew autorisés à tourner sur la clé Kiro de leur propriétaire.",
+      "owner_hint": "Si une Crew peut utiliser la propre clé Kiro de son propriétaire. Une fois partagée, le travail des coéquipiers y est décompté sur cette clé.",
       "owner_title": "Clé du propriétaire",
       "remove_body": "Les Crews qui l'utilisent reviennent à leur valeur par défaut au prochain démarrage.",
-      "remove_title": "Supprimer {{name}} ?"
+      "remove_title": "Supprimer {{name}} ?",
+      "owner_allowed": "Les Crews peuvent utiliser la propre clé de leur propriétaire",
+      "default_new": "Nouvelles Crews"
     },
     "runners": {
       "add": "Ajouter un runner",
@@ -23691,7 +23691,11 @@
       "people_with_access": "Personnes ayant accès",
       "remove": "Retirer {{name}}",
       "search_placeholder": "Ajouter des personnes, e-mails ou groupes",
-      "title": "Partager {{name}}"
+      "title": "Partager {{name}}",
+      "warn_title": "Les agents de tes coéquipiers peuvent utiliser les connexions de cette Crew",
+      "warn_body": "Toutes les personnes avec qui tu la partages travaillent dans la même Crew, donc leurs agents peuvent accéder à chaque connexion listée ici.",
+      "warn_confirm": "J'ai compris et je veux quand même la partager",
+      "warn_required": "Confirme l'avertissement ci-dessus pour partager cette Crew."
     },
     "signIn": {
       "aria": "Se connecter",
@@ -23821,6 +23825,18 @@
       "role": "Rôle",
       "username": "Nom d’utilisateur",
       "username_hint": "Lettres minuscules, chiffres, '.', '_' et '-'."
+    },
+    "credential": {
+      "owner_kiro_key": "Ta clé d'API Kiro",
+      "kiro_sign_in": "Ta connexion Kiro",
+      "limited_token": "Une connexion limitée à Claude Code",
+      "harness_key": "Une clé d'API d'un harnais d'agent",
+      "harness_login": "Ta connexion à {{harness}}",
+      "git_credentials": "Identifiants Git enregistrés",
+      "github_cli": "Ta connexion à GitHub CLI",
+      "ssh_keys": "Clés privées SSH",
+      "mcp_tokens": "Jetons de serveurs MCP et de connecteurs",
+      "other": "Un autre identifiant enregistré"
     }
   }
 }

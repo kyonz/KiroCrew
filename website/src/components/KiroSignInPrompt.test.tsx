@@ -39,7 +39,7 @@ function setup(
   { backend = 'kas', needs = true, moves = false, signedIn = false, keyIgnored = false, hosted = undefined as Hosted | undefined } = {},
 ) {
   acpBackends.mockResolvedValue(
-    (hosted ? { hosted: { server_name: 'Acme Crews', kind: 'team', ...hosted } } : {}) as never,
+    (hosted ? { hosted: { server_name: 'Acme Crews', ...hosted } } : {}) as never,
   )
   kirocrewConfig.mockResolvedValue({ agent: { acp_backend: backend } } as never)
   kasBundleStatus.mockResolvedValue(

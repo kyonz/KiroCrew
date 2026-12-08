@@ -4,11 +4,9 @@
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { User, Users } from 'lucide-react'
 import Modal from '../../components/Modal'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
-import SegmentedControl from '../../components/SegmentedControl'
 import SimpleSelect from '../../components/SimpleSelect'
 import { Btn, FormSkeleton, Input } from '../../components/ui'
 import { SettingsField } from '../../components/settings'
@@ -17,7 +15,7 @@ import { fmtList } from '../../i18n/format'
 import { acpBackendName } from '../../api/acpBackend'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
-import type { Crew, CrewKind, RunAsChoice, RunAsKind } from '../types'
+import type { Crew, RunAsChoice, RunAsChoices } from '../types'
 
 /** The agent harnesses a choice signs in, named as the dashboard names them; `''` for none. */
 export function harnessNames(choice: RunAsChoice | undefined): string {
@@ -25,10 +23,10 @@ export function harnessNames(choice: RunAsChoice | undefined): string {
   return ids.length ? fmtList(ids.map(id => acpBackendName({ id }))) : ''
 }
 
-/** The run-as choices of one kind, as SimpleSelect's parallel arrays. A service
- *  account's subline says which harnesses its keys sign in, after its description. */
-function runAsOptions(kind: RunAsKind | undefined) {
-  const choices: RunAsChoice[] = kind?.choices ?? []
+/** The run-as choices, as SimpleSelect's parallel arrays. A service account's
+ *  subline says which harnesses its keys sign in, after its description. */
+function runAsOptions(runAs: RunAsChoices | undefined) {
+  const choices: RunAsChoice[] = runAs?.choices ?? []
   return {
     choices,
     values: choices.map(c => c.value),
@@ -54,31 +52,28 @@ function HarnessesNotice({ choice }: { choice: RunAsChoice | undefined }) {
   )
 }
 
-export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
+export function CreateCrewDialog({ open, onClose, onCreated }: {
   open: boolean
   onClose: () => void
   onCreated: (crew: Crew) => void
-  canTeam?: boolean
 }) {
   const profiles = useQuery({ queryKey: QK.profiles, queryFn: portalApi.profiles, enabled: open })
   const runAs = useQuery({ queryKey: QK.runAs, queryFn: portalApi.runAsChoices, enabled: open })
   const [name, setName] = useState('')
-  const [kind, setKind] = useState<CrewKind>('personal')
   const [profile, setProfile] = useState('')
   const [runAsValue, setRunAsValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const kindChoices = runAs.data?.kinds[kind]
-  const options = runAsOptions(kindChoices)
+  const options = runAsOptions(runAs.data)
 
   useEffect(() => {
-    if (open) { setName(''); setKind('personal'); setError('') }
+    if (open) { setName(''); setError('') }
   }, [open])
-  useEffect(() => { setRunAsValue(kindChoices?.default ?? '') }, [kindChoices])
+  useEffect(() => { setRunAsValue(runAs.data?.default ?? '') }, [runAs.data])
   useEffect(() => { if (profiles.data) setProfile(p => p || profiles.data.defaultProfile) }, [profiles.data])
 
   const ownerKeyMissing = runAs.data && !runAs.data.kiro_key.set
-    && kindChoices?.choices.find(c => c.value === runAsValue)?.mode === 'owner'
+    && runAs.data.choices.find(c => c.value === runAsValue)?.mode === 'owner'
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -86,7 +81,7 @@ export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
     setBusy(true)
     setError('')
     try {
-      const crew = await portalApi.createCrew({ name: name.trim(), kind, profile_id: profile || undefined, run_as: runAsValue || undefined })
+      const crew = await portalApi.createCrew({ name: name.trim(), profile_id: profile || undefined, run_as: runAsValue || undefined })
       onCreated(crew)
     } catch (err) {
       setError(errorText(err, i18nT('privateCrews.create.failed')))
@@ -114,24 +109,9 @@ export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
       <form className="flex flex-col gap-3" onSubmit={e => { void submit(e) }} data-testid="create-crew">
         {/* No hand-off: the dialog holds the Crew the person is still filling in. */}
         <ErrorNotice message={error} noHandoffReason="unsaved create-crew form" />
-        <SettingsField label={i18nT('privateCrews.create.name')} controlId="pcs-crew-name">
+        <SettingsField label={i18nT('privateCrews.create.name')} description={i18nT('privateCrews.create.private_until_shared')} controlId="pcs-crew-name">
           <Input id="pcs-crew-name" value={name} onChange={e => setName(e.target.value)} placeholder={i18nT('privateCrews.create.name_placeholder')} autoFocus maxLength={80} />
         </SettingsField>
-        {canTeam && (
-          <SettingsField label={i18nT('privateCrews.create.kind')} description={kind === 'team' ? i18nT('privateCrews.create.kind_team_hint') : i18nT('privateCrews.create.kind_personal_hint')}>
-            <SegmentedControl<CrewKind>
-              layoutId="pcs-crew-kind"
-              collapse={false}
-              value={kind}
-              onChange={setKind}
-              ariaLabel={i18nT('privateCrews.create.kind')}
-              segments={[
-                { key: 'personal', label: i18nT('privateCrews.crew.kind_personal'), icon: <User size={13} /> },
-                { key: 'team', label: i18nT('privateCrews.crew.kind_team'), icon: <Users size={13} /> },
-              ]}
-            />
-          </SettingsField>
-        )}
         {profiles.isPending || runAs.isPending ? <FormSkeleton rows={['field', 'field']} /> : (
           <>
             {(profiles.data?.profiles.length ?? 0) > 1 && (
@@ -160,7 +140,7 @@ export function CreateCrewDialog({ open, onClose, onCreated, canTeam = true }: {
             )}
             {ownerKeyMissing && <StatusNotice message={i18nT('privateCrews.runAs.no_key_yet')} />}
             <HarnessesNotice choice={options.choices.find(c => c.value === runAsValue)} />
-            {kind === 'team' && <StatusNotice tone="info" message={i18nT('privateCrews.runAs.team_usage')} />}
+            <StatusNotice tone="info" message={i18nT('privateCrews.runAs.team_usage')} />
           </>
         )}
       </form>
@@ -217,7 +197,7 @@ export function RunAsDialog({ crew, onClose, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => { if (crew) { setValue(crew.run_as); setError('') } }, [crew])
-  const options = runAsOptions(crew ? runAs.data?.kinds[crew.kind] : undefined)
+  const options = runAsOptions(crew ? runAs.data : undefined)
   const submit = async () => {
     if (!crew) return
     setBusy(true)

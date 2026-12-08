@@ -200,7 +200,8 @@ export interface PrivateServerCrew {
   id: string
   endpointId: string
   name: string
-  kind: 'personal' | 'team'
+  /** Someone else's Crew shared with the person, or their own Crew they shared. */
+  shared: boolean
   access: 'owner' | 'teammate' | 'admin' | ''
   ownerName: string
   state: string
@@ -213,7 +214,8 @@ export interface PrivateServerCrew {
 export interface HostedCrew {
   id: string
   name: string
-  kind: 'personal' | 'team'
+  /** Shared with anyone: always, for a Crew the viewer does not own. */
+  shared: boolean
   /** The viewer's role in it. */
   role: 'owner' | 'teammate'
   /** Set on a Crew the viewer does not own. */

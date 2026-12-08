@@ -41,8 +41,9 @@ function failureText(error: unknown): string {
  * token Claude limits to inference: no claude.ai connectors, no Remote Control.
  * The card runs that command on the Crew, hands the owner the sign-in address,
  * takes the code back, and keeps the token on the Crew; or keeps one the owner
- * minted on their own machine. Never shows the token. On a team Crew the owner
- * first confirms that teammates' agents can read it. A teammate sees the status.
+ * minted on their own machine. Never shows the token. Any hosted Crew can be
+ * shared, so the owner first confirms that teammates' agents on a shared Crew
+ * can use it. A teammate sees the status.
  */
 export function LimitedLoginCard({ backend, name }: { backend: string; name: string }) {
   const qc = useQueryClient()
@@ -88,8 +89,7 @@ export function LimitedLoginCard({ backend, name }: { backend: string; name: str
       : null
   }
   const title = i18nT('pages.developer.limitedLogin.title')
-  const team = Boolean(status.team)
-  const mayGo = !team || confirmed
+  const mayGo = confirmed
   // The command drew this address; only an http(s) link is ever offered to open.
   const openUrl = safeHttpUrl(url || (status.flow?.state === 'awaiting_code' ? status.flow.url ?? '' : '')) ?? ''
   const busy = start.isPending || finish.isPending || paste.isPending || signOut.isPending
@@ -130,25 +130,23 @@ export function LimitedLoginCard({ backend, name }: { backend: string; name: str
         </>
       ) : (
         <>
-          {team && (
-            <StatusNotice
-              tone="warn"
-              testId="limited-login-team-warning"
-              message={i18nT('pages.developer.limitedLogin.team_warning', { name })}
-              footer={(
-                <label htmlFor={confirmId} className="mt-2 flex items-start gap-2 text-[13px] text-text cursor-pointer">
-                  <Checkbox
-                    id={confirmId}
-                    checked={confirmed}
-                    onChange={e => setConfirmed(e.target.checked)}
-                    data-testid="limited-login-confirm"
-                    className="mt-[3px]"
-                  />
-                  <span>{i18nT('pages.developer.limitedLogin.team_confirm')}</span>
-                </label>
-              )}
-            />
-          )}
+          <StatusNotice
+            tone="warn"
+            testId="limited-login-shared-warning"
+            message={i18nT('pages.developer.limitedLogin.shared_warning', { name })}
+            footer={(
+              <label htmlFor={confirmId} className="mt-2 flex items-start gap-2 text-[13px] text-text cursor-pointer">
+                <Checkbox
+                  id={confirmId}
+                  checked={confirmed}
+                  onChange={e => setConfirmed(e.target.checked)}
+                  data-testid="limited-login-confirm"
+                  className="mt-[3px]"
+                />
+                <span>{i18nT('pages.developer.limitedLogin.shared_confirm')}</span>
+              </label>
+            )}
+          />
           {openUrl ? (
             <div className="space-y-2" data-testid="limited-login-awaiting-code">
               <p className="text-[13px] leading-relaxed text-text">{i18nT('pages.developer.limitedLogin.open_step')}</p>

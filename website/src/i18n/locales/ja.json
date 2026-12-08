@@ -3846,9 +3846,9 @@
       "all_crews": "{{server}} のすべての Crew",
       "role_owner": "オーナー",
       "role_teammate": "チームメイト",
-      "you_are_in": "{{server}} の Crew「{{name}}」（{{type}}）にいます。",
       "you_own_it": "あなたが所有しています。",
-      "shared_with_you_by": "{{name}} さんがあなたと共有しました。"
+      "shared_with_you_by": "{{name}} さんがあなたと共有しました。",
+      "you_are_in_on": "{{server}} の {{name}} にいます。"
     },
     "crewPill": {
       "this_crew": "このCrew",
@@ -8249,7 +8249,11 @@
       "refusal_crew_gone": "そのCrewはもう利用できません。",
       "refusal_generic": "サーバーとの通信中に問題が発生しました。もう一度お試しください。",
       "create_on": "{{name}} で作成",
-      "starts_when_opened": "開くと起動します"
+      "starts_when_opened": "開くと起動します",
+      "shared_by_you": "自分が共有"
+    },
+    "hostedSharedSignIn": {
+      "note": "この Crew を共有した相手もここで作業するため、相手のエージェントはあなたがここでサインインに使ったものを利用できます。"
     }
   },
   "hooks": {
@@ -12625,9 +12629,9 @@
         "missing_agent_summary": "エージェントが見つかりませんか？",
         "hosted_unavailable": "このホスト型 Crew では利用できません",
         "hosted_line_local_browser_only": "このホスト型 Crew では利用できません: {{name}} は Crew 自身のマシン上のブラウザーでしかサインインできず、この Crew の利用者は誰もそこにアクセスできません。",
-        "hosted_line_no_terminal": "このホスト型 Crew では利用できません: {{name}} はターミナルからサインインしますが、この Crew には開けるターミナルがありません。個人用 Crew にはあります。",
+        "hosted_line_no_terminal": "このホスト型 Crew では利用できません: {{name}} はターミナルからサインインしますが、この Crew のターミナルはオフです。オーナーが設定でオンにできます。",
         "hosted_line_server_managed": "このホスト型 Crew では利用できません: この Crew の Kiro アカウントはサーバーが管理しており、{{name}} が使えるキーを提供していません。",
-        "hosted_line_needs_service_account": "このホスト型 Crew では利用できません: チーム Crew にはオーナー個人の {{name}} サインインは渡されません。管理者がサービスアカウントに{{credential}}を追加すると、オーナーはこの Crew をそのアカウントに切り替えられます。",
+        "hosted_line_needs_service_account": "このホスト型 Crew では利用できません: ここでは {{name}} はサーバーが提供するキーでしか動作しません。管理者がサービスアカウントに {{credential}} を追加すれば、オーナーがこの Crew をそのアカウントに切り替えられます。",
         "hosted_line_service_account_lacks_key": "このホスト型 Crew では利用できません: この Crew が使うサービスアカウントには {{name}} が使えるキーがありません。管理者がそのアカウントに{{credential}}を追加できます。",
         "hosted_line_generic": "このホスト型 Crew では利用できません: サインインをブラウザーから完了できません。",
         "server_credential_anthropic": "Anthropic API キー",
@@ -13062,11 +13066,11 @@
         "signed_in_now": "サインインしました。新しいチャットは制限付きログインを使います。",
         "signed_out_now": "この Crew からサインアウトしました。どこでも使えないようにするには、claude.ai でトークンを取り消してください。",
         "start": "Claude でサインイン",
-        "team_confirm": "理解したうえで、チームメンバーに自分のトークンで作業してもらいます",
-        "team_warning": "これはチーム Crew です。チームメンバーのチャットはすべてこのトークンで {{name}} を実行するため、メンバーのエージェントがトークンを読み取れます。トークンはあなたの Claude サブスクリプションでモデルを実行するだけで (コネクタ、Remote Control、claude.ai のデータは不可)、取り消さない限り 1 年間有効です。メンバーが実行したものはすべてあなたのプランの使用量になります。",
         "teammate_signed_in": "この Crew のオーナーが制限付きログインで {{name}} にサインインしています。変更できるのはオーナーだけです。",
         "teammate_signed_out": "{{name}} はまだサインインしていません。サインインできるのはこの Crew のオーナーだけです。",
-        "title": "制限付きログイン"
+        "title": "制限付きログイン",
+        "shared_confirm": "理解したうえで、共有した Crew のチームメンバーに自分のトークンで作業してもらいます",
+        "shared_warning": "この Crew を共有した相手は全員このトークンで {{name}} を実行するため、チームメンバーのエージェントがトークンを読み取れます。トークンはあなたの Claude サブスクリプションでモデルを実行するだけで（コネクタ、Remote Control、claude.ai のデータは使えません）、取り消さない限り 1 年間有効です。チームメンバーが実行したものはすべてあなたのプランに計上されます。"
       }
     },
     "developerPage": {
@@ -22266,15 +22270,13 @@
     "create": {
       "created": "{{name}} を起動できます",
       "failed": "Crew を作成できませんでした。",
-      "kind": "種類",
-      "kind_personal_hint": "開けるのはあなただけです。",
-      "kind_team_hint": "メンバーやグループと共有できます。",
       "name": "名前",
       "name_placeholder": "リリース担当",
       "sandbox": "サンドボックス",
       "sandbox_hint": "Crew が起動するサンドボックスプロファイル。",
       "submit": "Crew を作成",
-      "title": "新しい Crew"
+      "title": "新しい Crew",
+      "private_until_shared": "共有するまでは、あなただけが開けます。"
     },
     "crew": {
       "access_admin": "管理者アクセス",
@@ -22287,10 +22289,7 @@
       "delete_body": "サンドボックス、ファイル、履歴が共有先の全員から削除されます。元に戻せません。",
       "delete_title": "{{name}} を削除しますか？",
       "deleted": "{{name}} を削除しました",
-      "kind_personal": "個人",
-      "kind_team": "チーム",
       "never_active": "まだ使われていません",
-      "not_shared": "まだ共有されていません",
       "open": "オープン",
       "owned_by": "オーナー：{{name}}",
       "owned_by_you": "あなたの Crew",
@@ -22317,7 +22316,8 @@
       "state_starting": "起動中",
       "state_stopped": "停止しました",
       "state_stopping": "停止中",
-      "stop": "停止"
+      "stop": "停止",
+      "only_you": "自分のみ"
     },
     "crews": {
       "empty_body": "Crew は、このサーバーで動くあなた専用のエージェントです。まずは作成しましょう。",
@@ -22333,10 +22333,10 @@
       "no_profiles": "サンドボックスプロファイルがまだないため、新しい Crew を作成できません。管理者が設定で追加します。",
       "stat_running": "実行中",
       "stat_shared": "共有されたもの",
-      "stat_team": "チーム Crew",
       "stat_total": "Crew",
       "subtitle": "あなたの Crew と、共有された Crew。",
-      "title": "Crew"
+      "title": "Crew",
+      "stat_shared_by_you": "自分が共有"
     },
     "jsonSettings": {
       "body": "このセクションにはまだフォームがありません。JSON で設定を編集してください。",
@@ -22383,7 +22383,7 @@
     "limits": {
       "body": "一人あたりの利用上限。",
       "crews_per_member": "一人あたりの Crew 数",
-      "crews_per_member_hint": "その人がオーナーの Crew（個人とチーム）を数えます。"
+      "crews_per_member_hint": "1 人が所有する Crew の数を数えます。"
     },
     "members": {
       "actions": "{{name}} の操作",
@@ -22461,7 +22461,7 @@
       "api_key": "Kiro API キー",
       "api_key_hint": "サーバーに暗号化して保存され、再表示はされません。",
       "body": "Crew がどの Kiro キーで動くか。",
-      "defaults_hint": "オーナーが別の選択をしない限り、各種類の新しい Crew が使う実行アカウント。",
+      "defaults_hint": "オーナーが別のものを選ばない限り、新しい Crew が使う実行アカウント。",
       "defaults_title": "既定値",
       "description": "説明",
       "description_hint": "Crew の実行アカウントを選ぶ人に表示されます。",
@@ -22472,15 +22472,15 @@
       "groups_hint": "空欄にすると全員に提供します。",
       "id_hint": "小文字、数字、'-'、'_'。後から変更できません。",
       "key_missing": "キー未設定",
-      "kinds": "提供先",
-      "kinds_required": "Crew の種類を 1 つ以上選んでください。",
       "kiro_key_set": "Kiro キー {{hint}}",
       "no_default": "まだ選択肢がありません",
       "other_env": "{{names}} も設定します。",
-      "owner_hint": "オーナー自身の Kiro キーで動かせる Crew の種類。",
+      "owner_hint": "Crew がオーナー自身の Kiro キーで動作できるかどうか。共有すると、その中でのチームメンバーの作業もそのキーの利用に含まれます。",
       "owner_title": "オーナー自身のキー",
       "remove_body": "これで動いている Crew は、次回起動時に既定値に戻ります。",
-      "remove_title": "{{name}} を削除しますか？"
+      "remove_title": "{{name}} を削除しますか？",
+      "owner_allowed": "Crew がオーナー自身のキーで動作することを許可",
+      "default_new": "新しい Crew"
     },
     "runners": {
       "add": "ランナーを追加",
@@ -22681,7 +22681,11 @@
       "people_with_access": "アクセスできる人",
       "remove": "{{name}}を削除",
       "search_placeholder": "メンバー、メールアドレス、グループを追加",
-      "title": "{{name}} を共有"
+      "title": "{{name}} を共有",
+      "warn_title": "チームメンバーのエージェントがこの Crew のサインインを使えます",
+      "warn_body": "共有した相手は全員同じ Crew で作業するため、そのエージェントはここに挙げた各サインインにアクセスできます。",
+      "warn_confirm": "理解したうえで共有します",
+      "warn_required": "この Crew を共有するには、上の警告を確認してください。"
     },
     "signIn": {
       "aria": "サインイン",
@@ -22811,6 +22815,18 @@
       "role": "ロール",
       "username": "ユーザー名",
       "username_hint": "小文字、数字、'.'、'_'、'-'。"
+    },
+    "credential": {
+      "owner_kiro_key": "あなたの Kiro API キー",
+      "kiro_sign_in": "あなたの Kiro サインイン",
+      "limited_token": "Claude Code の限定ログイン",
+      "harness_key": "エージェントハーネスの API キー",
+      "harness_login": "あなたの {{harness}} サインイン",
+      "git_credentials": "保存された Git 認証情報",
+      "github_cli": "あなたの GitHub CLI サインイン",
+      "ssh_keys": "SSH 秘密鍵",
+      "mcp_tokens": "MCP サーバーとコネクタのトークン",
+      "other": "その他の保存された認証情報"
     }
   }
 }

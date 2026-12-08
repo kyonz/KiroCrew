@@ -1,6 +1,8 @@
 /**
- * Share a team Crew: who already has it, and adding a person (from the
- * server's directory, or by email before they first sign in) or a group.
+ * Share a Crew: who already has it, and adding a person (from the server's
+ * directory, or by email before they first sign in) or a group. A Crew holding
+ * its owner's own credentials is shared only once the owner confirms that
+ * teammates' agents could reach them (`ShareWarning`).
  */
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,6 +18,7 @@ import { QK, errorText } from '../queries'
 import { MemberInitials } from '../shell/AccountMenu'
 import type { Crew, Share } from '../types'
 import { crewLink } from './crewModel'
+import { ShareWarning, unconfirmedCredentials } from './ShareWarning'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -79,13 +82,15 @@ export function ShareDialog({ crew, onClose, onChanged }: { crew: Crew | null; o
     enabled: !!crew && term.length > 0,
     staleTime: 30_000,
   })
-  useEffect(() => { if (!crew) setQuery('') }, [crew])
+  const credentials = useQuery({ queryKey: QK.credentials(crewId), queryFn: () => portalApi.crewCredentials(crewId), enabled: !!crew })
+  const [confirmed, setConfirmed] = useState(false)
+  useEffect(() => { if (!crew) { setQuery(''); setConfirmed(false) } }, [crew])
   const changed = () => {
     void client.invalidateQueries({ queryKey: QK.shares(crewId) })
     onChanged()
   }
   const add = useMutation({
-    mutationFn: (grantee: Parameters<typeof portalApi.addShare>[1]) => portalApi.addShare(crewId, grantee),
+    mutationFn: (grantee: Parameters<typeof portalApi.addShare>[1]) => portalApi.addShare(crewId, grantee, confirmed),
     onSuccess: () => { setQuery(''); changed() },
   })
   const remove = useMutation({
@@ -114,7 +119,10 @@ export function ShareDialog({ crew, onClose, onChanged }: { crew: Crew | null; o
     if (!crew) return
     notify(await copyToClipboard(crewLink(crew)) ? i18nT('privateCrews.share.link_copied') : i18nT('privateCrews.share.link_copy_failed'))
   }
-  const failure = add.error ?? remove.error
+  // A refusal lists what the Crew holds now, which may be newer than the query's answer.
+  const refused = unconfirmedCredentials(add.error)
+  const held = refused ?? credentials.data?.credentials ?? []
+  const failure = refused ? null : add.error ?? remove.error
 
   return (
     <Modal
@@ -134,6 +142,10 @@ export function ShareDialog({ crew, onClose, onChanged }: { crew: Crew | null; o
     >
       <div className="flex flex-col gap-3" data-testid="share-dialog">
         <p className="text-[13px] text-muted">{i18nT('privateCrews.share.hint')}</p>
+        <ShareWarning credentials={held} confirmed={confirmed} onConfirm={value => { setConfirmed(value); add.reset() }} />
+        {refused && !confirmed && (
+          <ErrorNotice variant="inline" message={i18nT('privateCrews.share.warn_required')} noHandoffReason="the portal runs no agent" />
+        )}
         <SearchInput
           value={query}
           onChange={e => setQuery(e.target.value)}

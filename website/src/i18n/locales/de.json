@@ -3930,9 +3930,9 @@
       "all_crews": "Alle Crews auf {{server}}",
       "role_owner": "Inhaber",
       "role_teammate": "Teammitglied",
-      "you_are_in": "Du bist in {{name}}, einer Crew auf {{server}} ({{type}}).",
       "you_own_it": "Sie gehört dir.",
-      "shared_with_you_by": "{{name}} hat sie mit dir geteilt."
+      "shared_with_you_by": "{{name}} hat sie mit dir geteilt.",
+      "you_are_in_on": "Du bist in {{name}} auf {{server}}."
     },
     "crewPill": {
       "this_crew": "Diese Crew",
@@ -8400,7 +8400,11 @@
       "refusal_crew_gone": "Diese Crew steht dir nicht mehr zur Verfügung.",
       "refusal_generic": "Bei der Verbindung mit dem Server ist etwas schiefgelaufen. Versuche es erneut.",
       "create_on": "Eine auf {{name}} erstellen",
-      "starts_when_opened": "Startet, wenn du sie öffnest"
+      "starts_when_opened": "Startet, wenn du sie öffnest",
+      "shared_by_you": "Von dir geteilt"
+    },
+    "hostedSharedSignIn": {
+      "note": "Alle, mit denen du diese Crew teilst, arbeiten auch darin, daher können ihre Agenten nutzen, womit du dich hier anmeldest."
     }
   },
   "hooks": {
@@ -12951,9 +12955,9 @@
         "missing_agent_summary": "Fehlt ein Agent?",
         "hosted_unavailable": "In dieser gehosteten Crew nicht verfügbar",
         "hosted_line_local_browser_only": "In dieser gehosteten Crew nicht verfügbar: {{name}} meldet sich nur über einen Browser auf dem Rechner der Crew an, den niemand erreicht, der diese Crew nutzt.",
-        "hosted_line_no_terminal": "In dieser gehosteten Crew nicht verfügbar: {{name}} meldet sich in einem Terminal an, und diese Crew bietet kein Terminal, das du öffnen kannst. Eine persönliche Crew bietet eins.",
+        "hosted_line_no_terminal": "Auf dieser gehosteten Crew nicht verfügbar: {{name}} meldet sich über ein Terminal an, und das Terminal dieser Crew ist aus. Wem die Crew gehört, kann es in den Einstellungen einschalten.",
         "hosted_line_server_managed": "In dieser gehosteten Crew nicht verfügbar: Der Server verwaltet das Kiro-Konto dieser Crew und liefert keinen Schlüssel, den {{name}} nutzen kann.",
-        "hosted_line_needs_service_account": "In dieser gehosteten Crew nicht verfügbar: Eine Team-Crew erhält nie die eigene {{name}}-Anmeldung ihres Besitzers. Ein Admin kann einem Dienstkonto {{credential}} hinzufügen, und der Besitzer kann diese Crew dann darauf umstellen.",
+        "hosted_line_needs_service_account": "Auf dieser gehosteten Crew nicht verfügbar: {{name}} läuft hier nur mit einem Schlüssel, den der Server liefert. Ein Admin kann {{credential}} zu einem Dienstkonto hinzufügen, und wem die Crew gehört, kann sie dann darauf umstellen.",
         "hosted_line_service_account_lacks_key": "In dieser gehosteten Crew nicht verfügbar: Das Dienstkonto, auf dem sie läuft, enthält keinen Schlüssel, den {{name}} verwenden kann. Ein Admin kann diesem Konto {{credential}} hinzufügen.",
         "hosted_line_generic": "In dieser gehosteten Crew nicht verfügbar: Die Anmeldung lässt sich nicht in deinem Browser abschließen.",
         "server_credential_anthropic": "einen Anthropic-API-Schlüssel",
@@ -13388,11 +13392,11 @@
         "signed_in_now": "Angemeldet. Neue Chats nutzen die eingeschränkte Anmeldung.",
         "signed_out_now": "In dieser Crew abgemeldet. Widerrufe das Token auf claude.ai, wenn es überall aufhören soll zu funktionieren.",
         "start": "Mit Claude anmelden",
-        "team_confirm": "Ich habe verstanden und möchte, dass mein Team mit meinem Token arbeitet",
-        "team_warning": "Dies ist eine Team-Crew. Jeder Chat eines Teammitglieds führt {{name}} mit diesem Token aus, daher kann der Agent eines Teammitglieds es lesen. Es nutzt nur das Modell über dein Claude-Abo (keine Connectors, kein Remote Control, keine claude.ai-Daten), gilt ein Jahr, sofern du es nicht widerrufst, und alles, was Teammitglieder ausführen, zählt für deinen Tarif.",
         "teammate_signed_in": "Der Inhaber dieser Crew hat {{name}} mit einer eingeschränkten Anmeldung angemeldet. Nur der Inhaber kann das ändern.",
         "teammate_signed_out": "{{name}} ist noch nicht angemeldet. Nur der Inhaber dieser Crew kann es anmelden.",
-        "title": "Eingeschränkte Anmeldung"
+        "title": "Eingeschränkte Anmeldung",
+        "shared_confirm": "Ich habe verstanden und möchte, dass mein Team in einer geteilten Crew mit meinem Token arbeitet",
+        "shared_warning": "Alle, mit denen du diese Crew teilst, führen {{name}} mit diesem Token aus, daher kann der Agent eines Teammitglieds ihn lesen. Er führt nur das Modell über dein Claude-Abo aus (keine Konnektoren, kein Remote Control, keine claude.ai-Daten), gilt ein Jahr, sofern du ihn nicht widerrufst, und alles, was dein Team ausführt, wird deinem Plan angerechnet."
       }
     },
     "developerPage": {
@@ -22771,15 +22775,13 @@
     "create": {
       "created": "{{name}} ist startbereit",
       "failed": "Die Crew konnte nicht erstellt werden.",
-      "kind": "Art",
-      "kind_personal_hint": "Nur du kannst sie öffnen.",
-      "kind_team_hint": "Du kannst sie mit Personen und Gruppen teilen.",
       "name": "Name",
       "name_placeholder": "Release-Helfer",
       "sandbox": "Sandbox",
       "sandbox_hint": "Das Sandbox-Profil, in dem die Crew startet.",
       "submit": "Crew erstellen",
-      "title": "Neue Crew"
+      "title": "Neue Crew",
+      "private_until_shared": "Bis du sie teilst, kannst nur du sie öffnen."
     },
     "crew": {
       "access_admin": "Admin-Zugriff",
@@ -22792,10 +22794,7 @@
       "delete_body": "Ihre Sandbox, Dateien und ihr Verlauf werden für alle entfernt, mit denen sie geteilt ist. Das lässt sich nicht rückgängig machen.",
       "delete_title": "{{name}} löschen?",
       "deleted": "{{name}} wurde gelöscht",
-      "kind_personal": "Persönlich",
-      "kind_team": "Team",
       "never_active": "Noch nicht genutzt",
-      "not_shared": "Noch nicht geteilt",
       "open": "Offen",
       "owned_by": "Gehört {{name}}",
       "owned_by_you": "Deine",
@@ -22822,7 +22821,8 @@
       "state_starting": "Startet",
       "state_stopped": "Gestoppt",
       "state_stopping": "Wird gestoppt",
-      "stop": "Stopp"
+      "stop": "Stopp",
+      "only_you": "Nur du"
     },
     "crews": {
       "empty_body": "Eine Crew ist dein eigener Agent, der auf diesem Server läuft. Erstelle eine, um loszulegen.",
@@ -22838,10 +22838,10 @@
       "no_profiles": "Es ist noch kein Sandbox-Profil eingerichtet, daher lassen sich keine Crews erstellen. Eine Administratorin oder ein Administrator legt eines in den Einstellungen an.",
       "stat_running": "Laufen",
       "stat_shared": "Mit dir geteilt",
-      "stat_team": "Team-Crews",
       "stat_total": "Crews",
       "subtitle": "Deine Crews und die Crews, die mit dir geteilt sind.",
-      "title": "Crews"
+      "title": "Crews",
+      "stat_shared_by_you": "Von dir geteilt"
     },
     "jsonSettings": {
       "body": "Für diesen Bereich gibt es hier noch kein Formular. Bearbeite seine Einstellungen als JSON.",
@@ -22888,7 +22888,7 @@
     "limits": {
       "body": "Wie viel jede Person nutzen kann.",
       "crews_per_member": "Crews pro Person",
-      "crews_per_member_hint": "Zählt die Crews, die einer Person gehören, persönliche und Team-Crews."
+      "crews_per_member_hint": "Zählt die Crews, die einer Person gehören."
     },
     "members": {
       "actions": "Aktionen für {{name}}",
@@ -22966,7 +22966,7 @@
       "api_key": "Kiro-API-Schlüssel",
       "api_key_hint": "Versiegelt auf dem Server gespeichert und nie wieder angezeigt.",
       "body": "Mit wessen Kiro-Schlüssel eine Crew läuft.",
-      "defaults_hint": "Als wer eine neue Crew jeder Art läuft, sofern ihr Besitzer nichts anderes wählt.",
+      "defaults_hint": "Womit eine neue Crew läuft, sofern die Person, der sie gehört, nichts anderes wählt.",
       "defaults_title": "Standardwerte",
       "description": "Beschreibung",
       "description_hint": "Wird Personen gezeigt, die wählen, als wer eine Crew läuft.",
@@ -22977,15 +22977,15 @@
       "groups_hint": "Leer lassen, um es allen anzubieten.",
       "id_hint": "Kleinbuchstaben, Ziffern, '-' und '_'. Später nicht änderbar.",
       "key_missing": "Noch kein Schlüssel",
-      "kinds": "Angeboten für",
-      "kinds_required": "Wähle mindestens eine Art von Crew.",
       "kiro_key_set": "Kiro-Schlüssel {{hint}}",
       "no_default": "Noch nichts zur Auswahl",
       "other_env": "Setzt auch {{names}}.",
-      "owner_hint": "Welche Arten von Crew mit dem eigenen Kiro-Schlüssel ihres Besitzers laufen dürfen.",
+      "owner_hint": "Ob eine Crew mit dem eigenen Kiro-Schlüssel der Person laufen darf, der sie gehört. Sobald sie geteilt ist, zählt auch die Arbeit des Teams darin auf diesen Schlüssel.",
       "owner_title": "Eigener Schlüssel des Besitzers",
       "remove_body": "Crews, die damit laufen, fallen beim nächsten Start auf ihren Standard zurück.",
-      "remove_title": "{{name}} entfernen?"
+      "remove_title": "{{name}} entfernen?",
+      "owner_allowed": "Crews dürfen mit dem eigenen Schlüssel der Person laufen, der sie gehört",
+      "default_new": "Neue Crews"
     },
     "runners": {
       "add": "Runner hinzufügen",
@@ -23186,7 +23186,11 @@
       "people_with_access": "Personen mit Zugriff",
       "remove": "{{name}} entfernen",
       "search_placeholder": "Personen, E-Mails oder Gruppen hinzufügen",
-      "title": "{{name}} teilen"
+      "title": "{{name}} teilen",
+      "warn_title": "Die Agenten deines Teams können die Anmeldungen dieser Crew nutzen",
+      "warn_body": "Alle, mit denen du sie teilst, arbeiten in derselben Crew, daher können ihre Agenten jede hier aufgeführte Anmeldung erreichen.",
+      "warn_confirm": "Ich habe verstanden und möchte sie trotzdem teilen",
+      "warn_required": "Bestätige die Warnung oben, um diese Crew zu teilen."
     },
     "signIn": {
       "aria": "Anmelden",
@@ -23316,6 +23320,18 @@
       "role": "Rolle",
       "username": "Benutzername",
       "username_hint": "Kleinbuchstaben, Ziffern, '.', '_' und '-'."
+    },
+    "credential": {
+      "owner_kiro_key": "Dein Kiro-API-Schlüssel",
+      "kiro_sign_in": "Deine Kiro-Anmeldung",
+      "limited_token": "Eine eingeschränkte Anmeldung für Claude Code",
+      "harness_key": "Ein API-Schlüssel eines Agent-Harness",
+      "harness_login": "Deine {{harness}}-Anmeldung",
+      "git_credentials": "Gespeicherte Git-Zugangsdaten",
+      "github_cli": "Deine GitHub-CLI-Anmeldung",
+      "ssh_keys": "Private SSH-Schlüssel",
+      "mcp_tokens": "Tokens von MCP-Servern und Konnektoren",
+      "other": "Weitere gespeicherte Zugangsdaten"
     }
   }
 }

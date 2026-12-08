@@ -39,8 +39,6 @@ export interface HarnessLimitedLoginFlow {
 export interface HarnessLimitedLogin {
   available: boolean
   stored?: boolean
-  /** A team Crew: teammates' agents can read the token, so the owner confirms first. */
-  team?: boolean
   may_sign_in?: boolean
   /** The Crew can run the token command itself (POSIX); otherwise paste only. */
   setup_supported?: boolean
@@ -674,15 +672,16 @@ export function createSecurityEndpoints({ get, post, put, del, patch, j, jfetch:
     harnessLimitedLogin: (backend: string) =>
       get('/api/harness-limited-login/' + encodeURIComponent(backend)).then(j) as Promise<HarnessLimitedLogin>,
     /** Run the harness's token command; answers the address the owner opens. */
-    harnessLimitedLoginStart: (backend: string, confirmTeam: boolean) =>
-      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/start', { confirm_team: confirmTeam })
+    /** `confirmShared`: the owner read that teammates' agents on a shared Crew can use the token. */
+    harnessLimitedLoginStart: (backend: string, confirmShared: boolean) =>
+      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/start', { confirm_shared: confirmShared })
         .then(j) as Promise<{ url: string; flow: HarnessLimitedLoginFlow }>,
     /** Paste the code the sign-in page showed; the token it yields stays on the Crew. */
     harnessLimitedLoginCode: (backend: string, code: string) =>
       post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/code', { code }).then(j) as Promise<{ ok: boolean; stored: boolean }>,
     /** Keep a token the owner minted on their own machine. Write-only. */
-    harnessLimitedLoginToken: (backend: string, token: string, confirmTeam: boolean) =>
-      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/token', { token, confirm_team: confirmTeam })
+    harnessLimitedLoginToken: (backend: string, token: string, confirmShared: boolean) =>
+      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/token', { token, confirm_shared: confirmShared })
         .then(j) as Promise<{ ok: boolean; stored: boolean }>,
     /** Stop an unfinished sign-in. */
     harnessLimitedLoginCancel: (backend: string) =>

@@ -250,7 +250,7 @@ export interface AcpBackendsAnswer {
   kiro_cli_runs_on_kas?: boolean
   crewmate_harness?: CrewmateHarnessReadout
   /** Present only on a Crew a Private Shared Crews server hosts. */
-  hosted?: { server_name: string; kind: string; service_account: boolean; may_sign_in: boolean }
+  hosted?: { server_name: string; service_account: boolean; may_sign_in: boolean }
 }
 
 export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTransport) {

@@ -873,7 +873,7 @@ describe('KasLoginGate', () => {
     [{ may_sign_in: true, service_account: true }, 'server_managed', "This Crew uses your organization's Kiro sign-in"],
   ])('a hosted Crew says who signs it in before anyone clicks (%o)', async (flags, reason, headline) => {
     const spy = vi.spyOn(api, 'acpBackends').mockResolvedValue({
-      backends: [], hosted: { server_name: 'Acme Crews', kind: 'team', ...flags },
+      backends: [], hosted: { server_name: 'Acme Crews', ...flags },
     })
     onTestFinished(() => spy.mockRestore())
     renderWithProviders(<KasLoginEmbedded renderAuthenticated={() => null} />)
@@ -881,17 +881,29 @@ describe('KasLoginGate', () => {
     expect(note).toHaveAttribute('data-reason', reason)
     expect(note).toHaveTextContent(headline)
     expect(screen.queryByRole('button', { name: /Builder ID/ })).toBeNull()
+    expect(screen.queryByTestId('hosted-shared-sign-in-note')).toBeNull()
   })
 
   it('the owner of a hosted Crew keeps every sign-in choice', async () => {
     const spy = vi.spyOn(api, 'acpBackends').mockResolvedValue({
-      backends: [], hosted: { server_name: 'Acme Crews', kind: 'team', service_account: false, may_sign_in: true },
+      backends: [], hosted: { server_name: 'Acme Crews', service_account: false, may_sign_in: true },
     })
     onTestFinished(() => spy.mockRestore())
     renderWithProviders(<KasLoginEmbedded renderAuthenticated={() => null} />)
     expect(await screen.findByRole('button', { name: /Builder ID/ })).toBeVisible()
     await waitFor(() => expect(spy).toHaveBeenCalled())
     expect(screen.queryByTestId('kas-login-hosted-block')).toBeNull()
+    // Every hosted Crew can be shared, so the owner reads what a sign-in reaches.
+    expect(screen.getByTestId('hosted-shared-sign-in-note')).toHaveTextContent(/share/i)
+  })
+
+  it('a Crew no server hosts says nothing about sharing a sign-in', async () => {
+    const spy = vi.spyOn(api, 'acpBackends').mockResolvedValue({ backends: [] })
+    onTestFinished(() => spy.mockRestore())
+    renderWithProviders(<KasLoginEmbedded renderAuthenticated={() => null} />)
+    expect(await screen.findByRole('button', { name: /Builder ID/ })).toBeVisible()
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    expect(screen.queryByTestId('hosted-shared-sign-in-note')).toBeNull()
   })
 
   describe('company SSO in German', () => {

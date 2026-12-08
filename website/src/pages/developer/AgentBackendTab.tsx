@@ -24,6 +24,7 @@ import { KasBundleCard, KasEngineDeepLink } from './KasBundleCard'
 import { OrchestratorMemoryDeepLink, OrchestratorMemoryToggle } from './OrchestratorMemoryToggle'
 import { StrandsSetupCard } from './StrandsSetupCard'
 import { LimitedLoginCard } from './LimitedLoginCard'
+import HostedSharedSignInNote from '../../components/HostedSharedSignInNote'
 import { DeepSeekKeyCard } from './DeepSeekKeyCard'
 import { MCP_SERVERS_HREF } from '../connections/connectionsLinks'
 import { KIRO_SIGN_IN_BACKEND } from './kiroSignInLink'
@@ -1589,6 +1590,7 @@ export function AgentBackendTab() {
                         <LimitedLoginCard backend={value} name={nameOf(value)} />
                       </ErrorBoundary>
                     )}
+                    {row?.remote_sign_in?.supported && <HostedSharedSignInNote />}
                     {facts(value)}
                   </>
                 ),

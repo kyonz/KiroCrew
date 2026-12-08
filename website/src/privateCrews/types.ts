@@ -5,7 +5,6 @@
  * typed; the server may send more.
  */
 
-export type CrewKind = 'personal' | 'team'
 export type CrewState = 'stopped' | 'provisioning' | 'starting' | 'running' | 'draining' | 'stopping' | 'failed'
 export type CrewAccess = 'owner' | 'teammate' | 'admin'
 export type MemberRole = 'member' | 'admin'
@@ -53,7 +52,6 @@ export interface Crew {
   id: string
   endpoint_id: string
   name: string
-  kind: CrewKind
   owner_id: string
   owner: Person | null
   profile_id: string
@@ -87,11 +85,16 @@ export interface Profile { id: string; name: string; backend: string; default?: 
 /** One choice of who a Crew runs as. `harnesses` are the agent harnesses (config ids,
  *  `kiro` for Kiro CLI) a service account's keys sign in; empty for `owner`. */
 export interface RunAsChoice { value: string; mode: 'owner' | 'service'; name: string; description: string; harnesses: string[] }
-export interface RunAsKind { default: string; choices: RunAsChoice[] }
 export interface KiroKey { set: boolean; hint: string | null; updated_at: number | null }
 /** A variable a service account may carry to sign agent harnesses in, and which. */
 export interface HarnessCredential { env: string; harnesses: string[] }
-export interface RunAsChoices { kinds: Partial<Record<CrewKind, RunAsKind>>; kiro_key: KiroKey; harness_credentials: HarnessCredential[] }
+/** `GET /api/v1/run-as`: what the caller may run a Crew on, and the default for a new one. */
+export interface RunAsChoices { default: string; choices: RunAsChoice[]; kiro_key: KiroKey; harness_credentials: HarnessCredential[] }
+
+/** One kind of the owner's own credential a teammate's agent could reach once the Crew is shared. */
+export interface CrewCredential { id: string; harness?: string }
+/** `GET /api/v1/crews/{id}/credentials`: labels, never values. */
+export interface CrewCredentials { credentials: CrewCredential[]; reported_at: number | null }
 
 export interface ApiToken { id: string; name: string; created_at: number; expires_at: number | null; last_used_at: number | null }
 

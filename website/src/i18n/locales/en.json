@@ -1956,9 +1956,9 @@
       "all_crews": "All Crews on {{server}}",
       "role_owner": "Owner",
       "role_teammate": "Teammate",
-      "you_are_in": "You're in {{name}}, a {{type}} Crew on {{server}}.",
       "you_own_it": "You own it.",
-      "shared_with_you_by": "{{name}} shared it with you."
+      "shared_with_you_by": "{{name}} shared it with you.",
+      "you_are_in_on": "You're in {{name}} on {{server}}."
     },
     "crewPill": {
       "this_crew": "This Crew",
@@ -3838,7 +3838,11 @@
       "refusal_crew_gone": "That Crew is no longer available to you.",
       "refusal_generic": "Something went wrong talking to the server. Try again.",
       "create_on": "Create one on {{name}}",
-      "starts_when_opened": "Starts when you open it"
+      "starts_when_opened": "Starts when you open it",
+      "shared_by_you": "Shared by you"
+    },
+    "hostedSharedSignIn": {
+      "note": "Anyone you share this Crew with works in it too, so their agents can use what you sign in with here."
     }
   },
   "connectedComputers": {
@@ -5888,9 +5892,9 @@
         "missing_agent_summary": "Don't see an agent?",
         "hosted_unavailable": "Not available on this hosted Crew",
         "hosted_line_local_browser_only": "Not available on this hosted Crew: {{name}} signs in only through a browser on the Crew's own machine, which nobody using this Crew can reach.",
-        "hosted_line_no_terminal": "Not available on this hosted Crew: {{name}} signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.",
+        "hosted_line_no_terminal": "Not available on this hosted Crew: {{name}} signs in from a terminal, and this Crew's Terminal is off. Its owner can turn it on in Settings.",
         "hosted_line_server_managed": "Not available on this hosted Crew: its server manages this Crew's Kiro account and delivers no key {{name}} can use.",
-        "hosted_line_needs_service_account": "Not available on this hosted Crew: a Shared Crew never gets its owner's own {{name}} sign-in. An admin can add {{credential}} to a service account, and the owner can then move this Crew onto it.",
+        "hosted_line_needs_service_account": "Not available on this hosted Crew: {{name}} runs here only on a key the server delivers. An admin can add {{credential}} to a service account, and the owner can then move this Crew onto it.",
         "hosted_line_service_account_lacks_key": "Not available on this hosted Crew: the service account it runs on carries no key {{name}} can use. An admin can add {{credential}} to that account.",
         "hosted_line_generic": "Not available on this hosted Crew: its sign-in can't be finished from your browser.",
         "server_credential_anthropic": "an Anthropic API key",
@@ -5993,11 +5997,11 @@
         "signed_in_now": "Signed in. New chats use the limited login.",
         "signed_out_now": "Signed out on this Crew. Revoke the token at claude.ai if it should stop working everywhere.",
         "start": "Sign in with Claude",
-        "team_confirm": "I understand, and want my teammates to work on my token",
-        "team_warning": "This is a Shared Crew. Every teammate's chat runs {{name}} with this token, so a teammate's agent can read it. It only runs the model on your Claude subscription (no connectors, no Remote Control, no claude.ai data), lasts a year unless you revoke it, and everything teammates run counts against your plan.",
         "teammate_signed_in": "This Crew's owner signed {{name}} in with a limited login. Only the owner can change it.",
         "teammate_signed_out": "{{name}} isn't signed in yet. Only this Crew's owner can sign it in.",
-        "title": "Limited login"
+        "title": "Limited login",
+        "shared_confirm": "I understand, and want teammates on a shared Crew to work on my token",
+        "shared_warning": "Anyone you share this Crew with runs {{name}} with this token, so a teammate's agent can read it. It only runs the model on your Claude subscription (no connectors, no Remote Control, no claude.ai data), lasts a year unless you revoke it, and everything teammates run counts against your plan."
       }
     },
     "embedSettingsPage": {
@@ -10441,15 +10445,13 @@
     "create": {
       "created": "{{name}} is ready to start",
       "failed": "Couldn't create the Crew.",
-      "kind": "Kind",
-      "kind_personal_hint": "Only you can open it.",
-      "kind_team_hint": "You can share it with people and groups.",
       "name": "Name",
       "name_placeholder": "Release helpers",
       "sandbox": "Sandbox",
       "sandbox_hint": "The sandbox profile the Crew starts in.",
       "submit": "Create Crew",
-      "title": "New Crew"
+      "title": "New Crew",
+      "private_until_shared": "Only you can open it until you share it."
     },
     "crew": {
       "access_admin": "Admin access",
@@ -10462,10 +10464,7 @@
       "delete_body": "Its sandbox, files and history are removed for everyone it is shared with. This can't be undone.",
       "delete_title": "Delete {{name}}?",
       "deleted": "{{name}} was deleted",
-      "kind_personal": "Personal",
-      "kind_team": "Team",
       "never_active": "Not used yet",
-      "not_shared": "Not shared yet",
       "open": "Open",
       "owned_by": "Owned by {{name}}",
       "owned_by_you": "Yours",
@@ -10492,7 +10491,8 @@
       "state_starting": "Starting",
       "state_stopped": "Stopped",
       "state_stopping": "Stopping",
-      "stop": "Stop"
+      "stop": "Stop",
+      "only_you": "Only you"
     },
     "crews": {
       "empty_body": "A Crew is your own agent, running on this server. Create one to get started.",
@@ -10508,10 +10508,10 @@
       "no_profiles": "No sandbox profile is set up yet, so new Crews can't be created. An administrator adds one in Settings.",
       "stat_running": "Running",
       "stat_shared": "Shared with you",
-      "stat_team": "Team",
       "stat_total": "Crews",
       "subtitle": "Your Crews and the Crews shared with you.",
-      "title": "Crews"
+      "title": "Crews",
+      "stat_shared_by_you": "Shared by you"
     },
     "jsonSettings": {
       "body": "This section has no form here yet. Edit its settings as JSON.",
@@ -10558,7 +10558,7 @@
     "limits": {
       "body": "How much each person can use.",
       "crews_per_member": "Crews per person",
-      "crews_per_member_hint": "Counts the Crews a person owns, personal and team."
+      "crews_per_member_hint": "Counts the Crews a person owns."
     },
     "members": {
       "actions": "Actions for {{name}}",
@@ -10636,7 +10636,7 @@
       "api_key": "Kiro API key",
       "api_key_hint": "Stored sealed on the server and never shown again.",
       "body": "Whose Kiro key a Crew runs with.",
-      "defaults_hint": "What a new Crew of each kind runs as unless its owner picks otherwise.",
+      "defaults_hint": "What a new Crew runs as unless its owner picks otherwise.",
       "defaults_title": "Defaults",
       "description": "Description",
       "description_hint": "Shown to people choosing who a Crew runs as.",
@@ -10647,15 +10647,15 @@
       "groups_hint": "Leave empty to offer it to everyone.",
       "id_hint": "Lower-case letters, digits, '-' and '_'. Can't change later.",
       "key_missing": "No key yet",
-      "kinds": "Offered for",
-      "kinds_required": "Pick at least one kind of Crew.",
       "kiro_key_set": "Kiro key {{hint}}",
       "no_default": "Nothing to choose yet",
       "other_env": "Also sets {{names}}.",
-      "owner_hint": "Which kinds of Crew may run on their owner's own Kiro key.",
+      "owner_hint": "Whether a Crew may run on its owner's own Kiro key. Once it is shared, teammates' work in it counts toward that key.",
       "owner_title": "Owner's own key",
       "remove_body": "Crews running as it fall back to their default when they next start.",
-      "remove_title": "Remove {{name}}?"
+      "remove_title": "Remove {{name}}?",
+      "owner_allowed": "Crews may run on their owner's own key",
+      "default_new": "New Crews"
     },
     "runners": {
       "add": "Add runner",
@@ -10856,7 +10856,11 @@
       "people_with_access": "People with access",
       "remove": "Remove {{name}}",
       "search_placeholder": "Add people, emails or groups",
-      "title": "Share {{name}}"
+      "title": "Share {{name}}",
+      "warn_title": "Teammates' agents can use this Crew's sign-ins",
+      "warn_body": "Everyone you share it with works in the same Crew, so their agents can reach each sign-in listed here.",
+      "warn_confirm": "I understand, and want to share it anyway",
+      "warn_required": "Confirm the warning above to share this Crew."
     },
     "signIn": {
       "aria": "Sign in",
@@ -10986,6 +10990,18 @@
       "role": "Role",
       "username": "Username",
       "username_hint": "Lower-case letters, digits, '.', '_' and '-'."
+    },
+    "credential": {
+      "owner_kiro_key": "Your Kiro API key",
+      "kiro_sign_in": "Your Kiro sign-in",
+      "limited_token": "A limited Claude Code login",
+      "harness_key": "An agent harness API key",
+      "harness_login": "Your {{harness}} sign-in",
+      "git_credentials": "Stored Git credentials",
+      "github_cli": "Your GitHub CLI sign-in",
+      "ssh_keys": "SSH private keys",
+      "mcp_tokens": "MCP server and connector tokens",
+      "other": "Another stored credential"
     }
   }
 }

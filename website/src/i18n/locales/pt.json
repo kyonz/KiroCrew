@@ -4014,9 +4014,9 @@
       "all_crews": "Todas as Crews em {{server}}",
       "role_owner": "Proprietário",
       "role_teammate": "Colega de equipe",
-      "you_are_in": "Você está em {{name}}, uma Crew em {{server}} ({{type}}).",
       "you_own_it": "Ela é sua.",
-      "shared_with_you_by": "{{name}} compartilhou com você."
+      "shared_with_you_by": "{{name}} compartilhou com você.",
+      "you_are_in_on": "Você está em {{name}}, em {{server}}."
     },
     "crewPill": {
       "this_crew": "Esta Crew",
@@ -8551,7 +8551,11 @@
       "refusal_crew_gone": "Essa Crew não está mais disponível para você.",
       "refusal_generic": "Algo deu errado ao falar com o servidor. Tente novamente.",
       "create_on": "Criar uma em {{name}}",
-      "starts_when_opened": "Inicia quando você a abre"
+      "starts_when_opened": "Inicia quando você a abre",
+      "shared_by_you": "Compartilhada por você"
+    },
+    "hostedSharedSignIn": {
+      "note": "Quem tiver esta Crew compartilhada também trabalha nela, então os agentes dessas pessoas podem usar o que você usar para entrar aqui."
     }
   },
   "hooks": {
@@ -13277,9 +13281,9 @@
         "missing_agent_summary": "Não encontra um agente?",
         "hosted_unavailable": "Indisponível nesta Crew hospedada",
         "hosted_line_local_browser_only": "Indisponível nesta Crew hospedada: {{name}} só entra por um navegador na própria máquina da Crew, que ninguém que usa esta Crew consegue acessar.",
-        "hosted_line_no_terminal": "Indisponível nesta Crew hospedada: {{name}} entra por um terminal, e esta Crew não tem um Terminal que você possa abrir. Uma Crew pessoal oferece um.",
+        "hosted_line_no_terminal": "Indisponível nesta Crew hospedada: o {{name}} entra por um terminal, e o terminal desta Crew está desativado. O proprietário pode ativá-lo nas configurações.",
         "hosted_line_server_managed": "Indisponível nesta Crew hospedada: o servidor gerencia a conta Kiro desta Crew e não entrega nenhuma chave que {{name}} possa usar.",
-        "hosted_line_needs_service_account": "Indisponível nesta Crew hospedada: uma Crew de equipe nunca recebe o login pessoal do {{name}} do proprietário. Um administrador pode adicionar {{credential}} a uma conta de serviço, e o proprietário pode então mover esta Crew para ela.",
+        "hosted_line_needs_service_account": "Indisponível nesta Crew hospedada: aqui o {{name}} só roda com uma chave fornecida pelo servidor. Um administrador pode adicionar {{credential}} a uma conta de serviço, e o proprietário pode então mover esta Crew para ela.",
         "hosted_line_service_account_lacks_key": "Indisponível nesta Crew hospedada: a conta de serviço em que ela é executada não traz nenhuma chave que {{name}} possa usar. Um administrador pode adicionar {{credential}} a essa conta.",
         "hosted_line_generic": "Indisponível nesta Crew hospedada: o login não pode ser concluído pelo seu navegador.",
         "server_credential_anthropic": "uma chave de API da Anthropic",
@@ -13714,11 +13718,11 @@
         "signed_in_now": "Conectado. Novos chats usam o login limitado.",
         "signed_out_now": "Desconectado nesta Crew. Revogue o token em claude.ai se ele deve parar de funcionar em todos os lugares.",
         "start": "Entrar com Claude",
-        "team_confirm": "Entendo e quero que meus colegas trabalhem com o meu token",
-        "team_warning": "Esta é uma Crew de equipe. Cada chat de um colega executa o {{name}} com este token, então o agente de um colega pode lê-lo. Ele só usa o modelo com a sua assinatura Claude (sem conectores, sem Remote Control, sem dados do claude.ai), dura um ano, a menos que você o revogue, e tudo o que os colegas executam conta no seu plano.",
         "teammate_signed_in": "O proprietário desta Crew conectou o {{name}} com um login limitado. Só o proprietário pode alterá-lo.",
         "teammate_signed_out": "O {{name}} ainda não está conectado. Só o proprietário desta Crew pode conectá-lo.",
-        "title": "Login limitado"
+        "title": "Login limitado",
+        "shared_confirm": "Entendo e quero que os colegas de uma Crew compartilhada trabalhem com o meu token",
+        "shared_warning": "Quem tiver esta Crew compartilhada roda o {{name}} com este token, então o agente de um colega pode lê-lo. Ele só roda o modelo na sua assinatura do Claude (sem conectores, sem Remote Control, sem dados do claude.ai), dura um ano, a menos que você o revogue, e tudo o que os colegas rodarem conta no seu plano."
       }
     },
     "developerPage": {
@@ -23276,15 +23280,13 @@
     "create": {
       "created": "{{name}} está pronta para iniciar",
       "failed": "Não foi possível criar a Crew.",
-      "kind": "Tipo",
-      "kind_personal_hint": "Só você pode abri-la.",
-      "kind_team_hint": "Você pode compartilhá-la com pessoas e grupos.",
       "name": "Nome",
       "name_placeholder": "Ajudantes de release",
       "sandbox": "Sandbox",
       "sandbox_hint": "O perfil de sandbox em que o Crew inicia.",
       "submit": "Criar Crew",
-      "title": "Nova Crew"
+      "title": "Nova Crew",
+      "private_until_shared": "Só você pode abri-la até compartilhá-la."
     },
     "crew": {
       "access_admin": "Acesso de administrador",
@@ -23297,10 +23299,7 @@
       "delete_body": "A sandbox, os arquivos e o histórico dela são removidos para todos com quem ela está compartilhada. Não dá para desfazer.",
       "delete_title": "Excluir {{name}}?",
       "deleted": "{{name}} foi excluída",
-      "kind_personal": "Pessoal",
-      "kind_team": "Equipe",
       "never_active": "Ainda não usada",
-      "not_shared": "Ainda não compartilhada",
       "open": "Abertas",
       "owned_by": "Pertence a {{name}}",
       "owned_by_you": "Sua",
@@ -23327,7 +23326,8 @@
       "state_starting": "Iniciando",
       "state_stopped": "Parado",
       "state_stopping": "Parando",
-      "stop": "Parar"
+      "stop": "Parar",
+      "only_you": "Só você"
     },
     "crews": {
       "empty_body": "Uma Crew é o seu próprio agente, rodando neste servidor. Crie uma para começar.",
@@ -23343,10 +23343,10 @@
       "no_profiles": "Ainda não há perfil de sandbox, então não é possível criar Crews. Um administrador adiciona um em Configurações.",
       "stat_running": "Em execução",
       "stat_shared": "Compartilhados com você",
-      "stat_team": "Crews de equipe",
       "stat_total": "Crews",
       "subtitle": "Suas Crews e as Crews compartilhadas com você.",
-      "title": "Crews"
+      "title": "Crews",
+      "stat_shared_by_you": "Compartilhadas por você"
     },
     "jsonSettings": {
       "body": "Esta seção ainda não tem um formulário aqui. Edite as configurações como JSON.",
@@ -23393,7 +23393,7 @@
     "limits": {
       "body": "Quanto cada pessoa pode usar.",
       "crews_per_member": "Crews por pessoa",
-      "crews_per_member_hint": "Conta as Crews de que a pessoa é proprietária, pessoais e de equipe."
+      "crews_per_member_hint": "Conta as Crews de que uma pessoa é proprietária."
     },
     "members": {
       "actions": "Ações para {{name}}",
@@ -23471,7 +23471,7 @@
       "api_key": "Chave de API do Kiro",
       "api_key_hint": "Guardada lacrada no servidor e nunca mais mostrada.",
       "body": "Com qual chave do Kiro uma Crew roda.",
-      "defaults_hint": "Com qual conta uma nova Crew de cada tipo roda, a menos que o proprietário escolha outra.",
+      "defaults_hint": "Com o que uma Crew nova roda, a menos que o proprietário escolha outra opção.",
       "defaults_title": "Padrões",
       "description": "Descrição",
       "description_hint": "Mostrada a quem escolhe com qual conta uma Crew roda.",
@@ -23482,15 +23482,15 @@
       "groups_hint": "Deixe vazio para oferecer a todos.",
       "id_hint": "Letras minúsculas, dígitos, '-' e '_'. Não pode mudar depois.",
       "key_missing": "Sem chave ainda",
-      "kinds": "Oferecida para",
-      "kinds_required": "Escolha pelo menos um tipo de Crew.",
       "kiro_key_set": "Chave do Kiro {{hint}}",
       "no_default": "Nada para escolher ainda",
       "other_env": "Também define {{names}}.",
-      "owner_hint": "Quais tipos de Crew podem rodar com a própria chave do Kiro do proprietário.",
+      "owner_hint": "Se uma Crew pode usar a própria chave do Kiro do proprietário. Depois de compartilhada, o trabalho dos colegas nela conta para essa chave.",
       "owner_title": "Chave do próprio proprietário",
       "remove_body": "As Crews que rodam com ela voltam ao padrão na próxima vez que iniciarem.",
-      "remove_title": "Remover {{name}}?"
+      "remove_title": "Remover {{name}}?",
+      "owner_allowed": "As Crews podem usar a própria chave do proprietário",
+      "default_new": "Crews novas"
     },
     "runners": {
       "add": "Adicionar runner",
@@ -23691,7 +23691,11 @@
       "people_with_access": "Pessoas com acesso",
       "remove": "Remover {{name}}",
       "search_placeholder": "Adicionar pessoas, e-mails ou grupos",
-      "title": "Compartilhar {{name}}"
+      "title": "Compartilhar {{name}}",
+      "warn_title": "Os agentes dos colegas podem usar os logins desta Crew",
+      "warn_body": "Todas as pessoas com quem você compartilha trabalham na mesma Crew, então os agentes delas podem acessar cada login listado aqui.",
+      "warn_confirm": "Entendo e quero compartilhar mesmo assim",
+      "warn_required": "Confirme o aviso acima para compartilhar esta Crew."
     },
     "signIn": {
       "aria": "Entrar",
@@ -23821,6 +23825,18 @@
       "role": "Função",
       "username": "Usuário",
       "username_hint": "Letras minúsculas, dígitos, '.', '_' e '-'."
+    },
+    "credential": {
+      "owner_kiro_key": "Sua chave de API do Kiro",
+      "kiro_sign_in": "Seu login no Kiro",
+      "limited_token": "Um login limitado do Claude Code",
+      "harness_key": "Uma chave de API de um ambiente de agente",
+      "harness_login": "Seu login no {{harness}}",
+      "git_credentials": "Credenciais do Git salvas",
+      "github_cli": "Seu login no GitHub CLI",
+      "ssh_keys": "Chaves privadas SSH",
+      "mcp_tokens": "Tokens de servidores MCP e conectores",
+      "other": "Outra credencial salva"
     }
   }
 }

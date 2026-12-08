@@ -25,7 +25,7 @@ import { HOSTED_OPEN_PATH, openHostedCrew } from '../hooks/useHostedCrews'
 import { renderWithProviders } from '../test/helpers'
 
 const row = (over: Partial<HostedCrew>): HostedCrew => ({
-  id: 'c-1', name: 'Design reviews', kind: 'team', role: 'owner', state: 'running',
+  id: 'c-1', name: 'Design reviews', shared: true, role: 'owner', state: 'running',
   connected: true, current: false, ...over,
 })
 
@@ -36,14 +36,14 @@ function hostedList(current: HostedCrew, others: HostedCrew[], portalUrl: string
 
 const hostedAnswer: AcpBackendsAnswer = {
   backends: [],
-  hosted: { server_name: 'Acme Crews', kind: 'team', service_account: false, may_sign_in: true },
+  hosted: { server_name: 'Acme Crews', service_account: false, may_sign_in: true },
 }
 
 const server = (over: Partial<PrivateServerCrews> = {}): PrivateServerCrews => ({
   id: 'srv-1', name: 'Acme Crews', url: 'https://crews.acme.example', status: 'OK',
   crews: [
-    { id: 'c-1', endpointId: 'e-1', name: 'Design reviews', kind: 'team', access: 'teammate', ownerName: 'Ada Lovelace', state: 'running', connected: true, lastActivityAt: null },
-    { id: 'c-3', endpointId: 'e-3', name: 'Research notebook', kind: 'personal', access: 'owner', ownerName: 'Grace Hopper', state: 'stopped', connected: false, lastActivityAt: null },
+    { id: 'c-1', endpointId: 'e-1', name: 'Design reviews', shared: true, access: 'teammate', ownerName: 'Ada Lovelace', state: 'running', connected: true, lastActivityAt: null },
+    { id: 'c-3', endpointId: 'e-3', name: 'Research notebook', shared: false, access: 'owner', ownerName: 'Grace Hopper', state: 'stopped', connected: false, lastActivityAt: null },
   ],
   ...over,
 })
@@ -111,34 +111,36 @@ describe('inside a hosted Crew', () => {
     mount({ hosted: true, list: hostedList(row({ role: 'owner' }), []) })
     const p = await pill()
     expect(p.getAttribute('data-kind')).toBe('hosted')
-    expect(p.getAttribute('aria-label')).toBe("You're in Design reviews, a Shared Crew on Acme Crews. You own it.")
+    expect(p.getAttribute('aria-label')).toBe("You're in Design reviews on Acme Crews. You own it.")
     expect(p.getAttribute('aria-haspopup')).toBe('menu')
     expect(within(p).getByText('Design reviews')).toBeTruthy()
     expect(within(p).getByTestId('crew-pill-server').textContent).toBe('Acme Crews')
     expect(within(p).getByTestId('crew-pill-role').textContent).toBe('Owner')
-    expect(within(p).getByTestId('crew-pill-glyph').getAttribute('data-kind')).toBe('team')
+    expect(within(p).getByTestId('crew-pill-glyph').getAttribute('data-kind')).toBe('shared')
   })
 
-  it("names a teammate's role and who shared it, and marks a personal Crew with its lock", async () => {
+  it("names a teammate's role and who shared it, and marks a Crew nobody shares as one person's", async () => {
     mount({ hosted: true, list: hostedList(row({ role: 'teammate', ownerName: 'Ada Lovelace' }), []) })
     const p = await pill()
-    expect(p.getAttribute('aria-label')).toBe("You're in Design reviews, a Shared Crew on Acme Crews. Ada Lovelace shared it with you.")
+    expect(p.getAttribute('aria-label')).toBe("You're in Design reviews on Acme Crews. Ada Lovelace shared it with you.")
     expect(within(p).getByTestId('crew-pill-role').textContent).toBe('Teammate')
     cleanup()
     vi.restoreAllMocks()
-    mount({ hosted: true, list: hostedList(row({ id: 'c-2', name: "Ada's notebook", kind: 'personal' }), []) })
+    mount({ hosted: true, list: hostedList(row({ id: 'c-2', name: "Ada's notebook", shared: false }), []) })
     const q = await pill()
-    expect(q.getAttribute('aria-label')).toBe("You're in Ada's notebook, a Private Crew on Acme Crews. You own it.")
-    expect(within(q).getByTestId('crew-pill-glyph').getAttribute('data-kind')).toBe('personal')
+    expect(q.getAttribute('aria-label')).toBe("You're in Ada's notebook on Acme Crews. You own it.")
+    // Every Crew can be shared: the role says what the person is, never a kind.
+    expect(within(q).getByTestId('crew-pill-role').textContent).toBe('Owner')
+    expect(within(q).getByTestId('crew-pill-glyph').getAttribute('data-kind')).toBe('unshared')
   })
 
   it("lists the person's Crews on the server, this one checked, with their states and owners", async () => {
     mount({
       hosted: true,
       list: hostedList(row({ role: 'teammate', ownerName: 'Ada Lovelace' }), [
-        row({ id: 'c-3', name: 'Research notebook', kind: 'personal', state: 'stopped', connected: false }),
+        row({ id: 'c-3', name: 'Research notebook', shared: false, state: 'stopped', connected: false }),
         row({ id: 'c-4', name: 'Launch room', role: 'owner', state: 'running' }),
-        row({ id: 'c-5', name: 'Old box', kind: 'personal', state: 'stopping', connected: false }),
+        row({ id: 'c-5', name: 'Old box', shared: false, state: 'stopping', connected: false }),
       ]),
     })
     const u = userEvent.setup()
@@ -149,9 +151,11 @@ describe('inside a hosted Crew', () => {
     expect(within(group).getByText('Your Crews on Acme Crews')).toBeTruthy()
     const rows = within(group).getAllByTestId('hosted-crew-row')
     const text = (id: string) => rows.find(r => r.getAttribute('data-crew') === id)!.textContent
-    expect(text('c-3')).toContain('Private · Stopped · Starts when you open it')
-    expect(text('c-4')).toContain('Shared · Running · Owner')
-    expect(text('c-1')).toContain('Shared by Ada Lovelace')
+    expect(text('c-3')).toContain('Owner · Stopped · Starts when you open it')
+    expect(text('c-4')).toContain('Owner · Running')
+    expect(text('c-1')).toContain('Shared by Ada Lovelace · Running')
+    // No row names a kind of Crew.
+    for (const r of rows) expect(r.textContent).not.toMatch(/Private|Shared ·/)
     const current = rows.find(r => r.getAttribute('data-crew') === 'c-1')!
     expect(current.getAttribute('role')).toBe('menuitemradio')
     expect(current.getAttribute('aria-checked')).toBe('true')
@@ -173,7 +177,7 @@ describe('inside a hosted Crew', () => {
       expect(new URL(this.action).pathname).toBe(HOSTED_OPEN_PATH)
       expect([...new FormData(this).entries()]).toEqual([['crew', 'c-3']])
     })
-    mount({ hosted: true, list: hostedList(row({}), [row({ id: 'c-3', name: 'Research notebook', kind: 'personal', state: 'stopped' })]) })
+    mount({ hosted: true, list: hostedList(row({}), [row({ id: 'c-3', name: 'Research notebook', shared: false, state: 'stopped' })]) })
     const u = userEvent.setup()
     await u.click(await pill())
     await u.click(await screen.findByRole('menuitem', { name: 'Open Research notebook' }))
@@ -230,9 +234,8 @@ describe("on this computer's Crew with private servers", () => {
     expect(within(groups[0]).getByText('Acme Crews')).toBeTruthy()
     const rows = within(groups[0]).getAllByTestId('private-crew-pill-row')
     expect(rows.map(r => r.getAttribute('data-crew'))).toEqual(['c-1', 'c-3'])
-    expect(rows[0].textContent).toContain('Shared · Running · Shared by Ada Lovelace')
-    expect(rows[1].textContent).toContain('Private · Stopped · Starts when you open it')
-    expect(rows[1].textContent).not.toContain('Owner')
+    expect(rows[0].textContent).toContain('Shared by Ada Lovelace · Running')
+    expect(rows[1].textContent).toContain('Owner · Stopped · Starts when you open it')
     expect(within(groups[1]).getByText('You have no Crews on Lab Crews yet.')).toBeTruthy()
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     await u.click(within(groups[0]).getByTestId('private-server-pill-all'))
@@ -348,17 +351,17 @@ describe('openHostedCrew', () => {
   })
 })
 
-describe("a person's own team Crew on a private server", () => {
-  it('reads Owner after its state, as the hosted menu does', async () => {
+describe("a person's own Crew on a private server", () => {
+  it('reads Owner before its state, as the hosted menu does', async () => {
     mount({
       hosted: false,
       servers: [server({ crews: [
-        { id: 'c-5', endpointId: 'e-5', name: 'Docs team', kind: 'team', access: 'owner', ownerName: 'Grace Hopper', state: 'running', connected: true, lastActivityAt: null },
+        { id: 'c-5', endpointId: 'e-5', name: 'Docs team', shared: true, access: 'owner', ownerName: 'Grace Hopper', state: 'running', connected: true, lastActivityAt: null },
       ] })],
     })
     const u = userEvent.setup()
     await u.click(await pill())
     const menu = await screen.findByTestId('crew-pill-menu')
-    expect(within(menu).getByTestId('private-crew-pill-row').textContent).toContain('Shared · Running · Owner')
+    expect(within(menu).getByTestId('private-crew-pill-row').textContent).toContain('Owner · Running')
   })
 })

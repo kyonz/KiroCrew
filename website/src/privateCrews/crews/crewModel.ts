@@ -26,8 +26,14 @@ export function sharedWithViewer(crew: Pick<Crew, 'access' | 'shared_with_you'>)
   return crew.access === 'teammate' || Boolean(crew.shared_with_you)
 }
 
+/** Whether `crew` is shared at all: with its viewer, or (its owner's or an
+ *  admin's view) with anyone. Every Crew can be shared; this says whether it is. */
+export function isShared(crew: Pick<Crew, 'access' | 'shared_with_you' | 'share_count'>): boolean {
+  return sharedWithViewer(crew) || (crew.share_count ?? 0) > 0
+}
+
 /** What the viewer's `access` lets them do with `crew`. */
-export function crewPermissions(crew: Pick<Crew, 'access' | 'kind' | 'can_open'>): CrewPermissions {
+export function crewPermissions(crew: Pick<Crew, 'access' | 'can_open'>): CrewPermissions {
   const access = crew.access
   const manage = access === 'owner' || access === 'admin'
   return {
@@ -35,7 +41,7 @@ export function crewPermissions(crew: Pick<Crew, 'access' | 'kind' | 'can_open'>
     open: crew.can_open ?? Boolean(access),
     start: Boolean(access),
     stop: manage,
-    share: manage && crew.kind === 'team',
+    share: manage,
     rename: manage,
     runAs: manage,
     delete: manage,

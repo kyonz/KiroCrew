@@ -12,8 +12,8 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, Crew, CrewKind, Directory, KiroKey, LocalAccount, Me, Member, PasswordLink,
-  Profile, RegistrationToken, RunAsChoices, RunAsKind, Runner, ServerInfo, SettingsDoc, SettingsList, SettingsView,
+  ApiToken, AuditEntry, Crew, CrewCredentials, Directory, KiroKey, LocalAccount, Me, Member, PasswordLink,
+  Profile, RegistrationToken, RunAsChoices, Runner, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, Share,
 } from './types'
 
@@ -22,11 +22,14 @@ const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 export class PortalApiError extends Error {
   readonly status: number
   readonly code: string
-  constructor(status: number, code: string, message: string) {
+  /** The error object's other fields, such as the credentials a refused share lists. */
+  readonly detail: Record<string, unknown>
+  constructor(status: number, code: string, message: string, detail: Record<string, unknown> = {}) {
     super(message || code)
     this.name = 'PortalApiError'
     this.status = status
     this.code = code
+    this.detail = detail
   }
 }
 
@@ -88,12 +91,12 @@ export class PrivateCrewsApi {
       try { payload = JSON.parse(text) } catch { payload = null }
     }
     if (!response.ok) {
-      const error = (payload as { error?: { code?: string; message?: string } } | null)?.error ?? {}
+      const error = (payload as { error?: { code?: string; message?: string } & Record<string, unknown> } | null)?.error ?? {}
       if (response.status === 401) {
         this.csrf = ''
         for (const listener of this.unauthorizedListeners) listener()
       }
-      throw new PortalApiError(response.status, error.code || `http_${response.status}`, error.message || '')
+      throw new PortalApiError(response.status, error.code || `http_${response.status}`, error.message || '', error)
     }
     return (payload ?? {}) as T
   }
@@ -153,7 +156,7 @@ export class PrivateCrewsApi {
   // -- Crews ----------------------------------------------------------------
   listCrews = async () => (await this.request<{ crews?: Crew[] }>('GET', '/api/v1/crews')).crews ?? []
   getCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('GET', `/api/v1/crews/${enc(id)}`))
-  createCrew = async (body: { name: string; kind: CrewKind; profile_id?: string; run_as?: string }) =>
+  createCrew = async (body: { name: string; profile_id?: string; run_as?: string }) =>
     unwrap(await this.request<{ crew?: Crew } & Crew>('POST', '/api/v1/crews', { body }))
   renameCrew = async (id: string, name: string) =>
     unwrap(await this.request<{ crew?: Crew } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { name } }))
@@ -170,8 +173,16 @@ export class PrivateCrewsApi {
     this.request<{ url: string; expires_in: number; crew?: Crew }>('POST', `/api/v1/crews/${enc(id)}/open`, { body: path ? { path } : {} })
 
   listShares = async (crewId: string) => (await this.request<{ shares?: Share[] }>('GET', `/api/v1/crews/${enc(crewId)}/shares`)).shares ?? []
-  addShare = (crewId: string, grantee: { member_id: string } | { email: string } | { group: string }) =>
-    this.request<{ share?: Share }>('POST', `/api/v1/crews/${enc(crewId)}/shares`, { body: grantee })
+  /** A Crew holding its owner's own credentials is shared only with `confirmCredentials`;
+   *  without it the server answers 409 `personal_credentials_unconfirmed` listing them. */
+  addShare = (crewId: string, grantee: { member_id: string } | { email: string } | { group: string }, confirmCredentials = false) =>
+    this.request<{ share?: Share }>('POST', `/api/v1/crews/${enc(crewId)}/shares`, {
+      body: confirmCredentials ? { ...grantee, confirm_personal_credentials: true } : grantee,
+    })
+  crewCredentials = async (crewId: string): Promise<CrewCredentials> => {
+    const answer = await this.request<Partial<CrewCredentials>>('GET', `/api/v1/crews/${enc(crewId)}/credentials`)
+    return { credentials: answer.credentials ?? [], reported_at: answer.reported_at ?? null }
+  }
   removeShare = (crewId: string, shareId: string) => this.request<void>('DELETE', `/api/v1/crews/${enc(crewId)}/shares/${enc(shareId)}`)
   directory = async (q: string, signal?: AbortSignal): Promise<Directory> => {
     const answer = await this.request<Partial<Directory>>('GET', '/api/v1/directory', { query: { q }, signal })
@@ -183,12 +194,9 @@ export class PrivateCrewsApi {
   }
   runAsChoices = async (): Promise<RunAsChoices> => {
     const answer = await this.request<Partial<RunAsChoices>>('GET', '/api/v1/run-as')
-    const kinds: RunAsChoices['kinds'] = {}
-    for (const [kind, entry] of Object.entries(answer.kinds ?? {}) as [CrewKind, RunAsKind | undefined][]) {
-      if (entry) kinds[kind] = { ...entry, choices: (entry.choices ?? []).map(c => ({ ...c, harnesses: c.harnesses ?? [] })) }
-    }
     return {
-      kinds,
+      default: answer.default ?? '',
+      choices: (answer.choices ?? []).map(c => ({ ...c, harnesses: c.harnesses ?? [] })),
       kiro_key: answer.kiro_key ?? { set: false, hint: null, updated_at: null },
       harness_credentials: answer.harness_credentials ?? [],
     }

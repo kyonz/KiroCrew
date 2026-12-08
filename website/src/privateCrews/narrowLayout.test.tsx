@@ -35,7 +35,7 @@ const ADA = { id: 'm1', email: 'ada@example.com', name: 'Ada Lovelace', role: 'a
 
 function crew(overrides: Partial<Crew>): Crew {
   return {
-    id: 'c1', endpoint_id: 'e1', name: 'Docs team', kind: 'team', owner_id: 'm1',
+    id: 'c1', endpoint_id: 'e1', name: 'Docs team', owner_id: 'm1',
     owner: { id: 'm1', name: 'Ada Lovelace', email: 'ada@example.com' }, profile_id: 'default',
     run_as: 'owner', run_as_label: '', desired: 'stopped', state: 'stopped', state_detail: '',
     connected: false, url: '', access: 'owner', can_open: true, share_count: 1,

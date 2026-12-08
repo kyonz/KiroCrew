@@ -23,3 +23,13 @@ export function privateCrewState(crew: Pick<PrivateServerCrew, 'state' | 'connec
     default: return { label: i18nT('privateCrews.crew.state_stopped'), variant: 'muted', face: 'idle' }
   }
 }
+
+/** The person's role in a private server's Crew, for its row: Owner, "Shared by
+ *  <owner>" (Teammate when the server named nobody), or nothing for an admin's view. */
+export function privateCrewRole(crew: Pick<PrivateServerCrew, 'access' | 'ownerName'>): string {
+  if (crew.access === 'owner') return i18nT('components.hostedCrews.role_owner')
+  if (crew.access !== 'teammate') return ''
+  return crew.ownerName
+    ? i18nT('components.privateServers.shared_by', { name: crew.ownerName })
+    : i18nT('components.hostedCrews.role_teammate')
+}

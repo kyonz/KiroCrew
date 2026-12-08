@@ -157,8 +157,8 @@ describe('PrivateServersSection: remote Crews', () => {
   const crews: PrivateServerCrews[] = [
     {
       id: serverA.id, name: serverA.name, url: URL_A, status: 'OK', crews: [
-        { id: 'c-aaaaaaaaaaaaaaaaaaaa', endpointId: 'ep-1', name: 'Platform team', kind: 'team', access: 'teammate', ownerName: 'Grace', state: 'running', connected: true, lastActivityAt: null },
-        { id: 'c-bbbbbbbbbbbbbbbbbbbb', endpointId: 'ep-2', name: 'My sandbox', kind: 'personal', access: 'owner', ownerName: 'Ada', state: 'stopped', connected: false, lastActivityAt: null },
+        { id: 'c-aaaaaaaaaaaaaaaaaaaa', endpointId: 'ep-1', name: 'Platform team', shared: true, access: 'teammate', ownerName: 'Grace', state: 'running', connected: true, lastActivityAt: null },
+        { id: 'c-bbbbbbbbbbbbbbbbbbbb', endpointId: 'ep-2', name: 'My sandbox', shared: false, access: 'owner', ownerName: 'Ada', state: 'stopped', connected: false, lastActivityAt: null },
       ],
     },
     { id: signedOut.id, name: signedOut.name, url: signedOut.url, status: 'SIGNED_OUT', crews: [] },

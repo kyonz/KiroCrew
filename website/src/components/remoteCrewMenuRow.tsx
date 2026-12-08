@@ -1,10 +1,12 @@
 /**
  * One Crew row in the Crew switcher's "Remote Crews" list: a live dot, the name,
- * and a second line reading "<type> · <status>", the type Shared (group icon) or
- * Private (lock icon). The relay's rows (`TeamCrewsGroup`), a hosted Crew's own
- * server's rows (`HostedCrewsGroup`) and a connected private server's rows
- * (`PrivateServerCrewsGroup`) all draw it, so the same Crew reads the same in
- * each list. What a row does when chosen, and the mark at its end, are the
+ * and a second line reading "<type> · <status>" on the relay's rows, the type
+ * Shared (group icon) or Private (lock icon), or just the status on a Private
+ * Shared Crews server's rows, where every Crew can be shared and the status
+ * names the person's role instead. The relay's rows (`TeamCrewsGroup`), a hosted
+ * Crew's own server's rows (`HostedCrewsGroup`) and a connected private server's
+ * rows (`PrivateServerCrewsGroup`) all draw it, so the same Crew reads the same
+ * in each list. What a row does when chosen, and the mark at its end, are the
  * caller's.
  */
 import type { ComponentProps, ReactNode } from 'react'
@@ -32,8 +34,9 @@ export function RemoteCrewMenuRow({
   ...item
 }: Omit<ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   name: string
-  /** `TEAM`, `PERSONAL` (either case), or a type this build does not know. */
-  kind: string
+  /** The relay's `TEAM`, `PERSONAL` (either case), or a type this build does not
+   *  know. Left out on a private server's row, which has no type. */
+  kind?: string
   /** The second line's words after the type. */
   status: string
   statusId?: string
@@ -44,7 +47,7 @@ export function RemoteCrewMenuRow({
   /** At the row's end: a check on the current Crew, or a state word. */
   end?: ReactNode
 }) {
-  const type = crewTypeOf(kind)
+  const type = kind ? crewTypeOf(kind) : null
   return (
     <div className="flex items-center">
       <DropdownMenuItem className="flex-1 min-w-0" {...item}>
@@ -58,8 +61,8 @@ export function RemoteCrewMenuRow({
             {nameMark}
           </span>
           <span id={statusId} className="truncate text-[12px] text-muted">
-            {type.Icon && <type.Icon className="lucide-inline mr-1" aria-hidden data-testid="relay-crew-type-icon" data-type={type.key} />}
-            {type.label} · {status}
+            {type?.Icon && <type.Icon className="lucide-inline mr-1" aria-hidden data-testid="relay-crew-type-icon" data-type={type.key} />}
+            {type ? `${type.label} · ${status}` : status}
           </span>
         </span>
         {end}

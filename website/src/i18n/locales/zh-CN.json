@@ -3846,9 +3846,9 @@
       "all_crews": "{{server}} 上的所有 Crew",
       "role_owner": "所有者",
       "role_teammate": "团队成员",
-      "you_are_in": "你正在 {{server}} 上的 Crew {{name}}（{{type}}）中。",
       "you_own_it": "它归你所有。",
-      "shared_with_you_by": "{{name}} 与你共享了它。"
+      "shared_with_you_by": "{{name}} 与你共享了它。",
+      "you_are_in_on": "你正在 {{server}} 上的 {{name}} 中。"
     },
     "crewPill": {
       "this_crew": "此 Crew",
@@ -8249,7 +8249,11 @@
       "refusal_crew_gone": "你已无法使用该 Crew。",
       "refusal_generic": "与服务器通信时出错。请重试。",
       "create_on": "在 {{name}} 上创建一个",
-      "starts_when_opened": "打开时启动"
+      "starts_when_opened": "打开时启动",
+      "shared_by_you": "你已共享"
+    },
+    "hostedSharedSignIn": {
+      "note": "共享此 Crew 后，对方也会在其中工作，因此他们的智能体可以使用你在这里登录用的凭据。"
     }
   },
   "hooks": {
@@ -12625,9 +12629,9 @@
         "missing_agent_summary": "找不到某个代理？",
         "hosted_unavailable": "在此托管 Crew 中不可用",
         "hosted_line_local_browser_only": "在此托管 Crew 中不可用：{{name}} 只能通过 Crew 所在机器上的浏览器登录，而使用此 Crew 的人都无法访问那台机器。",
-        "hosted_line_no_terminal": "在此托管 Crew 中不可用：{{name}} 需要在终端中登录，而此 Crew 没有你可以打开的终端。个人 Crew 提供终端。",
+        "hosted_line_no_terminal": "在此托管 Crew 上不可用：{{name}} 需要从终端登录，而此 Crew 的终端已关闭。其所有者可以在设置中打开它。",
         "hosted_line_server_managed": "在此托管 Crew 中不可用：服务器管理此 Crew 的 Kiro 账号，且未提供 {{name}} 可用的密钥。",
-        "hosted_line_needs_service_account": "在此托管 Crew 中不可用：团队 Crew 永远不会获得其所有者本人的 {{name}} 登录。管理员可以为某个服务账户添加{{credential}}，然后所有者可以把此 Crew 切换到该账户。",
+        "hosted_line_needs_service_account": "在此托管 Crew 上不可用：{{name}} 在这里只能使用服务器提供的密钥运行。管理员可以将 {{credential}} 添加到服务账号，所有者随后可以把此 Crew 移到该账号上。",
         "hosted_line_service_account_lacks_key": "在此托管 Crew 中不可用：此 Crew 运行所用的服务账户没有 {{name}} 可用的密钥。管理员可以为该账户添加{{credential}}。",
         "hosted_line_generic": "在此托管 Crew 中不可用：无法在你的浏览器中完成登录。",
         "server_credential_anthropic": "Anthropic API 密钥",
@@ -13062,11 +13066,11 @@
         "signed_in_now": "已登录。新的聊天将使用受限登录。",
         "signed_out_now": "已在此 Crew 中退出登录。如果希望令牌在所有地方失效，请在 claude.ai 撤销它。",
         "start": "使用 Claude 登录",
-        "team_confirm": "我已了解，并希望队友使用我的令牌工作",
-        "team_warning": "这是一个团队 Crew。每位队友的聊天都会使用此令牌运行 {{name}}，因此队友的智能体可以读取它。它只用你的 Claude 订阅运行模型（不含连接器、Remote Control 和 claude.ai 数据），除非你撤销，否则有效期为一年。队友运行的一切都会计入你的套餐用量。",
         "teammate_signed_in": "此 Crew 的所有者已使用受限登录登录 {{name}}。只有所有者可以更改。",
         "teammate_signed_out": "{{name}} 尚未登录。只有此 Crew 的所有者可以登录。",
-        "title": "受限登录"
+        "title": "受限登录",
+        "shared_confirm": "我已了解，并希望共享 Crew 中的队友使用我的令牌工作",
+        "shared_warning": "共享此 Crew 后，每位成员都会用此令牌运行 {{name}}，因此队友智能体可以读取它。它只用你的 Claude 订阅运行模型（无连接器、无 Remote Control、无 claude.ai 数据），除非你撤销，否则有效期为一年，队友运行的一切都算在你名下。"
       }
     },
     "developerPage": {
@@ -22266,15 +22270,13 @@
     "create": {
       "created": "{{name}} 已可以启动",
       "failed": "无法创建 Crew。",
-      "kind": "类型",
-      "kind_personal_hint": "只有你能打开它。",
-      "kind_team_hint": "你可以与成员和群组共享它。",
       "name": "名称",
       "name_placeholder": "发布助手",
       "sandbox": "沙箱",
       "sandbox_hint": "Crew 启动时使用的沙箱配置。",
       "submit": "创建 Crew",
-      "title": "新建 Crew"
+      "title": "新建 Crew",
+      "private_until_shared": "在你共享之前，只有你能打开它。"
     },
     "crew": {
       "access_admin": "管理员访问",
@@ -22287,10 +22289,7 @@
       "delete_body": "它的沙箱、文件和历史记录将对所有共享对象删除。此操作无法撤销。",
       "delete_title": "删除 {{name}}？",
       "deleted": "{{name}} 已删除",
-      "kind_personal": "个人",
-      "kind_team": "团队",
       "never_active": "尚未使用",
-      "not_shared": "尚未共享",
       "open": "未关闭",
       "owned_by": "所有者：{{name}}",
       "owned_by_you": "你的",
@@ -22317,7 +22316,8 @@
       "state_starting": "启动中",
       "state_stopped": "已停止",
       "state_stopping": "正在停止",
-      "stop": "停止"
+      "stop": "停止",
+      "only_you": "仅你自己"
     },
     "crews": {
       "empty_body": "Crew 是你自己的智能体，运行在这台服务器上。创建一个即可开始。",
@@ -22333,10 +22333,10 @@
       "no_profiles": "尚未设置沙箱配置，因此无法创建新的 Crew。管理员可在“设置”中添加。",
       "stat_running": "运行中",
       "stat_shared": "与你共享",
-      "stat_team": "团队 Crew",
       "stat_total": "Crew",
       "subtitle": "你的 Crew，以及与你共享的 Crew。",
-      "title": "Crew"
+      "title": "Crew",
+      "stat_shared_by_you": "你共享的"
     },
     "jsonSettings": {
       "body": "此部分在这里还没有表单。请以 JSON 编辑它的设置。",
@@ -22383,7 +22383,7 @@
     "limits": {
       "body": "每个人可以使用多少。",
       "crews_per_member": "每人 Crew 数量",
-      "crews_per_member_hint": "统计一个人拥有的 Crew，包括个人和团队 Crew。"
+      "crews_per_member_hint": "统计一个人拥有的 Crew 数量。"
     },
     "members": {
       "actions": "{{name}} 的操作",
@@ -22461,7 +22461,7 @@
       "api_key": "Kiro API 密钥",
       "api_key_hint": "在服务器上加密保存，不会再次显示。",
       "body": "Crew 使用谁的 Kiro 密钥运行。",
-      "defaults_hint": "除非所有者另选，每种 Crew 新建后的运行身份。",
+      "defaults_hint": "新建 Crew 的默认运行身份，除非其所有者另行选择。",
       "defaults_title": "默认值",
       "description": "描述",
       "description_hint": "显示给为 Crew 选择运行身份的人。",
@@ -22472,15 +22472,15 @@
       "groups_hint": "留空则对所有人提供。",
       "id_hint": "小写字母、数字、'-' 和 '_'。之后不能更改。",
       "key_missing": "尚无密钥",
-      "kinds": "适用于",
-      "kinds_required": "请至少选择一种 Crew。",
       "kiro_key_set": "Kiro 密钥 {{hint}}",
       "no_default": "暂无可选项",
       "other_env": "同时设置 {{names}}。",
-      "owner_hint": "哪些种类的 Crew 可以使用其所有者自己的 Kiro 密钥运行。",
+      "owner_hint": "Crew 是否可以使用其所有者自己的 Kiro 密钥运行。共享之后，队友在其中的工作也计入该密钥。",
       "owner_title": "所有者自己的密钥",
       "remove_body": "以它运行的 Crew 下次启动时会回退到默认值。",
-      "remove_title": "移除 {{name}}？"
+      "remove_title": "移除 {{name}}？",
+      "owner_allowed": "Crew 可以使用其所有者自己的密钥运行",
+      "default_new": "新建 Crew"
     },
     "runners": {
       "add": "添加运行器",
@@ -22681,7 +22681,11 @@
       "people_with_access": "有访问权限的人",
       "remove": "移除 {{name}}",
       "search_placeholder": "添加成员、邮箱或群组",
-      "title": "共享 {{name}}"
+      "title": "共享 {{name}}",
+      "warn_title": "队友的智能体可以使用此 Crew 的登录凭据",
+      "warn_body": "共享后，每个人都在同一个 Crew 中工作，因此他们的智能体可以使用这里列出的每一项登录凭据。",
+      "warn_confirm": "我已了解，仍要共享",
+      "warn_required": "请先确认上方的警告，才能共享此 Crew。"
     },
     "signIn": {
       "aria": "登录",
@@ -22811,6 +22815,18 @@
       "role": "角色",
       "username": "用户名",
       "username_hint": "小写字母、数字、'.'、'_' 和 '-'。"
+    },
+    "credential": {
+      "owner_kiro_key": "你的 Kiro API 密钥",
+      "kiro_sign_in": "你的 Kiro 登录",
+      "limited_token": "受限的 Claude Code 登录",
+      "harness_key": "智能体运行框架的 API 密钥",
+      "harness_login": "你的 {{harness}} 登录",
+      "git_credentials": "已保存的 Git 凭据",
+      "github_cli": "你的 GitHub CLI 登录",
+      "ssh_keys": "SSH 私钥",
+      "mcp_tokens": "MCP 服务器和连接器令牌",
+      "other": "其他已保存的凭据"
     }
   }
 }

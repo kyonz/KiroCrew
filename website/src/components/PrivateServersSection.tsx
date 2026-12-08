@@ -1,7 +1,7 @@
 /**
  * PrivateServersSection: Settings → Remote Crew's "Private servers", the Private
  * Shared Crews servers this gateway connected to, each with the Crews it lists
- * for the person (theirs and the team Crews shared with them), labelled with the
+ * for the person (theirs and the Crews shared with them), labelled with the
  * server's name.
  *
  * Rows are the Shared with me card's own (`CrewOpenRow`), so a private Crew reads
@@ -71,6 +71,7 @@ function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: Pr
   const state = privateCrewState(crew)
   const details = [
     crew.access === 'teammate' && crew.ownerName ? t('components.privateServers.shared_by', { name: crew.ownerName }) : '',
+    crew.access === 'owner' && crew.shared ? t('components.privateServers.shared_by_you') : '',
     // The server starts a stopped Crew when it is opened, so the row says so.
     crew.state === 'stopped' || !crew.state ? t('components.privateServers.starts_when_opened') : '',
   ].filter(Boolean)
@@ -85,7 +86,7 @@ function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: Pr
       statusText={state.label}
       status={<Badge variant={state.variant} className="text-[12px] px-1.5 py-0" data-testid="private-crew-state">{state.label}</Badge>}
       mark={<PrivateCrewMark crew={crew} face={state.face} />}
-      typeLabel={crew.kind === 'team' ? t('components.relayCrews.type_team') : t('components.relayCrews.type_personal')}
+      typeLabel={crew.access === 'owner' ? t('components.hostedCrews.role_owner') : t('components.hostedCrews.role_teammate')}
       detail={details.length ? details.join(' \u00b7 ') : undefined}
       ownWindowMark
       onOpen={open}

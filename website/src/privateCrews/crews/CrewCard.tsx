@@ -16,7 +16,7 @@ import { emailInitials } from '../../lib/emailInitials'
 import { i18nT } from '../../i18n/t'
 import { ago, when } from '../time'
 import type { Crew, CrewState } from '../types'
-import { TRANSITIONAL, avatarState, crewAvatar, crewPermissions, isUp, sharedWithViewer } from './crewModel'
+import { TRANSITIONAL, avatarState, crewAvatar, crewPermissions, isShared, isUp, sharedWithViewer } from './crewModel'
 
 export type CrewAction = 'open' | 'start' | 'stop' | 'restart' | 'share' | 'rename' | 'run-as' | 'copy-link' | 'delete'
 
@@ -99,7 +99,6 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
   profileName?: string
 }) {
   const can = crewPermissions(crew)
-  const team = crew.kind === 'team'
   const ownerName = crew.owner ? crew.owner.name || crew.owner.email : ''
   const owner = crew.access === 'owner'
     ? i18nT('privateCrews.crew.owned_by_you')
@@ -128,9 +127,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
             <CrewStateBadge crew={crew} />
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
-            {team ? <Users className="lucide-inline shrink-0" aria-hidden="true" /> : <User className="lucide-inline shrink-0" aria-hidden="true" />}
-            <span className="shrink-0">{team ? i18nT('privateCrews.crew.kind_team') : i18nT('privateCrews.crew.kind_personal')}</span>
-            {owner && <span aria-hidden="true">·</span>}
+            {isShared(crew) ? <Users className="lucide-inline shrink-0" aria-hidden="true" /> : <User className="lucide-inline shrink-0" aria-hidden="true" />}
             {owner && <span className="truncate">{owner}</span>}
             {crew.access === 'admin' && !shared && <Badge variant="muted" className="shrink-0">{i18nT('privateCrews.crew.access_admin')}</Badge>}
           </div>
@@ -151,15 +148,13 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
           label={i18nT('privateCrews.crew.runs_as')}
           value={crew.run_as_label || i18nT('privateCrews.crew.runs_as_owner')}
         />
-        {team && (
-          <Fact
-            icon={<Share2 className="lucide-inline" aria-hidden="true" />}
-            label={i18nT('privateCrews.crew.sharing')}
-            value={shared
-              ? (ownerName ? i18nT('privateCrews.crew.shared_with_you_by', { name: ownerName }) : i18nT('privateCrews.crew.shared_with_you'))
-              : shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.not_shared')}
-          />
-        )}
+        <Fact
+          icon={<Share2 className="lucide-inline" aria-hidden="true" />}
+          label={i18nT('privateCrews.crew.sharing')}
+          value={shared
+            ? (ownerName ? i18nT('privateCrews.crew.shared_with_you_by', { name: ownerName }) : i18nT('privateCrews.crew.shared_with_you'))
+            : shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.only_you')}
+        />
         {crew.profile_id && (
           <Fact icon={<Server className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.sandbox')} value={profileName || crew.profile_id} />
         )}

@@ -5,7 +5,7 @@
  * for the person (theirs and the ones shared with them) and "All Crews on
  * <server>", the server portal's Crews page. Each row is the Remote Crews row
  * (`RemoteCrewMenuRow`): "<type> · <state>", then "Shared by <owner>" on a
- * Crew a teammate shared or "Owner" on the person's own team Crew, and "Starts
+ * Crew a teammate shared or "Owner" on the person's own Crew, and "Starts
  * when you open it" on a stopped one, the
  * state in the server portal's words. Choosing one opens it as Settings does
  * (`openPrivateCrew` over the gateway's `open`): a new tab in a browser, a
@@ -24,7 +24,7 @@ import { openPrivateCrew, privateServerRefusalText } from '../hooks/usePrivateSe
 import type { PrivateServerGroup } from '../hooks/useCrewContext'
 import { isElectron } from '../lib/electron'
 import { safeHttpUrl } from '../lib/safeUrl'
-import { privateCrewState } from './privateCrewState'
+import { privateCrewRole, privateCrewState } from './privateCrewState'
 import { RemoteCrewMenuRow } from './remoteCrewMenuRow'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from './ui/dropdown-menu'
 import ErrorNotice, { ErrorNoticeMenuItem } from './ErrorNotice'
@@ -40,10 +40,7 @@ function PrivateCrewItem({ server, crew, close }: { server: PrivateServer; crew:
   const [refusal, setRefusal] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
   const stopping = crew.state === 'stopping'
-  const status = [privateCrewState(crew).label]
-  if (crew.access === 'teammate' && crew.ownerName) status.push(t('components.privateServers.shared_by', { name: crew.ownerName }))
-  // A personal Crew is only ever its owner's, so only a team Crew says whose it is.
-  else if (crew.access === 'owner' && crew.kind === 'team') status.push(t('components.hostedCrews.role_owner'))
+  const status = [privateCrewRole(crew), privateCrewState(crew).label].filter(Boolean)
   if (crew.state === 'stopped' || !crew.state) status.push(t('components.privateServers.starts_when_opened'))
   const refusalId = `private-crew-refusal-${server.id}-${crew.id}`
   // Where it opens: a window of the app in the desktop app, a new tab in a browser.
@@ -69,7 +66,6 @@ function PrivateCrewItem({ server, crew, close }: { server: PrivateServer; crew:
           })
         }}
         name={crew.name}
-        kind={crew.kind}
         status={status.join(' · ')}
         online={crew.connected}
         end={

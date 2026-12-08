@@ -1,5 +1,5 @@
 /**
- * Crews: the person's own Crews, the team Crews shared with them, and (for an
+ * Crews: the person's own Crews, the Crews shared with them, and (for an
  * administrator) everyone else's, as the dashboard's Crews roster draws them.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -210,7 +210,7 @@ export function CrewsPage({ member }: { member: Member }) {
             stats={[
               { label: i18nT('privateCrews.crews.stat_total'), value: all.length },
               { label: i18nT('privateCrews.crews.stat_running'), value: running, tone: running ? 'ok' : undefined },
-              { label: i18nT('privateCrews.crews.stat_team'), value: all.filter(c => c.kind === 'team').length },
+              { label: i18nT('privateCrews.crews.stat_shared_by_you'), value: all.filter(c => c.access === 'owner' && (c.share_count ?? 0) > 0).length },
               { label: i18nT('privateCrews.crews.stat_shared'), value: all.filter(sharedWithViewer).length, accent: true },
             ]}
           />

@@ -18,7 +18,7 @@ import { safeHttpUrl } from '../lib/safeUrl'
 import { i18nT } from '../i18n/t'
 import { joinSentences } from '../i18n/format'
 import { privateCrewState } from './privateCrewState'
-import { RemoteCrewMenuRow, crewTypeOf } from './remoteCrewMenuRow'
+import { RemoteCrewMenuRow } from './remoteCrewMenuRow'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from './ui/dropdown-menu'
 
 /** The person's role in *crew*, in words. */
@@ -31,24 +31,22 @@ export function hostedRoleText(crew: Pick<HostedCrew, 'role'>): string {
 /** The sentence the pill's hint and accessible name carry. */
 export function hostedWhereText(list: HostedCrews): string {
   const crew = list.current
-  const type = crewTypeOf(crew.kind).label
   return joinSentences([
-    i18nT('components.hostedCrews.you_are_in', { name: crew.name, type, server: list.server.name }),
+    i18nT('components.hostedCrews.you_are_in_on', { name: crew.name, server: list.server.name }),
     crew.role === 'owner'
       ? i18nT('components.hostedCrews.you_own_it')
       : i18nT('components.hostedCrews.shared_with_you_by', { name: crew.ownerName || '' }),
   ])
 }
 
-/** What a row's second line says after the type: the state, and who shared it. */
+/** What a row's second line says: the person's role (and who shared it), then the state. */
 function rowStatus(crew: HostedCrew): string {
-  const parts = [privateCrewState(crew).label]
-  if (crew.role !== 'owner' && crew.ownerName) {
-    parts.push(i18nT('components.privateServers.shared_by', { name: crew.ownerName }))
-  } else if (crew.role === 'owner' && crew.kind === 'team') {
-    // A personal Crew is only ever its owner's, so only a team Crew says whose it is.
-    parts.push(hostedRoleText(crew))
-  }
+  const parts = [
+    crew.role !== 'owner' && crew.ownerName
+      ? i18nT('components.privateServers.shared_by', { name: crew.ownerName })
+      : hostedRoleText(crew),
+    privateCrewState(crew).label,
+  ]
   if (!crew.current && (crew.state === 'stopped' || !crew.state)) {
     parts.push(i18nT('components.privateServers.starts_when_opened'))
   }
@@ -80,7 +78,6 @@ export function HostedCrewsGroup({ list, close }: { list: HostedCrews; close: ()
             openHostedCrew(crew)
           }}
           name={crew.name}
-          kind={crew.kind}
           status={rowStatus(crew)}
           online={crew.connected}
           end={crew.current ? <Check className="lucide-inline shrink-0 text-accent" aria-hidden data-testid="hosted-crew-current" /> : undefined}

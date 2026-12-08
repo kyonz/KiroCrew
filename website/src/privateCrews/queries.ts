@@ -12,6 +12,7 @@ export const QK = {
   me: ['pcs', 'me'] as const,
   crews: ['pcs', 'crews'] as const,
   shares: (crewId: string) => ['pcs', 'shares', crewId] as const,
+  credentials: (crewId: string) => ['pcs', 'credentials', crewId] as const,
   profiles: ['pcs', 'profiles'] as const,
   runAs: ['pcs', 'run-as'] as const,
   kiroKey: ['pcs', 'kiro-key'] as const,
