@@ -204,6 +204,25 @@ describe('PrivateServersSection: remote Crews', () => {
     await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t'))
   })
 
+  it("opens a Crew inside the desktop app through its bridge, never the system browser", async () => {
+    listServers([serverA], crews.slice(0, 1))
+    server.use(http.post('*/api/private-servers/:id/open', () =>
+      HttpResponse.json({ url: 'https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t', via: 'link' })))
+    const bridgeOpen = vi.fn().mockResolvedValue({ ok: true })
+    ;(window as { privateCrewAPI?: unknown }).privateCrewAPI = { open: bridgeOpen }
+    // The desktop shell hands every window.open to the system browser.
+    const open = vi.spyOn(window, 'open')
+    try {
+      renderWithProviders(<PrivateServersSection />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Open Platform team' }))
+      await waitFor(() => expect(bridgeOpen).toHaveBeenCalledWith('https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t'))
+      expect(open).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('private-crew-refusal')).toBeNull()
+    } finally {
+      delete (window as { privateCrewAPI?: unknown }).privateCrewAPI
+    }
+  })
+
   it('closes the tab and says why when an open is refused', async () => {
     listServers([serverA], crews.slice(0, 1))
     server.use(http.post('*/api/private-servers/:id/open', () =>
