@@ -92,6 +92,11 @@ describe('Settings > Agent Harness on a hosted Crew', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Kiro CLI' }))
     const row = screen.getByRole('radio', { name: 'Kiro CLI' }).closest('label') as HTMLElement
     expect(within(row).getByTestId('agent-hosted-unavailable').textContent).toBe('Not available on this hosted Crew')
+    // The longest status a row carries wraps inside the row on a phone rather than
+    // running past its padding: the badge may wrap, and nothing above it holds it wide.
+    const badge = within(row).getByTestId('agent-hosted-unavailable')
+    expect(badge).toHaveClass('whitespace-normal', 'max-w-full')
+    for (let el = badge.parentElement; el && el !== row; el = el.parentElement) expect(el).toHaveClass('max-w-full')
     expect((await screen.findByTestId('agent-harness-hosted-unavailable')).textContent).toBe(
       'Not available on this hosted Crew: Kiro CLI signs in from a terminal, and this Crew has no Terminal you can open. A personal Crew offers one.',
     )

@@ -91,7 +91,9 @@ export function AgentPickerRow({
           {icon}
           <span className="truncate text-sm font-medium text-text-strong">{label}</span>
         </span>
-        <span className="ml-auto flex items-center">{status}</span>
+        {/* Never wider than the row: a status too long for one line wraps inside
+            the row's padding instead of running past it. */}
+        <span className="ml-auto flex min-w-0 max-w-full items-center">{status}</span>
       </label>
       {showDetail && (
         <div id={detailId} className="space-y-3 border-t border-accent/30 bg-card p-4" data-testid={detailTestId}>

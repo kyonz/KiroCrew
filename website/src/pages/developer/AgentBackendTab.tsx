@@ -1423,7 +1423,7 @@ export function AgentBackendTab() {
                 current: isCurrent,
                 describedBy: rowStatusId(value),
                 status: (
-                  <span className="flex shrink-0 items-center gap-2">
+                  <span className="flex min-w-0 max-w-full shrink-0 items-center gap-2">
                     {/* Which backend is IN USE, as a word and not a mark: with the
                         badge beside it, "Installed" would otherwise stand for two
                         facts at once -- able to run, and the one running. Only on
