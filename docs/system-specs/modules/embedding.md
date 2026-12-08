@@ -288,16 +288,24 @@ ids are a shared contract with the gateway (`GET /api/embed/catalog`, token
 `components`) and the SDK (`packages/kirocrew-embed/src/protocol.ts`);
 `embedProtocolParity.test.ts` holds the SDK copy equal.
 
-| id | route | tab strip |
-|---|---|---|
-| `chat` | `/embed/chat/:slug?` | yes |
-| `sessions` | `/embed/sessions` | yes |
-| `settings` | `/embed/settings` | yes |
-| `projects` | `/embed/projects` | no |
-| `channels` | `/embed/channels` | no |
+| id | route | tab strip | phone form below 768px |
+|---|---|---|---|
+| `chat` | `/embed/chat/:slug?` | yes | no |
+| `sessions` | `/embed/sessions` | yes | no |
+| `settings` | `/embed/settings` | yes | no |
+| `projects` | `/embed/projects` | no | yes |
+| `channels` | `/embed/channels` | no | yes |
 
 `projects` and `channels` render the same lazy pages the app pop-out window
 uses (`pages/corePopoutPages.tsx`), so there is one page per surface.
+
+The chat surfaces keep the desktop form in a frame of any width, as the IDE
+plugins' narrow side panels need (Enter sends, the full icon row shows).
+`projects` and `channels` lay a list beside a detail, which a narrow frame
+cannot hold, so they follow the frame's width into the phone form the dashboard
+uses on a phone: the list or the detail, one at a time.
+`embedFrameKeepsDesktopForm` is what `useIsMobile` and the `data-layout-form`
+mark read.
 
 ### The frame (`EmbedShell`)
 
