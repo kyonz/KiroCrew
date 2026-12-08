@@ -24,7 +24,6 @@ from private_crews_relay_helpers import (
     add_member,
     connected,
     raw_config,
-    relay_context,
     running_crew,
 )
 
@@ -105,9 +104,7 @@ class World:
 
     async def cookie(self, member: Any, crew: Any, embed: EmbedGrant | None = None) -> str:
         ticket = self.server.ctx.store.create_ticket(member.id, crew.id, "/", 60, embed)
-        status, headers, _ = await self.request(
-            "GET", crew, f"/_kiro/relay/redeem?ticket={ticket}"
-        )
+        status, headers, _ = await self.request("GET", crew, f"/_kiro/relay/redeem?ticket={ticket}")
         assert status == 303, status
         # The name=value pair; an embedded cookie's Partitioned is past it.
         return headers["Set-Cookie"].split(";", 1)[0].strip()
@@ -351,9 +348,7 @@ async def test_the_switcher_paths_never_reach_the_crew(world: World) -> None:
         status, _, _ = await world.open(cookie, world.team, world.ada_own.id)
         assert status == 200
         # The next frame the Crew gets is the ordinary request after them.
-        pending = asyncio.ensure_future(
-            world.request("GET", world.team, "/after", Cookie=cookie)
-        )
+        pending = asyncio.ensure_future(world.request("GET", world.team, "/after", Cookie=cookie))
         frame = await side.recv_type("request")
         assert frame["path"] == "/after"
         await side.send(

@@ -75,7 +75,9 @@ def _foreign(request: web.Request, ctx: ServerContext, crew: Crew, *, write: boo
 def _crews(ctx: ServerContext, member: Member, current: Crew) -> list[tuple[Crew, str]]:
     """The Crews *member* may open now, the one on screen always among them, each
     with its owner's name."""
-    crews = [crew for crew in ctx.store.crews_visible_to(member) if ctx.store.can_open(member, crew)]
+    crews = [
+        crew for crew in ctx.store.crews_visible_to(member) if ctx.store.can_open(member, crew)
+    ]
     if all(crew.id != current.id for crew in crews):
         crews.insert(0, current)
     named = []
@@ -85,7 +87,9 @@ def _crews(ctx: ServerContext, member: Member, current: Crew) -> list[tuple[Crew
     return named
 
 
-def _row(member: Member, crew: Crew, owner_name: str, current: Crew, connected: bool) -> dict[str, Any]:
+def _row(
+    member: Member, crew: Crew, owner_name: str, current: Crew, connected: bool
+) -> dict[str, Any]:
     mine = crew.owner_id == member.id
     row: dict[str, Any] = {
         "id": crew.id,
