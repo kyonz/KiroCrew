@@ -246,3 +246,13 @@ def test_codes_are_bounded() -> None:
 def test_config_refuses_a_plain_http_redirect_uri(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="connect.redirect_uris"):
         make_ctx(tmp_path, connect={"redirect_uris": ["http://console.example.com/cb"]})
+
+
+def test_the_code_shrinks_to_one_line_on_a_phone_instead_of_breaking_anywhere() -> None:
+    """A 14-character code broke mid-group on a 320px phone ("…-X" / "PBS")."""
+    from kiro_crew.private_crews.connect_page import STYLE
+
+    rule = STYLE.split(".code{", 1)[1].split("}", 1)[0]
+    assert "clamp(18px,6.4vw,26px)" in rule
+    assert "break-all" not in rule
+    assert "overflow-wrap:anywhere" in rule
