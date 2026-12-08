@@ -1287,6 +1287,25 @@ answer is upper case: a refusal the server answered with its own lower-case code
 is mapped (`invalid_grant` → `INVALID_CODE`, `not_found` → `CREW_NOT_FOUND`, any
 other upper-cased, such as `TOKEN_LIMIT`).
 
+**Where an opened Crew shows.** Every place the dashboard opens one of these
+Crews (Settings > Remote Crew's Open, the top bar's Crew pill) goes through
+`openPrivateCrew`. In a browser it is a new tab, as every Remote Crew opens
+there. In the desktop app it is a window of the app, never the system browser:
+the dashboard hands the open's URL to `privateCrewAPI.open`
+(`electron/private-crew-window.js`, `private-crew:open`, gated like
+`relay-crew:open` to the local dashboard). Main opens only an `https` link or a
+loopback `http` one, without credentials, and scopes the window to that link's
+Crew domain: the same scheme and port and a host one label under the link
+host's parent, which must hold a dot unless it is `localhost`. A top-level
+navigation or redirect inside that scope stays in the window, so a switch from
+the Crew's own pill (the relay's hand-off page) lands on the other Crew there;
+any other is refused. A window the page opens in scope opens another such
+window, and one on any other web address goes to the system browser (the
+portal's Crews page, a link in a chat). The page gets no preload, an in-memory
+session per Crew domain and no permission, so it holds no more than the system
+browser would; opening a Crew a window already shows focuses it. A shell
+without the bridge hands the link to the system browser as before.
+
 The client side is the gateway's (`kiro_crew.private_servers`, described in
 [remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with
 `GET /api/v1/crews` and opens one with `POST /api/v1/crews/{id}/open` or, for a

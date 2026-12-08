@@ -204,6 +204,7 @@
       "relay-crew-open.js",
       "relay-crew-client.js",
       "relay-crew-window.js",
+      "private-crew-window.js",
       "relay-crew-renewal.js",
       "relay-crew-handoff.js",
       "relay-crew-reachability.js",

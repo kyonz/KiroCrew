@@ -5,9 +5,10 @@
  * server's name.
  *
  * Rows are the Shared with me card's own (`CrewOpenRow`), so a private Crew reads
- * as a Kiro relay Crew does. An open asks the gateway for a URL and sends a new
- * tab there (`openInNewTab`): the relay viewer's origin on this computer, the
- * server's one-time link anywhere else.
+ * as a Kiro relay Crew does. An open asks the gateway for a URL and opens it
+ * (`openPrivateCrew`): the relay viewer's origin on this computer, the server's
+ * one-time link anywhere else, in a new tab in a browser and in a window of the
+ * app in the desktop app.
  *
  * Per server, a sign-in the server no longer accepts says so with *Connect
  * again*; an unreachable server keeps its row and says so; *Disconnect* revokes
@@ -19,7 +20,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Plus, RefreshCw, Unplug } from 'lucide-react'
 import { api, type PrivateServer, type PrivateServerCrew, type PrivateServerCrews } from '../api/client'
 import {
-  PRIVATE_SERVERS_KEY, PRIVATE_SERVER_CREWS_KEY, openInNewTab, privateServerErrorCode, privateServerRefusalText,
+  PRIVATE_SERVERS_KEY, PRIVATE_SERVER_CREWS_KEY, openPrivateCrew, privateServerErrorCode, privateServerRefusalText,
   usePrivateServerCrews, usePrivateServers,
 } from '../hooks/usePrivateServers'
 import { isEmbeddedPane } from '../lib/embedded'
@@ -62,7 +63,7 @@ function PrivateCrewRow({ server, crew }: { server: PrivateServerCrews; crew: Pr
   const open = () => {
     setRefusal(null)
     setOpening(true)
-    void openInNewTab(async () => (await api.privateServerOpen(server.id, crew.id)).url).then(res => {
+    void openPrivateCrew(async () => (await api.privateServerOpen(server.id, crew.id)).url).then(res => {
       setOpening(false)
       if (!res.ok) setRefusal(privateServerRefusalText(res.error))
     })

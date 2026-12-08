@@ -122,6 +122,35 @@ export async function openInNewTab(getUrl: () => Promise<string>): Promise<TabRe
   }
 }
 
+/** The desktop app's bridge that opens a private server's Crew in a window of the app. */
+type PrivateCrewBridge = { open: (url: string) => Promise<{ ok: boolean; error?: string }> }
+
+function privateCrewBridge(): PrivateCrewBridge | null {
+  const b = (window as { privateCrewAPI?: Partial<PrivateCrewBridge> }).privateCrewAPI
+  return b && typeof b.open === 'function' ? (b as PrivateCrewBridge) : null
+}
+
+/**
+ * Open a private server's Crew at what `getUrl` answers (the gateway's open).
+ *
+ * In the desktop app the Crew opens in a window of the app (`privateCrewAPI`,
+ * `electron/private-crew-window.js`), as a relay Crew does, never in the system
+ * browser; a shell too old to have the bridge still hands it to the browser. In
+ * a browser it opens in a new tab, as every Remote Crew does there
+ * (`openInNewTab`). Never throws.
+ */
+export async function openPrivateCrew(getUrl: () => Promise<string>): Promise<TabResult> {
+  const bridge = privateCrewBridge()
+  if (!bridge) return openInNewTab(getUrl)
+  try {
+    const res = await bridge.open(await getUrl())
+    // The window's own refusals (a link off a Crew domain) read as the generic one.
+    return res && res.ok ? { ok: true } : { ok: false, error: 'UNAVAILABLE' }
+  } catch (err) {
+    return { ok: false, error: privateServerErrorCode(err) || 'UNAVAILABLE' }
+  }
+}
+
 /** Plain text for a refusal the private server routes answer. */
 export function privateServerRefusalText(code: string, fallback?: string): string {
   switch (code) {

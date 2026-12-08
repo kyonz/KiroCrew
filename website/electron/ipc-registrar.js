@@ -1496,11 +1496,11 @@ function createIpcRegistrar({
       }
       return relayCrewOpener().open(endpointId);
     });
+    require("./private-crew-window").registerPrivateCrewOpen({ ipcMain, assertLocalDashboard, deps: { BrowserWindow: electron.BrowserWindow, session: electron.session, shell, log } });
 
-    // Close every relay Crew window now: the dashboard calls this once its own
-    // Sign out or Switch account has landed. Takes nothing from the renderer and
-    // can only close. Gated like `relay-crew:open`. Reads the opener without
-    // building it, so a shell that never opened a relay Crew does nothing.
+    // Close every relay Crew window once the dashboard's Sign out or Switch account
+    // has landed. Takes nothing from the renderer and can only close; gated like
+    // `relay-crew:open`; a shell that never opened a relay Crew does nothing.
     ipcMain.handle("relay-crew:close-all", async (event) => {
       try {
         await assertLocalDashboard(event, "relay-crew:close-all");
