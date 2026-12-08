@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
-import CrewRestartBanner, { crewRestartCopy } from './CrewRestartBanner'
+import CrewRestartBanner, { CREW_RESTART_BANNER_PLACEMENT, crewRestartCopy } from './CrewRestartBanner'
 import { CrewStateBadge } from '../privateCrews/crews/CrewCard'
 import { applyCrewRestartFrame, clearCrewRestart } from '../utils/crewRestart'
 import { refusalReason } from '../chat-core/transport/sendTurn'
@@ -46,6 +46,23 @@ describe('CrewRestartBanner', () => {
     expect(screen.getByTestId('crew-restart-banner').textContent).toContain(en.app.crew_restarting)
     act(() => { store.dispatch(sseConnected()) })
     expect(screen.queryByTestId('crew-restart-banner')).toBeNull()
+  })
+})
+
+describe('CrewRestartBanner placement', () => {
+  it('keeps a gap to the content under it and sits on the column\'s own edges', () => {
+    const store = createTestStore()
+    store.dispatch(sseDisconnected('restarting'))
+    renderWithProviders(<CrewRestartBanner />, { store })
+    const banner = screen.getByTestId('crew-restart-banner')
+    const classes = CREW_RESTART_BANNER_PLACEMENT.split(' ')
+    for (const c of classes) expect(banner).toHaveClass(c)
+    // Below: the sessions drawer and the chat pane start flush, so the banner owns the gap.
+    expect(classes).toContain('mb-2')
+    // Phone: the page gutter, the same 16px the composer and the page notices use.
+    expect(classes).toContain('mx-4')
+    // Desktop: the column's left edge (where the sessions drawer starts) and the shell's 8px right inset.
+    expect(classes).toEqual(expect.arrayContaining(['md:ml-0', 'md:mr-2']))
   })
 })
 

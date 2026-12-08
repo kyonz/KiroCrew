@@ -186,7 +186,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
     setKiroUsageOpen, kiroUsageState, usageSegmentHidden, kiroSignInPrompt, openKiroSignIn, metrics, capsuleCollapsed, setCapsuleCollapsed,
     capsuleLayoutPulse, pulseCapsuleLayout, sysMetrics, metricsProbeRef, metricsGroupRef, setReportProblemOpen,
     requestFeature, toggleNav, mobileSingle, membersRoute, membersBarPending, mobileNavOpen, topbarSearch,
-    relayPaneHeader,
+    relayPaneHeader, offlineCause,
   } = shell
   // The two forms a relay Crew tab gives this bar (#42922). Each is decided
   // here and read below, so what either row holds changes in one place.
@@ -845,8 +845,11 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
             desktop notice, announced: nothing else on the phone speaks it.
             `pointer-events-none`: the strip hangs over the top 24px of
             whatever <main> paints; a readout must not swallow the taps and
-            scroll starts that land there while the socket is down. */}
-        {isMobile && !tabStripOnly && !connected && !gatewayConnecting && !authRequired && !relayRetrying && (
+            scroll starts that land there while the socket is down.
+            A hosted Crew's restart is the exception: the shell's restart
+            banner (CrewRestartBanner, role="status") already says it in the
+            very 24px this strip hangs over, so the strip would cover it. */}
+        {isMobile && !tabStripOnly && !connected && !gatewayConnecting && !authRequired && !relayRetrying && offlineCause !== 'restarting' && (
           <ErrorNotice
             variant="inline"
             noHandoffReason="The gateway is offline, so a hand-off to the agent cannot be delivered."

@@ -17,6 +17,14 @@ export function crewRestartCopy(restart: CrewRestart | null, offlineCause: Offli
   return i18nT(restart.reason === 'restart' ? 'app.crew_restarting' : 'app.crew_stopping') as string
 }
 
+/** Where the banner sits in the shell's content column. The column's own
+ *  surfaces start flush at its edges, under the top bar: on a phone the page
+ *  gutter is 16px, so the banner takes it on both sides; on desktop it starts on
+ *  the column's left edge, as the sessions drawer below it does, and keeps the
+ *  shell's 8px inset from the window's right edge. `mb-2` is the gap to whatever
+ *  the column shows under it, which otherwise touches the banner's border. */
+export const CREW_RESTART_BANNER_PLACEMENT = 'mx-4 mt-2 mb-2 md:ml-0 md:mr-2 shrink-0'
+
 /** A shell notice while a Private Shared Crews server drains or restarts this
  *  Crew. A status, not an error: nothing failed, and work in progress is kept. */
 export default function CrewRestartBanner() {
@@ -24,5 +32,5 @@ export default function CrewRestartBanner() {
   const offlineCause = useAppSelector(s => (s.dashboard.connected ? null : s.dashboard.offlineCause))
   const message = crewRestartCopy(restart, offlineCause)
   if (!message) return null
-  return <StatusNotice testId="crew-restart-banner" tone="info" message={message} className="mx-3 mt-2 shrink-0" />
+  return <StatusNotice testId="crew-restart-banner" tone="info" message={message} className={CREW_RESTART_BANNER_PLACEMENT} />
 }

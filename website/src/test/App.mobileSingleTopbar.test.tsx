@@ -413,6 +413,22 @@ describe('phone chat page: one top bar', () => {
     expect(screen.queryByTestId('mobile-offline-strip')).toBeNull()
   })
 
+  it('stands down while a hosted Crew restarts, so it never covers the restart banner it would repeat', async () => {
+    localStorage.setItem('mc-onboarded', '1')
+    const { store } = renderWithProviders(<App />, { route: '/settings' })
+    await screen.findByTestId('settings-page', undefined, LAZY_ROUTE_CHUNK)
+    // The strip hangs over the top 24px of the content column, exactly where
+    // the shell's restart banner sits: the banner says it, once.
+    act(() => { store.dispatch(sseDisconnected('restarting')) })
+    expect(screen.queryByTestId('mobile-offline-strip')).toBeNull()
+    expect(screen.getByTestId('crew-restart-banner')).toHaveAttribute('role', 'status')
+    // Any other drop keeps the strip.
+    await act(async () => { store.dispatch(sseConnected()) })
+    act(() => { store.dispatch(sseDisconnected()) })
+    expect(screen.getByTestId('mobile-offline-strip')).toBeInTheDocument()
+    await act(async () => { store.dispatch(sseConnected()) })
+  })
+
   it('stays quiet while the socket is down for an expired session, which has its own banner', async () => {
     localStorage.setItem('mc-onboarded', '1')
     const { isAuthBannerShown } = await import('../api/client')
