@@ -1377,7 +1377,9 @@ export default function ChannelPage() {
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex items-center justify-center">
+        // The "pick or create a channel" placeholder is the detail pane: on a
+        // phone the list already holds the full width, so it is not drawn.
+        <div className={`flex-1 items-center justify-center ${showDetail ? 'flex' : 'hidden'}`}>
           {!listFailed && <EmptyState icon={<Users className="lucide-inline" />} title={i18nT('pages.channelPage.create_a_channel_to_get_started')} />}
         </div>
       )}

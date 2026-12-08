@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { appPathname } from '@/lib/basePath'
+import { embedFrameKeepsDesktopForm } from '@/embed/catalog'
 import { runLayoutFormChange } from '@/lib/layoutFormTransition'
 import { TOUCH_LAYOUT_CHANGED_EVENT, touchFirstForm } from '@/lib/touchLayoutForm'
 
@@ -67,11 +68,11 @@ let wasViewportless = false
 
 /** The form on <html> as `data-layout-form`, for CSS: `md:` and up only
  *  apply off the phone form (tailwind-theme.css), so a phone drawn past 768px
- *  keeps its phone-only controls. Never `phone` in an embed frame, which is
- *  always drawn desktop. */
+ *  keeps its phone-only controls. Never `phone` in an embed frame of a chat
+ *  surface, which is always drawn desktop (`embedFrameKeepsDesktopForm`). */
 function markForm(phone: boolean) {
   if (typeof document === 'undefined') return
-  const form = phone && !appPathname().startsWith('/embed/') ? 'phone' : 'desktop'
+  const form = phone && !embedFrameKeepsDesktopForm(appPathname()) ? 'phone' : 'desktop'
   if (document.documentElement.dataset.layoutForm !== form) document.documentElement.dataset.layoutForm = form
 }
 markForm(readLive())
@@ -168,9 +169,10 @@ export function useIsNarrowViewport() {
 
 export function useIsMobile() {
   const match = useIsNarrowViewport()
-  // In embed mode (IntelliJ plugin minimal view), never report as mobile
-  // regardless of viewport width. The plugin panel can be narrow but should
-  // always behave as desktop (Enter to send, full icon row, no collapsed UI).
-  if (typeof window !== 'undefined' && appPathname().startsWith('/embed/')) return false
+  // An embedded chat surface (an IDE plugin's minimal view) never reports as
+  // mobile regardless of width: the panel can be narrow but should behave as
+  // desktop (Enter to send, full icon row, no collapsed UI). An embedded page
+  // with a list beside a detail (Projects, Channels) follows the frame's width.
+  if (typeof window !== 'undefined' && embedFrameKeepsDesktopForm(appPathname())) return false
   return match
 }

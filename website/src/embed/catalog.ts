@@ -20,15 +20,27 @@ export interface EmbedCatalogEntry {
   readonly labelKey: string
   /** Whether the session tab strip belongs above it (the chat surfaces and their settings). */
   readonly tabStrip: boolean
+  /** Whether a narrow frame draws it in the phone form, as the dashboard does
+   *  below 768px. The chat surfaces stay desktop at any width (the IDE plugins'
+   *  side panels: Enter sends, the full icon row shows); a page with a list
+   *  beside a detail cannot share a narrow frame's width and drills in instead. */
+  readonly phoneForm: boolean
 }
 
 export const EMBED_CATALOG: readonly EmbedCatalogEntry[] = [
-  { id: 'chat', route: '/embed/chat/:slug?', labelKey: 'embed.components.chat', tabStrip: true },
-  { id: 'sessions', route: '/embed/sessions', labelKey: 'embed.components.sessions', tabStrip: true },
-  { id: 'settings', route: '/embed/settings', labelKey: 'embed.components.settings', tabStrip: true },
-  { id: 'projects', route: '/embed/projects', labelKey: 'embed.components.projects', tabStrip: false },
-  { id: 'channels', route: '/embed/channels', labelKey: 'embed.components.channels', tabStrip: false },
+  { id: 'chat', route: '/embed/chat/:slug?', labelKey: 'embed.components.chat', tabStrip: true, phoneForm: false },
+  { id: 'sessions', route: '/embed/sessions', labelKey: 'embed.components.sessions', tabStrip: true, phoneForm: false },
+  { id: 'settings', route: '/embed/settings', labelKey: 'embed.components.settings', tabStrip: true, phoneForm: false },
+  { id: 'projects', route: '/embed/projects', labelKey: 'embed.components.projects', tabStrip: false, phoneForm: true },
+  { id: 'channels', route: '/embed/channels', labelKey: 'embed.components.channels', tabStrip: false, phoneForm: true },
 ]
+
+/** Whether *pathname* is an embed frame held to the desktop form however narrow
+ *  it is: every `/embed/` path except a component drawn in the phone form. */
+export function embedFrameKeepsDesktopForm(pathname: string): boolean {
+  if (!pathname.startsWith('/embed/')) return false
+  return !EMBED_CATALOG.some(e => e.phoneForm && matchPath(e.route, pathname))
+}
 
 /** A chat slug as it may appear in an embed path. */
 export const EMBED_SLUG_RE = /^[A-Za-z0-9._:-]{1,128}$/
