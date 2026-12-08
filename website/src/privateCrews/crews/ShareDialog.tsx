@@ -51,7 +51,9 @@ function ShareRow({ share, onRemove, busy }: { share: Share; onRemove: () => voi
         {/* The badge follows the name and wraps under it when both do not fit:
             beside the row's button on a phone it cut an email to a few letters. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-testid="share-row-title">
-          <div className="min-w-0 max-w-full truncate text-[13px] font-medium text-text-strong">{shown.title}</div>
+          {/* An invited address is all this row has to name the person, so it
+              wraps rather than losing its domain on a phone. */}
+          <div className={`min-w-0 max-w-full text-[13px] font-medium text-text-strong ${share.grantee_type === 'email' ? '[overflow-wrap:anywhere]' : 'truncate'}`}>{shown.title}</div>
           {share.grantee_type === 'email' && <Badge variant="warn" className="shrink-0">{i18nT('privateCrews.share.pending')}</Badge>}
         </div>
         {shown.detail && <div className="truncate text-[12px] text-muted">{shown.detail}</div>}

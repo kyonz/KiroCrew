@@ -95,6 +95,9 @@ describe('the Crews page on a narrow screen', () => {
     const title = within(row).getByTestId('share-row-title')
     expect(title).toHaveClass('flex-wrap')
     expect(within(title).getByText('Invited')).toBeVisible()
+    const address = within(title).getByText(/priya/)
+    expect(address).toHaveClass('[overflow-wrap:anywhere]')
+    expect(address).not.toHaveClass('truncate')
     // The remove button is a lone 22px glyph: its hit area grows to 44px on touch.
     expect(within(row).getByRole('button', { name: /priya/ })).toHaveClass('mc-touch-hit')
     view.unmount()
