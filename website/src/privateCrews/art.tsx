@@ -102,24 +102,24 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
     // auto-fit track count put three in a row and left the fourth alone under
     // them on a tablet. Gated on the page column, not the screen.
     <div className="@container/stats mb-5" data-testid={testId}>
-    <div
-      className="grid grid-cols-2 gap-2.5 @[36rem]/stats:[grid-template-columns:repeat(var(--stat-cols),minmax(0,1fr))]"
-      style={{ '--stat-cols': stats.length } as CSSProperties}
-      data-testid={`${testId}-grid`}
-    >
-      {stats.map((s, i) => (
-        <StatCard
-          key={s.label}
-          label={s.label}
-          value={s.value ?? null}
-          accent={s.accent}
-          colorClass={s.tone ? TONE[s.tone] : undefined}
-          title={s.hint}
-          delay={i * 60}
-          labelClassName={STAT_LABEL_NARROW}
-        />
-      ))}
-    </div>
+      <div
+        className="grid grid-cols-2 gap-2.5 @[36rem]/stats:[grid-template-columns:repeat(var(--stat-cols),minmax(0,1fr))]"
+        style={{ '--stat-cols': stats.length } as CSSProperties}
+        data-testid={`${testId}-grid`}
+      >
+        {stats.map((s, i) => (
+          <StatCard
+            key={s.label}
+            label={s.label}
+            value={s.value ?? null}
+            accent={s.accent}
+            colorClass={s.tone ? TONE[s.tone] : undefined}
+            title={s.hint}
+            delay={i * 60}
+            labelClassName={STAT_LABEL_NARROW}
+          />
+        ))}
+      </div>
     </div>
   )
 }

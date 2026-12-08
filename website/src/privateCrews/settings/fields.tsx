@@ -150,16 +150,16 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
             {/* No hand-off: the form above holds unsaved settings. */}
             <ErrorNotice variant="inline" message={editor.saveError ? readableSettingsError(errorText(editor.saveError, i18nT('privateCrews.settings.save_failed')), fieldLabels) : null} noHandoffReason="unsaved settings draft" />
             <div className="ml-auto flex items-center gap-2 [&_button]:whitespace-nowrap">
-            {view.source === 'saved' && !editor.dirty && (
-              <Btn onClick={() => { void revert() }} busy={editor.reverting} className="!border-transparent">
-                <RotateCcw className="lucide-inline" aria-hidden="true" />
-                {view.file_sets ? i18nT('privateCrews.settings.revert_file') : i18nT('privateCrews.settings.revert_default')}
+              {view.source === 'saved' && !editor.dirty && (
+                <Btn onClick={() => { void revert() }} busy={editor.reverting} className="!border-transparent">
+                  <RotateCcw className="lucide-inline" aria-hidden="true" />
+                  {view.file_sets ? i18nT('privateCrews.settings.revert_file') : i18nT('privateCrews.settings.revert_default')}
+                </Btn>
+              )}
+              {editor.dirty && <Btn onClick={editor.reset}>{i18nT('privateCrews.settings.discard')}</Btn>}
+              <Btn primary disabled={!editor.dirty || editor.saving} busy={editor.saving} onClick={() => { void save() }} data-testid="settings-save">
+                {i18nT('privateCrews.common.save')}
               </Btn>
-            )}
-            {editor.dirty && <Btn onClick={editor.reset}>{i18nT('privateCrews.settings.discard')}</Btn>}
-            <Btn primary disabled={!editor.dirty || editor.saving} busy={editor.saving} onClick={() => { void save() }} data-testid="settings-save">
-              {i18nT('privateCrews.common.save')}
-            </Btn>
             </div>
           </div>
         </div>
@@ -354,11 +354,10 @@ export function CopyUrl({ label, url }: { label: string; url: string }) {
   )
 }
 
-/** A card's own heading row: title, a line under it, and controls on the right. */
-/** A card's name row: the name with its badges, and its icon actions. The
- *  badges wrap under the name rather than being clipped by the actions, and on
- *  touch the actions are 36px-wide cells (`ICON_ACTION_ROW_CLS`) instead of
- *  22px glyphs side by side. */
+/** A card's heading row: the name with its badges, a line under it, and its
+ *  icon actions. The badges wrap under the name rather than being clipped by
+ *  the actions, and on touch the actions are 36px-wide cells
+ *  (`ICON_ACTION_ROW_CLS`) instead of 22px glyphs side by side. */
 export function CardHead({ title, subtitle, children }: { title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex items-start gap-3">
@@ -374,7 +373,6 @@ export function CardHead({ title, subtitle, children }: { title: ReactNode; subt
 /** The title row of a card that carries badges: the name, then the badges,
  *  wrapping onto a second line when they do not fit. */
 export const CARD_TITLE_ROW = 'flex flex-wrap items-center gap-x-2 gap-y-1'
-
 
 /** Disclosure for the rarely changed fields of a card. */
 export function Advanced({ children }: { children: ReactNode }) {

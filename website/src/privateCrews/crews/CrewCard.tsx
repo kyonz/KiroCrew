@@ -187,44 +187,44 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
           )
         )}
         <span className="ml-auto flex items-center gap-2">
-        {can.share && (
-          <IconButton aria-label={i18nT('privateCrews.crew.share')} title={i18nT('privateCrews.crew.share')} onClick={() => onAction('share')} data-testid="crew-share" className={TAP_ICON}>
-            <Share2 size={15} />
-          </IconButton>
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton aria-label={i18nT('privateCrews.crew.actions', { name: crew.name })} data-testid="crew-menu" className={TAP_ICON}>
-              <MoreHorizontal size={15} />
+          {can.share && (
+            <IconButton aria-label={i18nT('privateCrews.crew.share')} title={i18nT('privateCrews.crew.share')} onClick={() => onAction('share')} data-testid="crew-share" className={TAP_ICON}>
+              <Share2 size={15} />
             </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-[200px]">
-            {can.rename && (
-              <DropdownMenuItem onSelect={() => onAction('rename')}>
-                <Pencil size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.rename')}</span>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton aria-label={i18nT('privateCrews.crew.actions', { name: crew.name })} data-testid="crew-menu" className={TAP_ICON}>
+                <MoreHorizontal size={15} />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[200px]">
+              {can.rename && (
+                <DropdownMenuItem onSelect={() => onAction('rename')}>
+                  <Pencil size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.rename')}</span>
+                </DropdownMenuItem>
+              )}
+              {can.runAs && (
+                <DropdownMenuItem onSelect={() => onAction('run-as')}>
+                  <KeyRound size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.change_run_as')}</span>
+                </DropdownMenuItem>
+              )}
+              {!stopped && can.stop && (
+                <DropdownMenuItem onSelect={() => onAction('restart')}>
+                  <Play size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.restart')}</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => onAction('copy-link')}>
+                <Link2 size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.copy_link')}</span>
               </DropdownMenuItem>
-            )}
-            {can.runAs && (
-              <DropdownMenuItem onSelect={() => onAction('run-as')}>
-                <KeyRound size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.change_run_as')}</span>
-              </DropdownMenuItem>
-            )}
-            {!stopped && can.stop && (
-              <DropdownMenuItem onSelect={() => onAction('restart')}>
-                <Play size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.restart')}</span>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={() => onAction('copy-link')}>
-              <Link2 size={13} className="shrink-0 text-muted" /><span>{i18nT('privateCrews.crew.copy_link')}</span>
-            </DropdownMenuItem>
-            {can.delete && <DropdownMenuSeparator />}
-            {can.delete && (
-              <DropdownMenuItem onSelect={() => onAction('delete')} className="text-danger">
-                <Trash2 size={13} className="shrink-0" /><span>{i18nT('privateCrews.crew.delete')}</span>
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {can.delete && <DropdownMenuSeparator />}
+              {can.delete && (
+                <DropdownMenuItem onSelect={() => onAction('delete')} className="text-danger">
+                  <Trash2 size={13} className="shrink-0" /><span>{i18nT('privateCrews.crew.delete')}</span>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </span>
       </div>
     </motion.article>
