@@ -65,11 +65,17 @@ class Flows:
         return flow
 
     def spend(self, state: Any) -> Optional[Flow]:
-        """The flow *state* names, removed; ``None`` when unknown or expired."""
+        """The flow *state* names, removed; ``None`` when unknown or expired.
+
+        A spent flow reads ``pending`` until :meth:`settle` says how it ended: the
+        code exchange runs between the two, and a status poll landing in that gap
+        must not read the flow as expired and give up on a connect that succeeds.
+        """
         key = _match(self._flows, state)
         flow = self._flows.pop(key) if key is not None else None
         if flow is None or flow.expires_at <= self._clock():
             return None
+        self.settle(flow.state, {"status": "pending"})
         return flow
 
     def settle(self, state: str, outcome: dict[str, Any]) -> None:
@@ -80,8 +86,9 @@ class Flows:
             self._outcomes.popitem(last=False)
 
     def outcome(self, state: Any) -> dict[str, Any]:
-        """``{"status": "pending"}`` while *state* waits for its code, how it ended
-        once spent (``connected`` or ``failed``), else ``{"status": "expired"}``."""
+        """``{"status": "pending"}`` while *state* waits for its code or its code is
+        being exchanged, how it ended once settled (``connected`` or ``failed``),
+        else ``{"status": "expired"}``."""
         self._drop_expired()
         if _match(self._flows, state) is not None:
             return {"status": "pending"}
