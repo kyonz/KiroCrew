@@ -22,10 +22,9 @@ questions for such a Crew, and nothing for any other:
                  Kiro, ``ANTHROPIC_API_KEY`` for Claude Code)
   ``harness_key`` always: the harness's own card stores the key
                  (``dashboard.handlers.harness_keys``)
-  ``terminal``   a personal Crew whose dashboard Terminal is on. A team Crew
-                 has no Terminal over the relay: everyone the relay delivers to
-                 it is a teammate, and the Terminal stays the machine owner's
-                 (``shared_crew.teammate_access``)
+  ``terminal``   the dashboard Terminal is on. Over the relay only the Crew's
+                 owner reaches it (:func:`hosted_relay_owner`); a teammate never
+                 does (``shared_crew.teammate_access``)
   ``limited_token`` the Crew does not run on a service account: its owner mints
                  a token the harness's vendor limits to running the model, from
                  Settings > Agent Harness (``hosted_limited_token``)
@@ -33,21 +32,19 @@ questions for such a Crew, and nothing for any other:
 
   A harness none of whose methods is offered is **not available** on this Crew:
   ``GET /api/acp-backends`` says so on its row and the config PATCH refuses to
-  select it (:func:`selection_refusal`). An owner's own sign-in of a harness that
-  signs in from a terminal is never offered on a team Crew: the Terminal stays
-  the machine owner's there, and a credential in the Crew's environment would be
-  readable by every teammate's agent. Such a harness reaches a team Crew through
-  a key the server delivers, which only a service account carries
-  (``private_crews.run_as``), or through the owner's ``limited_token``, which
-  every teammate's agent can read too but which its vendor limits to running
-  the model; the owner confirms that warning before minting one.
+  select it (:func:`selection_refusal`). Whatever the owner signs a harness in
+  with sits in the Crew's home or environment, so once the Crew is shared every
+  teammate's agent can reach it; the server asks the owner to confirm that when
+  they share (``private_crews.share_credentials``), and the harness cards say so
+  on a shared Crew.
 * **Who may sign it in** (:func:`sign_in_refusal`). The Crew's owner, and only
-  them: on a personal Crew the relay admits nobody else, and on a team Crew the
-  owner is told apart from the teammates by the relay user ID the launch names
-  (``KIROCREW_PRIVATE_CREWS_OWNER``). A teammate works in the Crew on the owner's
-  sign-in and cannot replace it, sign it out or point the harness at another key.
-  On a Crew that runs on a service account the Kiro identity is the
-  organization's, delivered by the server, so nobody signs in to Kiro inside it.
+  them: the relay makes every person it delivers a teammate except the one whose
+  relay user ID the launch names (``KIROCREW_PRIVATE_CREWS_OWNER``), whom the
+  relay ingress binds as the owner (:func:`hosted_relay_owner`). A teammate works
+  in the Crew on the owner's sign-in and cannot replace it, sign it out or point
+  the harness at another key. On a Crew that runs on a service account the Kiro
+  identity is the organization's, delivered by the server, so nobody signs in to
+  Kiro inside it.
 * **What to call the host** in a sentence (:attr:`Hosting.server_name`).
 
 Hosted is read from the launch contract (``KIROCREW_PRIVATE_CREWS_URL`` in the
@@ -75,12 +72,9 @@ from kiro_crew.agent_sdk.host_auth_remote import server_credential_env_names
 #: The launch contract's names (``private_crews.sandboxes.base``), repeated rather
 #: than imported so a gateway that is not hosted imports nothing of the server.
 ENV_SERVER_URL = "KIROCREW_PRIVATE_CREWS_URL"
-ENV_KIND = "KIROCREW_PRIVATE_CREWS_KIND"
 ENV_RUN_AS = "KIROCREW_PRIVATE_CREWS_RUN_AS"
 ENV_OWNER = "KIROCREW_PRIVATE_CREWS_OWNER"
 
-KIND_PERSONAL = "personal"
-KIND_TEAM = "team"
 _RUN_AS_SERVICE_PREFIX = "service:"
 _MAX_VALUE_CHARS = 256
 
@@ -92,9 +86,9 @@ REASON_NO_TERMINAL = "no_terminal"
 #: It signs in to Kiro, and the server owns this Crew's Kiro identity without
 #: delivering one this harness can use.
 REASON_SERVER_MANAGED = "server_managed"
-#: A team Crew on its owner: the harness needs a key the server delivers, which
-#: only a service account carries; an admin can add one and the owner can move
-#: the Crew onto it.
+#: A Crew on its owner: the harness needs a key the server delivers, which only a
+#: service account carries; an admin can add one and the owner can move the Crew
+#: onto it.
 REASON_NEEDS_SERVICE_ACCOUNT = "needs_service_account"
 #: The service account this Crew runs on carries none of the harness's keys; an
 #: admin can add one to it.
@@ -115,7 +109,6 @@ class Hosting:
     """How this Crew is hosted, from its launch environment."""
 
     server_url: str
-    kind: str
     #: ``owner:<member id>`` or ``service:<id>``.
     run_as: str = ""
     #: The owner's relay user ID, or ``""`` when the launch did not name one.
@@ -132,9 +125,6 @@ class Hosting:
     def service_account(self) -> bool:
         return self.run_as.startswith(_RUN_AS_SERVICE_PREFIX)
 
-    @property
-    def personal(self) -> bool:
-        return self.kind == KIND_PERSONAL
 
 
 def _value(environ: Mapping[str, str], name: str) -> str:
@@ -147,13 +137,9 @@ def hosting(environ: Optional[Mapping[str, str]] = None) -> Optional[Hosting]:
     url = _value(env, ENV_SERVER_URL)
     if not url:
         return None
-    kind = _value(env, ENV_KIND)
-    run_as = _value(env, ENV_RUN_AS)
     return Hosting(
         server_url=url,
-        # Anything but a personal Crew is read as a team one: its rules are the stricter.
-        kind=KIND_PERSONAL if kind == KIND_PERSONAL else KIND_TEAM,
-        run_as=run_as,
+        run_as=_value(env, ENV_RUN_AS),
         owner_user_id=_value(env, ENV_OWNER),
         server_credentials=frozenset(
             name for name in server_credential_env_names() if _value(env, name)
@@ -170,7 +156,7 @@ def offered_methods(backend: str, host: Hosting, *, terminal_on: bool) -> Tuple[
             name in host.server_credentials for name in declaration.server_credential_env
         ),
         REMOTE_SIGN_IN_HARNESS_KEY: True,
-        REMOTE_SIGN_IN_TERMINAL: host.personal and terminal_on,
+        REMOTE_SIGN_IN_TERMINAL: terminal_on,
         # A service account's Crew runs on the organization's credentials, never
         # on a token of one person's account.
         REMOTE_SIGN_IN_LIMITED_TOKEN: not host.service_account,
@@ -203,20 +189,18 @@ def remote_sign_in(backend: str, host: Hosting, *, terminal_on: bool) -> Dict[st
 def _unavailable_reason(declared: Tuple[str, ...], host: Hosting) -> str:
     """Why none of *declared* is offered on *host*, as the remedy a person can take.
 
-    A personal Crew's way in is its Terminal. Elsewhere a harness that takes a
-    delivered key is pointed at the service account that would carry it, before
-    the Terminal a team Crew never has.
+    A harness that signs in from a terminal is pointed at the Terminal, which the
+    owner can turn on; one that takes a delivered key at the service account that
+    would carry it.
     """
     if not declared:
         return REASON_LOCAL_BROWSER_ONLY
-    if REMOTE_SIGN_IN_TERMINAL in declared and host.personal:
+    if REMOTE_SIGN_IN_TERMINAL in declared:
         return REASON_NO_TERMINAL
     if REMOTE_SIGN_IN_SERVER_KEY in declared:
         if host.service_account:
             return REASON_SERVICE_ACCOUNT_LACKS_KEY
         return REASON_NEEDS_SERVICE_ACCOUNT
-    if REMOTE_SIGN_IN_TERMINAL in declared:
-        return REASON_NO_TERMINAL
     return REASON_SERVER_MANAGED
 
 
@@ -274,21 +258,40 @@ def browser_is_remote(request: Any) -> bool:
     return _relay_caller(request) is not None
 
 
+def _origin(url: str) -> str:
+    parts = urlsplit(url.strip())
+    return f"{parts.scheme.lower()}://{(parts.netloc or '').lower()}"
+
+
+def hosted_relay_owner(issuer: str, environ: Optional[Mapping[str, str]] = None) -> str:
+    """The relay user ID to bind as owner of a team host connection *issuer* issued.
+
+    Answers the launch's owner (``KIROCREW_PRIVATE_CREWS_OWNER``) only when this
+    Crew is hosted and *issuer*, the host token's ``iss``, is the very server
+    that launched it, so the owner is told apart only on a connection that
+    server holds. Any other connection (the Kiro relay's, above all) answers
+    ``""`` and keeps every relayed person a teammate. Reads the environment only.
+    """
+    from kiro_crew.dashboard.kiro_relay.caller import is_kiro_user_id
+
+    host = hosting(environ)
+    if host is None or not isinstance(issuer, str) or not issuer:
+        return ""
+    if _origin(issuer) != _origin(host.server_url):
+        return ""
+    return host.owner_user_id if is_kiro_user_id(host.owner_user_id) else ""
+
+
 def is_crew_owner(request: Any, host: Hosting) -> bool:
     """Whether the relayed caller of *request* is this hosted Crew's owner.
 
-    On a personal Crew the relay admits its owner alone, as the owner. On a team
-    Crew every relayed person is a teammate, so the owner is the one whose relay
-    user ID the launch named. A request that did not come through the relay is not
-    asked here: it is someone on the Crew's own machine, whom the dashboard's own
-    owner gates already decide.
+    The relay ingress decides it once, when it binds the host connection
+    (:func:`hosted_relay_owner`), so every surface reads the same answer. A
+    request that did not come through the relay is not asked here: it is someone
+    on the Crew's own machine, whom the dashboard's own owner gates already decide.
     """
     caller = _relay_caller(request)
-    if caller is None:
-        return False
-    if caller.is_owner:
-        return True
-    return bool(host.owner_user_id) and caller.kiro_user_id == host.owner_user_id
+    return caller is not None and caller.is_owner
 
 
 def sign_in_refusal(request: Any, *, kiro_identity: bool = False) -> Optional[Refusal]:
@@ -328,7 +331,6 @@ def hosted_payload(request: Any, host: Hosting, product_name: str = "") -> Dict[
     """The ``hosted`` object ``GET /api/acp-backends`` sends on a hosted Crew."""
     return {
         "server_name": server_name(host, product_name),
-        "kind": host.kind,
         "service_account": host.service_account,
         "may_sign_in": sign_in_refusal(request) is None,
     }

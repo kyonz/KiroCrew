@@ -59,7 +59,7 @@ class Setup:
         self.owner = add_member(store, "owner")
         self.mate = add_member(store, "mate", groups=("eng",))
         self.stranger = add_member(store, "stranger")
-        self.crew = running_crew(store, self.owner, kind="team")
+        self.crew = running_crew(store, self.owner)
         store.add_share(self.crew.id, "group", self.mate.group_keys[0], self.owner.id)
         self.host = server.crew_host(self.crew)
         self.origin = f"https://{self.host}"
@@ -195,7 +195,7 @@ async def test_a_ticket_sets_the_host_cookie_and_redirects_once(setup: Setup) ->
 
 async def test_a_ticket_for_another_crew_or_a_lost_share_opens_nothing(setup: Setup) -> None:
     store = setup.server.ctx.store
-    other = running_crew(store, setup.owner, kind="team", name="Other")
+    other = running_crew(store, setup.owner, name="Other")
     ticket = store.create_ticket(setup.mate.id, other.id, "/", 60)
     status, _, _ = await setup.get(f"/_kiro/relay/redeem?ticket={ticket}")
     assert status == 403
@@ -376,7 +376,7 @@ async def test_a_machine_viewer_comes_in_with_an_access_token(setup: Setup) -> N
     signer = setup.server.ctx.signer
     side = await connected(setup.server, setup.crew)
     token, _ = signer.mint_access_token(
-        user=relay_user(setup.mate), endpoint_id=setup.crew.endpoint_id, kind="team"
+        user=relay_user(setup.mate), endpoint_id=setup.crew.endpoint_id
     )
     pending = asyncio.ensure_future(
         setup.request("POST", "/api/x", data=b"{}", Kiro_Relay_Authorization=f"Bearer {token}")
@@ -388,13 +388,13 @@ async def test_a_machine_viewer_comes_in_with_an_access_token(setup: Setup) -> N
     assert (await await_until(pending))[0] == 200
 
     other, _ = signer.mint_access_token(
-        user=relay_user(setup.mate), endpoint_id="c" * 26, kind="team"
+        user=relay_user(setup.mate), endpoint_id="c" * 26
     )
     for bad in (other, "garbage"):
         status, _, _ = await setup.get("/", Kiro_Relay_Authorization=f"Bearer {bad}")
         assert status == 401
     stranger, _ = signer.mint_access_token(
-        user=relay_user(setup.stranger), endpoint_id=setup.crew.endpoint_id, kind="team"
+        user=relay_user(setup.stranger), endpoint_id=setup.crew.endpoint_id
     )
     status, _, _ = await setup.get("/", Kiro_Relay_Authorization=f"Bearer {stranger}")
     assert status == 403

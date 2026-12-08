@@ -94,10 +94,8 @@ def add_member(store: Store, name: str, *, groups: tuple[str, ...] = ()) -> Memb
     )
 
 
-def running_crew(store: Store, owner: Member, *, kind: str = "team", name: str = "Crew") -> Crew:
-    crew = store.create_crew(
-        name=name, kind=kind, owner_id=owner.id, profile_id="std", max_per_owner=50
-    )
+def running_crew(store: Store, owner: Member, *, name: str = "Crew") -> Crew:
+    crew = store.create_crew(name=name, owner_id=owner.id, profile_id="std", max_per_owner=50)
     updated = store.update_crew(crew.id, desired="running", state="starting")
     assert updated is not None
     return updated
@@ -109,7 +107,6 @@ def leased_host_token(ctx: ServerContext, crew: Crew, instance: str = INSTANCE) 
     assert held is not None
     token, claims = ctx.signer.mint_host_token(
         endpoint_id=crew.endpoint_id,
-        kind=crew.kind,
         subject=host_token_subject(crew),
         instance_id=instance,
     )

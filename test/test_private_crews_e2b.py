@@ -227,13 +227,12 @@ def _config(tmp_path: Path, api_url: str) -> Any:
     )
 
 
-def _crew(kind: str = "personal") -> Crew:
+def _crew() -> Crew:
     tail = base64.b32encode(secrets.token_bytes(15)).decode("ascii").lower()[:20]
     return Crew(
         id="c-" + tail,
         endpoint_id="e" * 20,
         name="c",
-        kind=kind,
         owner_id="m-owner",
         profile_id="e2",
         desired="running",
@@ -278,7 +277,7 @@ async def _start(backend: E2BBackend, config: Any, profile: Any, crew: Crew) -> 
 @pytest.mark.asyncio
 async def test_start_creates_a_sandbox_and_starts_join_with_the_secrets(world) -> None:
     fake, backend, config, profile = world
-    crew = _crew(kind="team")
+    crew = _crew()
     report = await backend.ensure_running(
         crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )

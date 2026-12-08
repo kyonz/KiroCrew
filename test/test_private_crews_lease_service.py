@@ -71,7 +71,7 @@ async def test_a_first_renewal_holds_the_lease_and_mints_a_host_token(
 ) -> None:
     store = server.ctx.store
     owner = add_member(store, "owner")
-    crew = running_crew(store, owner, kind="team")
+    crew = running_crew(store, owner)
     key = store.rotate_crew_key(crew.id)
 
     status, body, headers = await server.cps(
@@ -92,11 +92,8 @@ async def test_a_first_renewal_holds_the_lease_and_mints_a_host_token(
     answer = parse_answer(body)
     assert answer.host_token == body["hostToken"]
     claims = server.ctx.signer.verify_host_token(body["hostToken"])
-    assert (claims.endpoint_id, claims.kind, claims.instance_id) == (
-        crew.endpoint_id,
-        "team",
-        INSTANCE,
-    )
+    assert (claims.endpoint_id, claims.instance_id) == (crew.endpoint_id, INSTANCE)
+    assert _claims(body["hostToken"])["kind"] == "team"
     assert claims.subject == crew.id
     assert body["hostTokenExpiresAt"] == int(claims.expires_at)
     lease = store.lease(crew.id)
@@ -104,16 +101,71 @@ async def test_a_first_renewal_holds_the_lease_and_mints_a_host_token(
     assert [e.action for e in store.audit_entries()] == ["crew.lease.start"]
 
 
-async def test_a_personal_host_token_names_its_owner(server: RelayServer) -> None:
+async def test_every_host_token_is_the_relays_team_kind_naming_the_crew(
+    server: RelayServer,
+) -> None:
+    """Every Crew here can be shared, so none is bound as one person's Crew."""
     store = server.ctx.store
     owner = add_member(store, "owner")
-    crew = running_crew(store, owner, kind="personal")
+    crew = running_crew(store, owner)
     key = store.rotate_crew_key(crew.id)
 
     _, body, _ = await server.cps("RenewCrewLease", _renew_body(), bearer=key, token_type="API_KEY")
 
-    assert _claims(body["hostToken"])["sub"] == relay_user(owner)
-    assert _claims(body["hostToken"])["kind"] == "personal"
+    assert _claims(body["hostToken"])["sub"] == crew.id != relay_user(owner)
+    assert _claims(body["hostToken"])["kind"] == "team"
+
+
+async def test_a_crew_reports_its_credential_labels_with_its_key(
+    server: RelayServer, clock: Clock
+) -> None:
+    store = server.ctx.store
+    crew = running_crew(store, add_member(store, "owner"))
+    key = store.rotate_crew_key(crew.id)
+    labels = ["ssh_keys", "harness_login:codex", "kiro_sign_in"]
+
+    status, body, _ = await server.cps(
+        "ReportCrewCredentials", {"credentials": labels}, bearer=key, token_type="API_KEY"
+    )
+
+    assert (status, body) == (200, {})
+    held = store.crew(crew.id)
+    assert held is not None
+    assert held.credentials == ("harness_login:codex", "kiro_sign_in", "ssh_keys")
+    assert held.credentials_at == clock.now
+
+
+@pytest.mark.parametrize(
+    "credentials", [["a secret value"], "ssh_keys", ["harness_login:Bad Id"], ["x"] * 40]
+)
+async def test_a_report_of_anything_but_known_labels_is_refused(
+    server: RelayServer, credentials: object
+) -> None:
+    store = server.ctx.store
+    crew = running_crew(store, add_member(store, "owner"))
+    key = store.rotate_crew_key(crew.id)
+
+    status, body, _ = await server.cps(
+        "ReportCrewCredentials", {"credentials": credentials}, bearer=key, token_type="API_KEY"
+    )
+
+    assert status == 400 and body["__type"] == "ValidationException"
+    held = store.crew(crew.id)
+    assert held is not None and held.credentials == ()
+
+
+async def test_a_report_needs_the_crews_own_key(server: RelayServer) -> None:
+    store = server.ctx.store
+    crew = running_crew(store, add_member(store, "owner"))
+    _, token = store.create_api_token(crew.owner_id, "cli")
+
+    status, _body, _ = await server.cps(
+        "ReportCrewCredentials", {"credentials": ["ssh_keys"]}, bearer=token
+    )
+
+    assert status == 401
+    held = store.crew(crew.id)
+    assert held is not None and held.credentials == ()
 
 
 async def test_a_renewal_mints_again_only_near_the_tokens_end(
@@ -296,17 +348,17 @@ def _connect(server: RelayServer, *crews: Any) -> None:
         hub._connections[crew.endpoint_id] = _Live()  # type: ignore[assignment]
 
 
-async def test_the_list_names_the_crews_a_member_can_open_team_first(
+async def test_the_list_names_the_crews_a_member_can_open_shared_first(
     server: RelayServer,
 ) -> None:
     store = server.ctx.store
     me = add_member(store, "me", groups=("eng",))
     other = add_member(store, "other")
-    mine = running_crew(store, me, kind="personal", name="Desk Crew")
-    shared = running_crew(store, other, kind="team", name="Build team Crew")
+    mine = running_crew(store, me, name="Desk Crew")
+    shared = running_crew(store, other, name="Build team Crew")
     store.add_share(shared.id, "group", me.group_keys[0], other.id)
-    running_crew(store, other, kind="team", name="Not shared")
-    running_crew(store, other, kind="personal", name="Their own")
+    running_crew(store, other, name="Not shared")
+    running_crew(store, other, name="Their own")
     _connect(server, shared)
     _, token = store.create_api_token(me.id, "cli")
 
@@ -314,18 +366,18 @@ async def test_the_list_names_the_crews_a_member_can_open_team_first(
 
     assert status == 200, body
     assert body["remoteAccessAllowed"] is True and "nextToken" not in body
-    team, personal = body["crewEndpoints"]
-    assert (team["endpointId"], team["crewType"], team["presence"]) == (
+    theirs, own = body["crewEndpoints"]
+    assert (theirs["endpointId"], theirs["crewType"], theirs["presence"]) == (
         shared.endpoint_id,
         "TEAM",
         "CONNECTED",
     )
-    assert (personal["endpointId"], personal["crewType"], personal["presence"]) == (
+    assert (own["endpointId"], own["crewType"], own["presence"]) == (
         mine.endpoint_id,
-        "PERSONAL",
+        "TEAM",
         "NEVER_CONNECTED",
     )
-    assert personal["relayConnectionStatus"] == "NOT_CONNECTED"
+    assert own["relayConnectionStatus"] == "NOT_CONNECTED"
     # The Crew's own viewer client keeps every entry.
     listed = await viewer_cps.list_crew_endpoints(server.base + "/cps", token)
     assert {c.endpoint_id for c in listed} == {shared.endpoint_id, mine.endpoint_id}
@@ -338,7 +390,7 @@ async def test_the_list_pages_and_refuses_a_foreign_next_token(
     store = server.ctx.store
     me = add_member(store, "me")
     for n in range(3):
-        running_crew(store, me, kind="team", name=f"Crew {n}")
+        running_crew(store, me, name=f"Crew {n}")
     _, token = store.create_api_token(me.id, "cli")
 
     _, page, _ = await server.cps("ListCrewEndpoints", {}, bearer=token)
@@ -379,7 +431,7 @@ async def test_an_access_token_is_minted_for_an_openable_connected_crew(
 ) -> None:
     store = server.ctx.store
     me = add_member(store, "me")
-    crew = running_crew(store, add_member(store, "owner"), kind="team")
+    crew = running_crew(store, add_member(store, "owner"))
     store.add_share(crew.id, "member", me.id, crew.owner_id)
     _connect(server, crew)
     _, token = store.create_api_token(me.id, "cli")
@@ -419,9 +471,9 @@ async def test_an_access_token_is_refused_by_the_fixture_reasons(server: RelaySe
     store = server.ctx.store
     me = add_member(store, "me")
     owner = add_member(store, "owner")
-    not_shared = running_crew(store, owner, kind="team")
-    offline = running_crew(store, me, kind="team")
-    stopped = running_crew(store, me, kind="team")
+    not_shared = running_crew(store, owner)
+    offline = running_crew(store, me)
+    stopped = running_crew(store, me)
     store.update_crew(stopped.id, desired="stopped")
     _connect(server, not_shared, stopped)
     _, token = store.create_api_token(me.id, "cli")
@@ -451,7 +503,7 @@ async def test_access_token_mints_are_rate_limited_per_member(
 ) -> None:
     store = server.ctx.store
     me = add_member(store, "me")
-    crew = running_crew(store, me, kind="team")
+    crew = running_crew(store, me)
     _connect(server, crew)
     _, token = store.create_api_token(me.id, "cli")
     body = {"endpointId": crew.endpoint_id}

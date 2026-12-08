@@ -62,8 +62,8 @@ async def server(tmp_path: Path):
 
 
 class World:
-    """Ada owns a personal Crew and a team Crew shared with Grace; Lin owns one of
-    her own that nobody shares; Grace's own personal Crew is hers alone."""
+    """Ada owns a Crew she keeps to herself and one shared with Grace; Lin owns one
+    of her own that nobody shares; Grace's own Crew is hers alone."""
 
     def __init__(self, server: RelayServer) -> None:
         store = server.ctx.store
@@ -71,17 +71,16 @@ class World:
         self.ada = add_member(store, "ada")
         self.grace = add_member(store, "grace", groups=("eng",))
         self.lin = add_member(store, "lin")
-        self.ada_own = running_crew(store, self.ada, kind="personal", name="Ada's desk")
-        self.team = running_crew(store, self.ada, kind="team", name="Design Review")
+        self.ada_own = running_crew(store, self.ada, name="Ada's desk")
+        self.team = running_crew(store, self.ada, name="Design Review")
         store.add_share(self.team.id, "group", self.grace.group_keys[0], self.ada.id)
         self.grace_own = store.create_crew(
             name="Grace's lab",
-            kind="personal",
             owner_id=self.grace.id,
             profile_id="std",
             max_per_owner=50,
         )
-        self.lin_own = running_crew(store, self.lin, kind="team", name="Lin's secret")
+        self.lin_own = running_crew(store, self.lin, name="Lin's secret")
 
     def host(self, crew: Any) -> str:
         return self.server.crew_host(crew)
@@ -138,7 +137,8 @@ async def test_the_owner_sees_their_crews_and_where_they_are(world: World) -> No
     assert set(names) == {"Ada's desk", "Design Review"}
     assert body["current"]["id"] == world.team.id
     assert body["current"]["role"] == "owner"
-    assert body["current"]["kind"] == "team"
+    assert body["current"]["shared"] is True and "kind" not in body["current"]
+    assert names["Ada's desk"]["shared"] is False
     assert "ownerName" not in body["current"]
     assert [row["current"] for row in body["crews"]].count(True) == 1
 
@@ -147,8 +147,8 @@ async def test_a_teammate_sees_their_own_and_shared_crews_and_nothing_else(world
     status, body = await world.crews(world.grace, world.team)
     assert status == 200
     rows = {row["id"]: row for row in body["crews"]}
-    # Grace's own stopped Crew and the one shared with her; never Ada's personal
-    # Crew or Lin's team Crew, which nobody shared with her.
+    # Grace's own stopped Crew and the one shared with her; never Ada's other
+    # Crew or Lin's, which nobody shared with her.
     assert set(rows) == {world.team.id, world.grace_own.id}
     shared = rows[world.team.id]
     assert shared["role"] == "teammate" and shared["ownerName"] == "Ada"

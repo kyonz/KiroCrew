@@ -40,7 +40,6 @@ BOT = {
     "name": "Engineering bot",
     "description": "For the platform team",
     "env": {"KIRO_API_KEY": "env:PC_TEST_BOT_KEY"},
-    "kinds": ["team"],
 }
 GROUPED = {
     "id": "infra",
@@ -70,17 +69,16 @@ def parse(tmp_path: Path, section: Any) -> Any:
 
 def test_without_the_section_every_crew_runs_on_its_owner(tmp_path: Path) -> None:
     config = parse_config(raw_config(), tmp_path)
-    assert config.run_as.owner_kinds == ("personal", "team")
-    assert config.run_as.default_for("team") == "owner"
+    assert config.run_as.owner_allowed is True
+    assert config.run_as.default == "owner"
     assert config.run_as.service_accounts == ()
 
 
 def test_a_section_reads_its_accounts_and_defaults(tmp_path: Path) -> None:
-    config = parse(tmp_path, run_as_raw(defaults={"team": "service:eng-bot"}))
+    config = parse(tmp_path, run_as_raw(default="service:eng-bot"))
     bot = config.run_as.service("eng-bot")
-    assert bot is not None and bot.kinds == ("team",) and bot.name == "Engineering bot"
-    assert config.run_as.service("infra").kinds == ("personal", "team")
-    assert config.run_as.defaults == {"personal": "owner", "team": "service:eng-bot"}
+    assert bot is not None and bot.name == "Engineering bot"
+    assert config.run_as.default == "service:eng-bot"
     assert SERVICE_KEY not in repr(config)
 
 
@@ -93,16 +91,17 @@ def test_a_section_reads_its_accounts_and_defaults(tmp_path: Path) -> None:
             run_as_raw(service_accounts=[{**BOT, "env": {"KIROCREW_HOME": "env:X"}}]),
             "set by the server",
         ),
-        (run_as_raw(service_accounts=[{**BOT, "kinds": ["robot"]}]), "kinds"),
-        (run_as_raw(service_accounts=[{**BOT, "kinds": []}]), "at least one kind"),
+        (run_as_raw(service_accounts=[{**BOT, "kinds": ["team"]}]), "unknown keys"),
         (run_as_raw(service_accounts=[BOT, BOT]), "unique"),
-        (run_as_raw(defaults={"team": "service:nobody"}), "names no service account"),
-        (run_as_raw(defaults={"personal": "service:eng-bot"}), "may not use"),
-        (run_as_raw(defaults={"team": "service:infra"}), "limited to groups"),
-        (run_as_raw(defaults={"team": "bot"}), "owner or service"),
-        (run_as_raw(owner={"kinds": ["personal"]}), "defaults.team is required"),
+        (run_as_raw(default="service:nobody"), "names no service account"),
+        (run_as_raw(default="service:infra"), "limited to groups"),
+        (run_as_raw(default="bot"), "owner or service"),
+        (run_as_raw(defaults={"team": "owner"}), "unknown keys"),
+        (run_as_raw(owner={"allowed": False}), "default is required"),
+        (run_as_raw(owner={"allowed": "no"}), "true or false"),
+        (run_as_raw(owner={"kinds": ["team"]}), "unknown keys"),
         (
-            run_as_raw(owner={"kinds": ["personal"]}, defaults={"team": "owner"}),
+            run_as_raw(owner={"allowed": False}, default="owner"),
             "may not run on their owner",
         ),
         (run_as_raw(extra=1), "unknown keys"),
@@ -130,43 +129,40 @@ def test_owner_is_the_owners_own_choice_only(tmp_path: Path) -> None:
     owner = add_member(ctx, "ada@corp.example")
     admin = add_member(ctx, "boss@corp.example", admin=True)
     config = ctx.config.run_as
-    assert rules.check_choice(config, owner, owner.id, "team", "owner") == "owner"
+    assert rules.check_choice(config, owner, owner.id, "owner") == "owner"
     with pytest.raises(rules.RunAsRefused) as refused:
-        rules.check_choice(config, admin, owner.id, "team", "owner")
+        rules.check_choice(config, admin, owner.id, "owner")
     assert refused.value.code == "run_as_owner_only" and refused.value.status == 403
 
 
-def test_a_service_account_keeps_to_its_kinds_and_groups(tmp_path: Path) -> None:
+def test_a_service_account_keeps_to_its_groups(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock(), run_as=run_as_raw())
     owner = add_member(ctx, "ada@corp.example")
     insider = add_member(ctx, "ian@corp.example", groups=("infra",))
     admin = add_member(ctx, "boss@corp.example", admin=True)
     config = ctx.config.run_as
-    with pytest.raises(rules.RunAsRefused, match="not available for personal"):
-        rules.check_choice(config, owner, owner.id, "personal", "service:eng-bot")
-    assert rules.check_choice(config, owner, owner.id, "team", "service:eng-bot")
+    assert rules.check_choice(config, owner, owner.id, "service:eng-bot")
     with pytest.raises(rules.RunAsRefused, match="limited to groups"):
-        rules.check_choice(config, owner, owner.id, "team", "service:infra")
-    assert rules.check_choice(config, insider, insider.id, "team", "service:infra")
+        rules.check_choice(config, owner, owner.id, "service:infra")
+    assert rules.check_choice(config, insider, insider.id, "service:infra")
     # An admin is exempt from groups, also on someone else's Crew.
-    assert rules.check_choice(config, admin, owner.id, "team", "service:infra")
+    assert rules.check_choice(config, admin, owner.id, "service:infra")
     with pytest.raises(rules.RunAsRefused) as unknown:
-        rules.check_choice(config, owner, owner.id, "team", "service:ghost")
+        rules.check_choice(config, owner, owner.id, "service:ghost")
     assert unknown.value.code == "unknown_service_account"
 
 
-def test_owner_kinds_limit_the_owner_choice(tmp_path: Path) -> None:
+def test_a_server_can_keep_every_crew_off_its_owners_account(tmp_path: Path) -> None:
     ctx = make_ctx(
         tmp_path,
         Clock(),
-        run_as=run_as_raw(owner={"kinds": ["personal"]}, defaults={"team": "service:eng-bot"}),
+        run_as=run_as_raw(owner={"allowed": False}, default="service:eng-bot"),
     )
     owner = add_member(ctx, "ada@corp.example")
-    with pytest.raises(rules.RunAsRefused, match="team Crews cannot run on their owner"):
-        rules.check_choice(ctx.config.run_as, owner, owner.id, "team", "owner")
-    names = [c.value for c in rules.choices_for(ctx.config.run_as, owner, "team")]
+    with pytest.raises(rules.RunAsRefused, match="Crews cannot run on their owner"):
+        rules.check_choice(ctx.config.run_as, owner, owner.id, "owner")
+    names = [c.value for c in rules.choices_for(ctx.config.run_as, owner)]
     assert names == ["service:eng-bot"]
-    assert [c.value for c in rules.choices_for(ctx.config.run_as, owner, "personal")] == ["owner"]
 
 
 # -- the member's own key ---------------------------------------------------------------
@@ -185,7 +181,7 @@ def test_a_sealed_key_round_trips_and_is_bound_to_its_member(tmp_path: Path) -> 
     # A copy moved onto another member's row does not open.
     ctx.store.set_member_credential(bob.id, rules.KIRO_API_KEY_KIND, stored.sealed, "")
     crew = ctx.store.create_crew(
-        name="b", kind="personal", owner_id=bob.id, profile_id="std", max_per_owner=5
+        name="b", owner_id=bob.id, profile_id="std", max_per_owner=5
     )
     with pytest.raises(SandboxError, match="does not open"):
         rules.identity_env(ctx, crew)
@@ -251,52 +247,45 @@ def _ctx_with_accounts(tmp_path: Path, **over: Any) -> ServerContext:
 
 
 @pytest.mark.asyncio
-async def test_choices_list_what_the_caller_may_pick_per_kind(tmp_path: Path) -> None:
-    ctx = _ctx_with_accounts(tmp_path, defaults={"team": "service:eng-bot"})
+async def test_choices_list_what_the_caller_may_pick(tmp_path: Path) -> None:
+    ctx = _ctx_with_accounts(tmp_path, default="service:eng-bot")
     async with running(ctx) as client:
         browser = Browser(client)
         await browser.dev_login("ada@corp.example", "Ada")
         status, body, _ = await browser.get("/api/v1/run-as")
     assert status == 200
-    team = body["kinds"]["team"]
-    assert team["default"] == "service:eng-bot"
-    assert [c["value"] for c in team["choices"]] == ["owner", "service:eng-bot"]
-    assert team["choices"][0] == {
+    assert "kinds" not in body
+    assert body["default"] == "service:eng-bot"
+    assert [c["value"] for c in body["choices"]] == ["owner", "service:eng-bot"]
+    assert body["choices"][0] == {
         "value": "owner",
         "mode": "owner",
         "name": "Ada",
         "description": "",
         "harnesses": [],
     }
-    assert team["choices"][1]["description"] == "For the platform team"
-    assert team["choices"][1]["harnesses"] == ["kiro", "kas"]
-    assert [c["value"] for c in body["kinds"]["personal"]["choices"]] == ["owner"]
-    assert body["kinds"]["personal"]["owner_key_delivered"] is True
-    assert team["owner_key_delivered"] is False
+    assert body["choices"][1]["description"] == "For the platform team"
+    assert body["choices"][1]["harnesses"] == ["kiro", "kas"]
 
 
 @pytest.mark.asyncio
 async def test_create_takes_the_default_and_the_view_names_it(tmp_path: Path) -> None:
-    ctx = _ctx_with_accounts(tmp_path, defaults={"team": "service:eng-bot"})
+    ctx = _ctx_with_accounts(tmp_path, default="service:eng-bot")
     async with running(ctx) as client:
         browser = Browser(client)
         await browser.dev_login("ada@corp.example", "Ada")
-        status, body, _ = await browser.post("/api/v1/crews", {"name": "T", "kind": "team"})
+        status, body, _ = await browser.post("/api/v1/crews", {"name": "T"})
         assert status == 201
         crew = body["crew"]
         assert crew["run_as"] == "service:eng-bot" and crew["run_as_label"] == "Engineering bot"
-        status, body, _ = await browser.post("/api/v1/crews", {"name": "P", "kind": "personal"})
+        status, body, _ = await browser.post("/api/v1/crews", {"name": "P", "run_as": "owner"})
         assert body["crew"]["run_as"] == "owner" and body["crew"]["run_as_label"] == "Ada"
         status, body, _ = await browser.post(
-            "/api/v1/crews", {"name": "X", "kind": "personal", "run_as": "service:eng-bot"}
-        )
-        assert (status, body["code"]) == (400, "run_as_not_allowed")
-        status, body, _ = await browser.post(
-            "/api/v1/crews", {"name": "X", "kind": "team", "run_as": "service:infra"}
+            "/api/v1/crews", {"name": "X", "run_as": "service:infra"}
         )
         assert (status, body["code"]) == (403, "run_as_not_allowed")
         status, body, _ = await browser.post(
-            "/api/v1/crews", {"name": "X", "kind": "team", "run_as": "nobody"}
+            "/api/v1/crews", {"name": "X", "run_as": "nobody"}
         )
         assert status == 400
     create = [e for e in ctx.store.audit_entries(limit=50) if e.action == "crew.create"]
@@ -311,7 +300,7 @@ async def test_the_owner_and_admins_change_it_and_only_the_owner_picks_owner(
     async with running(ctx) as client:
         owner = Browser(client)
         await owner.dev_login("ada@corp.example", "Ada")
-        _, body, _ = await owner.post("/api/v1/crews", {"name": "T", "kind": "team"})
+        _, body, _ = await owner.post("/api/v1/crews", {"name": "T"})
         crew_id = body["crew"]["id"]
         path = f"/api/v1/crews/{crew_id}"
 
@@ -411,7 +400,7 @@ async def test_an_owner_crew_carries_the_owners_key_in_the_secrets_only(tmp_path
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
     crew = ctx.store.create_crew(
-        name="p", kind="personal", owner_id=ada.id, profile_id="std", max_per_owner=5
+        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
     )
     await _launch(ctx, orch, crew)
     [launch] = backend.launches
@@ -422,22 +411,22 @@ async def test_an_owner_crew_carries_the_owners_key_in_the_secrets_only(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_a_team_crew_on_its_owner_never_carries_the_owners_key(tmp_path: Path) -> None:
-    """Every teammate's agent could read the key in a team Crew's environment."""
+async def test_a_shared_crew_on_its_owner_still_carries_the_owners_key(tmp_path: Path) -> None:
+    """Sharing is the owner's informed choice (the share-time confirmation), so a
+    shared Crew on its owner runs on the owner's key like any other."""
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
+    bob = add_member(ctx, "bob@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
-    crew = ctx.store.create_crew(
-        name="t", kind="team", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="t", owner_id=ada.id, profile_id="std", max_per_owner=5)
+    ctx.store.add_share(crew.id, "member", bob.id, ada.id)
     assert crew.run_as == "owner"
     crew = await _launch(ctx, orch, crew)
     assert crew.state == "starting"
     [launch] = backend.launches
     assert launch.env[base.ENV_RUN_AS] == f"owner:{ada.id}"
-    assert "KIRO_API_KEY" not in backend.secrets[0]
-    assert OWNER_KEY not in str(backend.secrets) and OWNER_KEY not in repr(launch)
-    assert rules.identity_env(ctx, crew) == {}
+    assert backend.secrets[0]["KIRO_API_KEY"] == OWNER_KEY
+    assert OWNER_KEY not in repr(launch)
 
 
 @pytest.mark.asyncio
@@ -448,7 +437,7 @@ async def test_a_launch_resolves_the_identity_once_and_off_the_loop(
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
     crew = ctx.store.create_crew(
-        name="p", kind="personal", owner_id=ada.id, profile_id="std", max_per_owner=5
+        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
     )
     loop_thread = threading.get_ident()
     threads: list[int] = []
@@ -471,7 +460,7 @@ async def test_an_owner_crew_without_a_key_starts_for_an_interactive_sign_in(
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     crew = ctx.store.create_crew(
-        name="p", kind="personal", owner_id=ada.id, profile_id="std", max_per_owner=5
+        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
     )
     crew = await _launch(ctx, orch, crew)
     assert crew.state == "starting"
@@ -487,7 +476,6 @@ async def test_a_service_crew_carries_the_accounts_env_over_the_profiles(
     rules.store_member_key(ctx, ada, OWNER_KEY)
     crew = ctx.store.create_crew(
         name="t",
-        kind="team",
         owner_id=ada.id,
         profile_id="std",
         max_per_owner=5,
@@ -508,7 +496,7 @@ async def test_a_service_crew_carries_the_accounts_env_over_the_profiles(
     [
         ("disabled", "owner's account, which is disabled"),
         ("gone", "'eng-bot' no longer exists"),
-        ("kind", "no longer allows team Crews"),
+        ("owner_off", "no longer lets Crews run on their owner"),
         ("sealed", "does not open"),
     ],
 )
@@ -521,10 +509,12 @@ async def test_an_identity_that_cannot_be_used_fails_the_crew_at_once(
     if case == "disabled":
         add_member(ctx, ADMIN, admin=True)
         ctx.store.set_member_status(ada.id, "disabled")
-    elif case in ("gone", "kind"):
+    elif case == "gone":
         run_as = "service:eng-bot"
-        accounts = [] if case == "gone" else [{**BOT, "kinds": ["personal"]}]
-        ctx.apply_config(parse(tmp_path, {"service_accounts": accounts}))
+        ctx.apply_config(parse(tmp_path, {"service_accounts": []}))
+    elif case == "owner_off":
+        section = {"owner": {"allowed": False}, "service_accounts": [BOT]}
+        ctx.apply_config(parse(tmp_path, {**section, "default": "service:eng-bot"}))
     else:
         rules.store_member_key(ctx, ada, OWNER_KEY)
         other = SecretBox(bytes(32))
@@ -534,11 +524,8 @@ async def test_an_identity_that_cannot_be_used_fails_the_crew_at_once(
             other.seal(OWNER_KEY, rules.member_key_context(ada.id)),
             "",
         )
-    # The owner's stored key reaches only a personal Crew, so a key that does not
-    # open fails one of those.
-    kind = "personal" if case == "sealed" else "team"
     crew = ctx.store.create_crew(
-        name="t", kind=kind, owner_id=ada.id, profile_id="std", max_per_owner=5, run_as=run_as
+        name="t", owner_id=ada.id, profile_id="std", max_per_owner=5, run_as=run_as
     )
     crew = await _launch(ctx, orch, crew)
     assert crew.state == "failed" and detail in crew.state_detail
@@ -557,7 +544,7 @@ async def test_a_restart_stops_the_sandbox_and_launches_with_the_new_choice(
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     crew = ctx.store.create_crew(
-        name="t", kind="team", owner_id=ada.id, profile_id="std", max_per_owner=5
+        name="t", owner_id=ada.id, profile_id="std", max_per_owner=5
     )
     crew = await _launch(ctx, orch, crew)
     assert backend.launches[-1].env[base.ENV_RUN_AS] == f"owner:{ada.id}"
@@ -579,7 +566,7 @@ async def test_the_settings_section_seals_a_service_accounts_key(tmp_path: Path)
     typed = "typed-service-key-9876"
     section = {
         "service_accounts": [{**BOT, "env": {"KIRO_API_KEY": {"set": typed}}}],
-        "defaults": {"team": "service:eng-bot"},
+        "default": "service:eng-bot",
     }
     async with running(ctx) as client:
         admin = Browser(client)
@@ -600,7 +587,6 @@ async def test_the_settings_section_seals_a_service_accounts_key(tmp_path: Path)
     ada = add_member(ctx, "ada@corp.example")
     crew = ctx.store.create_crew(
         name="t",
-        kind="team",
         owner_id=ada.id,
         profile_id="std",
         max_per_owner=5,

@@ -65,7 +65,7 @@ class Setup:
         store = server.ctx.store
         self.server = server
         self.owner = add_member(store, "owner")
-        self.crew = running_crew(store, self.owner, kind="team")
+        self.crew = running_crew(store, self.owner)
         self.host = server.crew_host(self.crew)
         self.origin = f"https://{self.host}"
 

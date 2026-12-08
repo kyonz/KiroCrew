@@ -4,15 +4,15 @@ For a harness that declares a ``limited_token`` sign-in (Claude Code) on a hoste
 Crew that offers it (``hosted_limited_token.offered``):
 
 * ``GET /api/harness-limited-login/{backend}``: ``available``, whether a token is
-  ``stored``, whether the Crew is a ``team`` one, whether this caller
+  ``stored``, whether this caller
   ``may_sign_in``, whether the Crew can run the mint command
   (``setup_supported``), and the owner's open ``flow`` (its state, the address to
   open, a refusal). Never the token.
-* ``POST .../start`` ``{"confirm_team"}``: runs the harness's mint command
+* ``POST .../start`` ``{"confirm_shared"}``: runs the harness's mint command
   (``hosted_limited_token_flow``) and answers the authorization address.
 * ``POST .../code`` ``{"code"}``: pastes the code the page showed, and keeps the
   token the command prints in the vault.
-* ``POST .../token`` ``{"token", "confirm_team"}``: keeps a token the owner minted
+* ``POST .../token`` ``{"token", "confirm_shared"}``: keeps a token the owner minted
   on their own machine. Only one that reads as the command's own is taken.
 * ``POST .../cancel``: stops an open flow.
 * ``DELETE ...``: removes the token from the vault (sign-out). The token itself
@@ -21,9 +21,9 @@ Crew that offers it (``hosted_limited_token.offered``):
 
 Only the Crew's owner (``hosted_sign_in.sign_in_refusal`` through the relay, the
 machine owner otherwise); a teammate reads the status and is refused the rest
-with 403 ``sign_in_owner_only``. On a team Crew the owner confirms the warning
-that teammates' agents can read the token (``confirm_team``) before a token is
-minted or kept. Every write is an audit row without the value.
+with 403 ``sign_in_owner_only``. Any hosted Crew can be shared, so the owner
+confirms the warning that teammates' agents on a shared Crew can use the token
+(``confirm_shared``) before a token is minted or kept. Every write is an audit row without the value.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ Flows = Dict[str, SetupTokenFlow]
 FLOWS_KEY = web.AppKey("harness_limited_login_flows", dict)
 
 CODE_UNAVAILABLE = "limited_login_unavailable"
-CODE_TEAM_UNCONFIRMED = "team_warning_unconfirmed"
+CODE_SHARED_UNCONFIRMED = "shared_warning_unconfirmed"
 CODE_INVALID_TOKEN = "limited_login_invalid_token"
 CODE_VAULT = "vault_write_failed"
 
@@ -90,14 +90,14 @@ async def _body(request: web.Request) -> Dict[str, Any]:
     return body if isinstance(body, dict) else {}
 
 
-def _unconfirmed(host: Hosting, body: Dict[str, Any]) -> Optional[web.Response]:
-    """On a team Crew, the owner has to have confirmed the teammate warning."""
-    if host.personal or body.get("confirm_team") is True:
+def _unconfirmed(body: Dict[str, Any]) -> Optional[web.Response]:
+    """The owner has to have confirmed that a shared Crew's teammates can use the token."""
+    if body.get("confirm_shared") is True:
         return None
     return _error(
         400,
-        CODE_TEAM_UNCONFIRMED,
-        "Confirm that teammates' agents on this Crew can use the token before signing in.",
+        CODE_SHARED_UNCONFIRMED,
+        "Confirm that teammates' agents on a shared Crew can use the token before signing in.",
     )
 
 
@@ -142,7 +142,6 @@ async def api_limited_login_status(request: web.Request) -> web.Response:
     out: Dict[str, Any] = {
         "available": True,
         "stored": stored,
-        "team": not host.personal,
         "may_sign_in": may,
         "setup_supported": hosted_limited_token_flow.supported(),
     }
@@ -170,7 +169,7 @@ async def api_limited_login_start(request: web.Request) -> web.Response:
     host, sign_in, denied = await _guarded(request, "harness_limited_login.start")
     if denied is not None:
         return denied
-    unconfirmed = _unconfirmed(host, await _body(request))
+    unconfirmed = _unconfirmed(await _body(request))
     if unconfirmed is not None:
         return unconfirmed
     backend = request.match_info["backend"]
@@ -223,7 +222,7 @@ async def api_limited_login_token(request: web.Request) -> web.Response:
     if denied is not None:
         return denied
     body = await _body(request)
-    unconfirmed = _unconfirmed(host, body)
+    unconfirmed = _unconfirmed(body)
     if unconfirmed is not None:
         return unconfirmed
     token = body.get("token")

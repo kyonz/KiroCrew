@@ -23,7 +23,6 @@ from kiro_crew.private_crews.sandboxes import join, join_identity
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
-    ENV_KIND,
     ENV_LEASE_HOSTS,
     ENV_RUN_AS,
     ENV_SHARED_CREW_PREVIEW,
@@ -49,11 +48,10 @@ class Recorder:
         return 0
 
 
-def _environ(home: Path, key: str, *, kind: str = "team", url: str = SERVER) -> dict[str, str]:
+def _environ(home: Path, key: str, *, url: str = SERVER) -> dict[str, str]:
     return {
         ENV_URL: url,
         ENV_KEY: key,
-        ENV_KIND: kind,
         ENV_HOME: str(home),
         ENV_RUN_AS: "owner:m-a",
         "PATH": "/usr/bin:/bin",
@@ -81,7 +79,7 @@ def _settings(home: Path) -> RelaySettings:
     return RelaySettings.from_config(SimpleNamespace(tunnel=SimpleNamespace(**raw["tunnel"])))
 
 
-def test_a_team_launch_writes_settings_the_relay_client_accepts(
+def test_a_launch_writes_settings_the_relay_client_accepts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     home = tmp_path / "crew"
@@ -143,16 +141,6 @@ def test_the_key_is_kept_owner_only(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         assert key.encode("ascii") not in path.read_bytes()
 
 
-def test_a_personal_launch_has_no_shared_crew_preview(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "crew"
-    code, recorder = _run(monkeypatch, _environ(home, _key(), kind="personal"))
-    assert code == 0
-    [(_argv, env)] = recorder.calls
-    assert ENV_SHARED_CREW_PREVIEW not in env
-
-
 def test_a_loopback_server_needs_no_lease_host(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -190,7 +178,6 @@ def test_a_restart_keeps_the_existing_config_and_takes_the_new_key(
         ({ENV_URL: SERVER + "/portal"}, ENV_URL),
         ({ENV_URL: ""}, ENV_URL),
         ({ENV_KEY: "not-a-key"}, ENV_KEY),
-        ({ENV_KIND: "shared"}, ENV_KIND),
         ({ENV_HOME: "relative/home"}, ENV_HOME),
         ({ENV_RUN_AS: ""}, ENV_RUN_AS),
         ({ENV_RUN_AS: "m-a"}, ENV_RUN_AS),

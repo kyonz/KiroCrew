@@ -152,7 +152,7 @@ class Server:
 
     async def start_crew(self):
         crew = self.store.create_crew(
-            name="c", kind="team", owner_id=self.owner.id, profile_id="std", max_per_owner=9
+            name="c", owner_id=self.owner.id, profile_id="std", max_per_owner=9
         )
         crew = self.store.update_crew(crew.id, desired="running")
         profile = self.ctx.config.profile("std")

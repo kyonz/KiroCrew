@@ -196,13 +196,19 @@ class CrewIngress(Protocol):
     """How the relay client reaches the Crew's web server."""
 
     def bind_host(
-        self, *, crew_kind: str, owner_user_id: str, access_scope: Optional[AccessScope] = None
+        self,
+        *,
+        crew_kind: str,
+        owner_user_id: str,
+        access_scope: Optional[AccessScope] = None,
+        issuer: str = "",
     ) -> None:
         """Start honouring hand-offs for the host connection the lease describes.
 
         *access_scope* is what a valid access token for this Crew names, read from
         its host token; ``None`` when the host token names none, so every frame that
-        carries a token is refused. Raises :class:`IngressUnavailable` when the
+        carries a token is refused. *issuer* is the host token's ``iss``, which says
+        whose relay holds the connection. Raises :class:`IngressUnavailable` when the
         gateway will not honour hand-offs.
         """
         ...
@@ -398,13 +404,25 @@ class LoopbackIngress:
         self._refused_warned: Optional[float] = None
 
     def bind_host(
-        self, *, crew_kind: str, owner_user_id: str, access_scope: Optional[AccessScope] = None
+        self,
+        *,
+        crew_kind: str,
+        owner_user_id: str,
+        access_scope: Optional[AccessScope] = None,
+        issuer: str = "",
     ) -> None:
         from kiro_crew.dashboard.kiro_relay.caller import CrewKind, HostBinding
         from kiro_crew.dashboard.kiro_relay.ingress import RelayIngressError
+        from kiro_crew.hosted_sign_in import hosted_relay_owner
 
+        # Only a team host connection a Private Shared Crews server issued names one.
+        hosted_owner = hosted_relay_owner(issuer) if crew_kind == CrewKind.TEAM.value else ""
         try:
-            binding = HostBinding(crew_kind=CrewKind(crew_kind), owner_user_id=owner_user_id)
+            binding = HostBinding(
+                crew_kind=CrewKind(crew_kind),
+                owner_user_id=owner_user_id,
+                hosted_owner_user_id=hosted_owner,
+            )
             self._gateway.bind_host(binding)
         except (RelayIngressError, ValueError) as exc:
             raise IngressUnavailable(str(exc)) from exc

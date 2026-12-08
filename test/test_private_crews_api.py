@@ -84,8 +84,8 @@ async def env(tmp_path: Path, **over: Any) -> AsyncIterator[Env]:
         yield Env(ctx, client, orchestrator, hub, clock)
 
 
-async def make_crew(browser: Browser, name: str = "Team", kind: str = "team") -> dict[str, Any]:
-    status, body, _ = await browser.post("/api/v1/crews", {"name": name, "kind": kind})
+async def make_crew(browser: Browser, name: str = "Team") -> dict[str, Any]:
+    status, body, _ = await browser.post("/api/v1/crews", {"name": name})
     assert status == 201, body
     return dict(body["crew"])
 
@@ -160,7 +160,7 @@ async def test_create_read_rename_list_and_delete(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
         crew = await make_crew(ada, "  Platform  ")
-        assert crew["name"] == "Platform" and crew["kind"] == "team"
+        assert crew["name"] == "Platform" and "kind" not in crew
         assert crew["access"] == "owner" and crew["can_open"] is True
         assert crew["profile_id"] == "std" and crew["share_count"] == 0
         assert crew["connected"] is False and crew["desired"] == "stopped"
@@ -190,7 +190,7 @@ async def test_create_takes_a_chosen_profile(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
         status, body, _ = await ada.post(
-            "/api/v1/crews", {"name": "Mine", "kind": "personal", "profile_id": "local"}
+            "/api/v1/crews", {"name": "Mine", "profile_id": "local"}
         )
     assert status == 201 and body["crew"]["profile_id"] == "local"
 
@@ -199,16 +199,16 @@ async def test_create_takes_a_chosen_profile(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "body, code",
     [
-        ({"name": "", "kind": "team"}, "invalid_request"),
-        ({"name": "   ", "kind": "team"}, "invalid_request"),
-        ({"name": "x" * 65, "kind": "team"}, "invalid_request"),
-        ({"name": "bad\nname", "kind": "team"}, "invalid_request"),
-        ({"name": "ok", "kind": "squad"}, "invalid_request"),
-        ({"name": "ok"}, "invalid_request"),
-        ({"name": "ok", "kind": "team", "owner_id": "m-x"}, "invalid_request"),
-        ({"name": 5, "kind": "team"}, "invalid_request"),
+        ({"name": ""}, "invalid_request"),
+        ({"name": "   "}, "invalid_request"),
+        ({"name": "x" * 65}, "invalid_request"),
+        ({"name": "bad\nname"}, "invalid_request"),
+        ({"name": "ok", "kind": "team"}, "invalid_request"),
+        ({}, "invalid_request"),
+        ({"name": "ok", "owner_id": "m-x"}, "invalid_request"),
+        ({"name": 5}, "invalid_request"),
         (["name"], "invalid_request"),
-        ({"name": "ok", "kind": "team", "profile_id": "gpu"}, "invalid_profile"),
+        ({"name": "ok", "profile_id": "gpu"}, "invalid_profile"),
     ],
 )
 async def test_create_validates_its_body_strictly(tmp_path: Path, body: Any, code: str) -> None:
@@ -245,7 +245,7 @@ async def test_each_member_owns_a_bounded_number_of_crews(tmp_path: Path) -> Non
     async with env(tmp_path, limits={"crews_per_member": 1}) as e:
         ada = await e.person("ada@corp.example")
         await make_crew(ada)
-        status, body, _ = await ada.post("/api/v1/crews", {"name": "Two", "kind": "team"})
+        status, body, _ = await ada.post("/api/v1/crews", {"name": "Two"})
     assert status == 409 and body["error"]["code"] == "crew_limit"
 
 
@@ -311,7 +311,7 @@ async def test_listing_shows_owned_and_shared_and_admins_can_list_all(tmp_path: 
         bob = await e.person("bob@corp.example")
         admin = await e.person(ADMIN_EMAIL)
         shared = await make_crew(ada, "Shared")
-        await make_crew(ada, "Private", kind="personal")
+        await make_crew(ada, "Private")
         await ada.post(f"/api/v1/crews/{shared['id']}/shares", {"email": "bob@corp.example"})
         _s, body, _h = await bob.get("/api/v1/crews")
         assert [(c["name"], c["access"]) for c in body["crews"]] == [("Shared", "teammate")]
@@ -545,15 +545,75 @@ async def test_a_pending_share_to_the_owner_is_dropped_when_claimed(tmp_path: Pa
 
 
 @pytest.mark.asyncio
-async def test_a_personal_crew_is_never_shared(tmp_path: Path) -> None:
+async def test_any_crew_is_shared_and_unshared_with_no_kind_to_choose(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
         await e.person("bob@corp.example")
-        crew = await make_crew(ada, kind="personal")
-        status, body, _ = await ada.post(
+        crew = await make_crew(ada)
+        base = f"/api/v1/crews/{crew['id']}/shares"
+        status, body, _ = await ada.post(base, {"email": "bob@corp.example"})
+        assert status == 201
+        status, _b, _h = await ada.request("DELETE", f"{base}/{body['share']['id']}")
+        assert status == 204
+        status, body, _ = await ada.post(base, {"email": "bob@corp.example"})
+    assert status == 201
+
+
+@pytest.mark.asyncio
+async def test_sharing_a_crew_holding_the_owners_key_needs_a_confirmation(tmp_path: Path) -> None:
+    async with env(tmp_path) as e:
+        ada = await e.person("ada@corp.example")
+        bob = await e.person("bob@corp.example")
+        status, _b, _h = await ada.request(
+            "PUT", "/api/v1/me/kiro-key", json_body={"key": "ksk_" + "x" * 24}
+        )
+        assert status == 200
+        crew = await make_crew(ada)
+        e.ctx.store.update_crew(
+            crew["id"], credentials=("harness_login:claude", "ssh_keys"), credentials_at=5.0
+        )
+        base = f"/api/v1/crews/{crew['id']}"
+        status, held, _ = await ada.get(base + "/credentials")
+        assert status == 200
+        assert held == {
+            "credentials": [
+                {"id": "owner_kiro_key"},
+                {"id": "harness_login", "harness": "claude"},
+                {"id": "ssh_keys"},
+            ],
+            "reported_at": 5.0,
+        }
+        status, refused, _ = await ada.post(base + "/shares", {"email": "bob@corp.example"})
+        assert status == 409
+        assert refused["error"]["code"] == "personal_credentials_unconfirmed"
+        assert refused["error"]["credentials"] == held["credentials"]
+        assert e.ctx.store.shares(crew["id"]) == []
+        status, _b, _h = await ada.post(
+            base + "/shares",
+            {"email": "bob@corp.example", "confirm_personal_credentials": True},
+        )
+        assert status == 201
+        # A teammate never reads what the owner holds.
+        status, _b, _h = await bob.get(base + "/credentials")
+        assert status == 403
+    [row] = e.ctx.store.audit_entries(action_prefix="share.add")
+    assert row.detail["credentials_confirmed"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_crew_holding_nothing_of_its_owners_is_shared_without_asking(
+    tmp_path: Path,
+) -> None:
+    async with env(tmp_path) as e:
+        ada = await e.person("ada@corp.example")
+        await e.person("bob@corp.example")
+        crew = await make_crew(ada)
+        status, held, _ = await ada.get(f"/api/v1/crews/{crew['id']}/credentials")
+        assert held == {"credentials": [], "reported_at": None}
+        status, _b, _h = await ada.post(
             f"/api/v1/crews/{crew['id']}/shares", {"email": "bob@corp.example"}
         )
-    assert status == 409 and body["error"]["code"] == "personal_crew"
+    assert status == 201
 
 
 @pytest.mark.asyncio
@@ -664,7 +724,7 @@ async def test_tokens_show_their_secret_once_and_work_without_csrf(tmp_path: Pat
         robot.token = secret
         status, me, _ = await robot.get("/api/v1/me")
         assert status == 200 and me["auth"] == "api_token" and me["csrf"] is None
-        status, created, _ = await robot.post("/api/v1/crews", {"name": "Bot", "kind": "team"})
+        status, created, _ = await robot.post("/api/v1/crews", {"name": "Bot"})
         assert status == 201
         status, refused, _ = await robot.post("/api/v1/tokens", {"name": "more"})
         assert status == 403 and refused["error"]["code"] == "session_required"
@@ -727,7 +787,7 @@ async def test_session_writes_need_the_csrf_header_and_our_origin(
         if csrf is not None:
             ada.csrf = csrf
         ada.origin = origin
-        status, body, _ = await ada.post("/api/v1/crews", {"name": "x", "kind": "team"})
+        status, body, _ = await ada.post("/api/v1/crews", {"name": "x"})
         assert status == 403 and body["error"]["code"] == code
         status, _b, _h = await ada.get("/api/v1/crews")
     assert status == 200

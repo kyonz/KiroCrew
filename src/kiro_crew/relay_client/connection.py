@@ -553,10 +553,13 @@ class HostConnection:
         try:
             # Bound before ready is marked, so no request this connection carries
             # can reach the ingress ahead of its binding.
+            claims = token_claims(self._credential.token)
+            issuer = claims.get("iss")
             self._ingress.bind_host(
                 crew_kind=crew_kind,
                 owner_user_id=owner_user_id,
-                access_scope=access_scope(token_claims(self._credential.token)),
+                access_scope=access_scope(claims),
+                issuer=issuer if isinstance(issuer, str) else "",
             )
         except IngressUnavailable as exc:
             logger.error("the dashboard's relay ingress refused the host binding: %s", exc)

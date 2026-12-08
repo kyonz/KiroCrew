@@ -55,7 +55,7 @@ def test_a_group_share_admits_only_its_providers_group(tmp_path: Path) -> None:
         mate = _member(store, "corp", "mate", ("eng",))
         outsider = _member(store, "partner", "outsider", ("eng",))
         crew = store.create_crew(
-            name="Team", kind="team", owner_id=owner.id, profile_id="std", max_per_owner=5
+            name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5
         )
         store.add_share(crew.id, "group", "corp:eng", owner.id)
         assert store.can_open(mate, crew)
@@ -70,7 +70,6 @@ def test_a_service_account_group_names_its_provider(tmp_path: Path) -> None:
     account = {
         "id": "eng-bot",
         "env": {"KIRO_API_KEY": "env:PC_TEST_BOT_KEY"},
-        "kinds": ["team"],
         "groups": ["eng"],
     }
     # With one provider a bare name is that provider's group.
@@ -89,9 +88,9 @@ def test_a_service_account_group_names_its_provider(tmp_path: Path) -> None:
     try:
         mate = _member(store, "corp", "mate", ("eng",))
         outsider = _member(store, "partner", "outsider", ("eng",))
-        names = [c.value for c in rules.choices_for(two.run_as, mate, "team")]
+        names = [c.value for c in rules.choices_for(two.run_as, mate)]
         assert "service:eng-bot" in names
-        names = [c.value for c in rules.choices_for(two.run_as, outsider, "team")]
+        names = [c.value for c in rules.choices_for(two.run_as, outsider)]
         assert "service:eng-bot" not in names
     finally:
         store.close()
@@ -105,7 +104,7 @@ async def test_with_two_providers_a_share_must_name_the_groups_provider(tmp_path
         ctx.hub = FakeHub()
         ada = Browser(client)
         await ada.dev_login("ada@corp.example")
-        status, created, _ = await ada.post("/api/v1/crews", {"name": "Team", "kind": "team"})
+        status, created, _ = await ada.post("/api/v1/crews", {"name": "Team"})
         assert status == 201, created
         base = f"/api/v1/crews/{created['crew']['id']}/shares"
         status, body, _ = await ada.post(base, {"group": "eng"})

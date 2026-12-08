@@ -229,7 +229,7 @@ async def test_an_https_server_uses_host_prefixed_secure_cookies(tmp_path: Path)
         status, me, _ = await browser.get("/api/v1/me")
         assert status == 200
         browser.csrf = me["csrf"]
-        status, _b, _h = await browser.post("/api/v1/crews", {"name": "x", "kind": "team"})
+        status, _b, _h = await browser.post("/api/v1/crews", {"name": "x"})
     assert status == 201
 
 
@@ -324,7 +324,7 @@ async def test_logout_ends_the_session_and_viewer_sessions(tmp_path: Path) -> No
         body = await browser.dev_login("ada@corp.example")
         member_id = body["member"]["id"]
         crew = ctx.store.create_crew(
-            name="c", kind="team", owner_id=member_id, profile_id="std", max_per_owner=5
+            name="c", owner_id=member_id, profile_id="std", max_per_owner=5
         )
         viewer = ctx.store.create_viewer_session(member_id, crew.id, 3600)
         session_id = browser.cookies["pcs_session"]

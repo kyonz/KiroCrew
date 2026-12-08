@@ -199,23 +199,23 @@ def test_a_member_holds_at_most_the_token_limit(store: Store) -> None:
     store.create_api_token(_member(store, "bo").id, "another person's")
 
 
-def test_a_personal_crew_is_never_shared(store: Store) -> None:
+def test_any_crew_is_shared_and_opens_for_its_sharee(store: Store) -> None:
     owner = _member(store, "ana")
-    crew = store.create_crew(
-        name="Mine", kind="personal", owner_id=owner.id, profile_id="std", max_per_owner=5
-    )
-    with pytest.raises(StoreError) as refused:
-        store.add_share(crew.id, "member", _member(store, "bo").id, owner.id)
-    assert refused.value.code == "personal_crew"
+    bo = _member(store, "bo")
+    crew = store.create_crew(name="Mine", owner_id=owner.id, profile_id="std", max_per_owner=5)
+    assert not store.can_open(bo, crew)
+    store.add_share(crew.id, "member", bo.id, owner.id)
+    assert store.can_open(bo, crew)
+    assert [c.id for c in store.crews_visible_to(bo)] == [crew.id]
 
 
-def test_a_team_crew_opens_for_its_owner_members_and_groups(store: Store) -> None:
+def test_a_crew_opens_for_its_owner_members_and_groups(store: Store) -> None:
     owner = _member(store, "ana")
     bo = _member(store, "bo")
     cy = _member(store, "cy", groups=("platform",))
     dee = _member(store, "dee")
     crew = store.create_crew(
-        name="Team", kind="team", owner_id=owner.id, profile_id="std", max_per_owner=5
+        name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5
     )
     store.add_share(crew.id, "member", bo.id, owner.id)
     store.add_share(crew.id, "group", cy.group_keys[0], owner.id)
@@ -231,7 +231,7 @@ def test_a_removed_share_or_disabled_member_ends_access(store: Store) -> None:
     owner = _member(store, "ana", admin=True)
     bo = _member(store, "bo")
     crew = store.create_crew(
-        name="Team", kind="team", owner_id=owner.id, profile_id="std", max_per_owner=5
+        name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5
     )
     share = store.add_share(crew.id, "member", bo.id, owner.id)
     store.remove_share(crew.id, share.id)
@@ -254,16 +254,16 @@ def test_the_last_admin_cannot_be_demoted_or_disabled(store: Store) -> None:
 
 def test_the_crew_limit_holds(store: Store) -> None:
     owner = _member(store, "ana")
-    store.create_crew(name="a", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=1)
+    store.create_crew(name="a", owner_id=owner.id, profile_id="s", max_per_owner=1)
     with pytest.raises(StoreError) as refused:
-        store.create_crew(name="b", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=1)
+        store.create_crew(name="b", owner_id=owner.id, profile_id="s", max_per_owner=1)
     assert refused.value.code == "crew_limit"
 
 
 def test_a_lease_is_held_by_one_instance_until_it_lapses(store: Store) -> None:
     owner = _member(store, "ana")
     crew = store.create_crew(
-        name="a", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=1
+        name="a", owner_id=owner.id, profile_id="s", max_per_owner=1
     )
     held, blocking = store.hold_lease(crew.id, "inst-1", 300)
     assert held is not None and blocking is None and held.lease_version == 1
@@ -278,7 +278,7 @@ def test_a_lease_is_held_by_one_instance_until_it_lapses(store: Store) -> None:
 def test_secrets_are_stored_as_digests_only(store: Store, tmp_path: Path) -> None:
     owner = _member(store, "ana")
     crew = store.create_crew(
-        name="a", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=1
+        name="a", owner_id=owner.id, profile_id="s", max_per_owner=1
     )
     key = store.rotate_crew_key(crew.id)
     _, token = store.create_api_token(owner.id, "ci")
@@ -292,7 +292,7 @@ def test_secrets_are_stored_as_digests_only(store: Store, tmp_path: Path) -> Non
 def test_a_crew_key_works_until_rotated(store: Store) -> None:
     owner = _member(store, "ana")
     crew = store.create_crew(
-        name="a", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=1
+        name="a", owner_id=owner.id, profile_id="s", max_per_owner=1
     )
     first = store.rotate_crew_key(crew.id)
     assert store.crew_for_key(first).id == crew.id
@@ -302,8 +302,8 @@ def test_a_crew_key_works_until_rotated(store: Store) -> None:
 
 def test_a_ticket_is_spent_once_and_only_for_its_crew(store: Store) -> None:
     owner = _member(store, "ana")
-    a = store.create_crew(name="a", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=2)
-    b = store.create_crew(name="b", kind="team", owner_id=owner.id, profile_id="s", max_per_owner=2)
+    a = store.create_crew(name="a", owner_id=owner.id, profile_id="s", max_per_owner=2)
+    b = store.create_crew(name="b", owner_id=owner.id, profile_id="s", max_per_owner=2)
     ticket = store.create_ticket(owner.id, a.id, "/chat", 60)
     assert store.redeem_ticket(ticket, b.id) is None
     ticket = store.create_ticket(owner.id, a.id, "/chat", 60)
@@ -352,7 +352,7 @@ def test_the_signing_key_persists(tmp_path: Path) -> None:
 def test_a_rotation_keeps_the_old_key_published(tmp_path: Path) -> None:
     old = Signer.load_or_create(tmp_path, ISSUER, "private", clock=Clock())
     token, _ = old.mint_host_token(
-        endpoint_id=ids.new_endpoint_id(), kind="team", subject="c-x", instance_id="i"
+        endpoint_id=ids.new_endpoint_id(), subject="c-x", instance_id="i"
     )
     Signer.rotate(tmp_path)
     new = Signer.load_or_create(tmp_path, ISSUER, "private", clock=Clock())
@@ -362,11 +362,10 @@ def test_a_rotation_keeps_the_old_key_published(tmp_path: Path) -> None:
 
 def test_a_host_token_names_what_the_crew_binds(signer: Signer) -> None:
     endpoint = ids.new_endpoint_id()
-    member = ids.member_id_for("okta", "https://i", "x")
-    token, claims = signer.mint_host_token(
-        endpoint_id=endpoint, kind="personal", subject=member, instance_id="inst"
-    )
-    assert host_binding(HostCredential(token=token)) == ("personal", member)
+    token, claims = signer.mint_host_token(endpoint_id=endpoint, subject="c-x", instance_id="inst")
+    # Every Crew this server hosts binds as the relay's team kind, with no owner in
+    # the token: the Crew learns its owner from its launch contract.
+    assert host_binding(HostCredential(token=token)) == ("team", "")
     scope = crew_access_token.access_scope(token_claims(token))
     assert scope is not None and scope.issuer == ISSUER and scope.endpoint_id == endpoint
     assert signer.verify_host_token(token) == claims
@@ -374,11 +373,9 @@ def test_a_host_token_names_what_the_crew_binds(signer: Signer) -> None:
 
 def test_the_crews_own_verifier_accepts_an_access_token(signer: Signer) -> None:
     endpoint = ids.new_endpoint_id()
-    host, _ = signer.mint_host_token(
-        endpoint_id=endpoint, kind="team", subject="c-x", instance_id="i"
-    )
+    host, _ = signer.mint_host_token(endpoint_id=endpoint, subject="c-x", instance_id="i")
     user = ids.member_id_for("okta", "https://i", "x")
-    access, _ = signer.mint_access_token(user=user, endpoint_id=endpoint, kind="team")
+    access, _ = signer.mint_access_token(user=user, endpoint_id=endpoint)
 
     async def fetch(url: str) -> bytes:
         assert url == ISSUER + "/.well-known/jwks.json"
@@ -395,7 +392,7 @@ def test_a_tampered_or_stale_token_is_refused(tmp_path: Path, mutate: str) -> No
     signer = Signer.load_or_create(tmp_path, ISSUER, "private", clock=clock)
     endpoint = ids.new_endpoint_id()
     host, _ = signer.mint_host_token(
-        endpoint_id=endpoint, kind="team", subject="c", instance_id="i"
+        endpoint_id=endpoint, subject="c", instance_id="i"
     )
     if mutate == "sig":
         head, body, sig = host.split(".")
@@ -403,7 +400,7 @@ def test_a_tampered_or_stale_token_is_refused(tmp_path: Path, mutate: str) -> No
         with pytest.raises(TokenRefused):
             signer.verify_host_token(host)
     elif mutate == "type":
-        access, _ = signer.mint_access_token(user="m-x", endpoint_id=endpoint, kind="team")
+        access, _ = signer.mint_access_token(user="m-x", endpoint_id=endpoint)
         with pytest.raises(TokenRefused, match="type"):
             signer.verify_host_token(access)
     elif mutate == "expired":

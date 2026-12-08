@@ -135,7 +135,7 @@ def test_the_launch_contract_carries_the_origins_and_only_them(tmp_path: Path) -
         ctx = make_ctx(tmp_path / str(index), embedding={"allowed_origins": origins})
         owner = add_member(ctx, "ada@corp.example")
         crew = ctx.store.create_crew(
-            name="c", kind="personal", owner_id=owner.id, profile_id="std", max_per_owner=5
+            name="c", owner_id=owner.id, profile_id="std", max_per_owner=5
         )
         env = public_launch_env(ctx.config, crew, ctx.config.profiles[0], data_home="/data")
         ctx.store.close()
@@ -184,7 +184,7 @@ async def test_info_of_an_unbranded_server_names_the_stock_look(tmp_path: Path) 
 async def _crew(client: TestClient) -> tuple[Browser, dict[str, Any]]:
     ada = Browser(client)
     await ada.dev_login("ada@corp.example")
-    status, body, _ = await ada.post("/api/v1/crews", {"name": "Team", "kind": "team"})
+    status, body, _ = await ada.post("/api/v1/crews", {"name": "Team"})
     assert status == 201
     return ada, dict(body["crew"])
 

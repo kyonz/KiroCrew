@@ -143,7 +143,7 @@ class World:
 
     def access_token(self, member: Member) -> str:
         token, _ = self.server.ctx.signer.mint_access_token(
-            user=relay_user(member), endpoint_id=self.crew.endpoint_id, kind=self.crew.kind
+            user=relay_user(member), endpoint_id=self.crew.endpoint_id
         )
         return token
 
@@ -170,7 +170,7 @@ async def open_world(tmp_path: Path, clock: Clock) -> AsyncIterator[World]:
     owner = add_member(store, "owner")
     mate = add_member(store, "mate", groups=("eng",))
     stranger = add_member(store, "stranger")
-    crew = running_crew(store, owner, kind="team")
+    crew = running_crew(store, owner)
     store.add_share(crew.id, "group", mate.group_keys[0], owner.id)
     crew_key = store.rotate_crew_key(crew.id)
 
@@ -288,6 +288,27 @@ async def test_a_redeemed_cookie_reaches_the_crew_as_the_member(
         assert "theme=dark" in seen["headers"].get("Cookie", "")
         # The Crew checked the access token the relay sent against this server's key set.
         assert (world.ingress.tokenless_frames, world.ingress.refused_tokens) == (0, 0)
+
+
+async def test_the_launchs_owner_reaches_the_crew_as_its_owner_and_a_sharee_as_a_teammate(
+    tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every Crew here binds as the relay's team kind; the launch contract names the
+    one person the Crew treats as its owner over this server's own relay."""
+    # add_member keys a member by its name, so the owner's id is known up front.
+    owner_id = add_member(relay_context(tmp_path / "probe", clock).store, "owner").id
+    monkeypatch.setenv("KIROCREW_PRIVATE_CREWS_URL", "https://crews.example.com")
+    monkeypatch.setenv("KIROCREW_PRIVATE_CREWS_OWNER", owner_id)
+    async with open_world(tmp_path, clock) as world:
+        owner = world.server.ctx.store.member(world.crew.owner_id)
+        assert owner is not None and relay_user(owner) == owner_id
+        expected = ((owner, RelayCallerKind.OWNER), (world.mate, RelayCallerKind.TEAMMATE))
+        for member, kind in expected:
+            cookie = await world.cookie(member, "/api/sessions")
+            status, _h, body = await world.request("GET", "/api/sessions", Cookie=cookie)
+            assert status == 200, body
+            caller = world.web.seen[-1]["caller"]
+            assert (caller.kiro_user_id, caller.kind) == (relay_user(member), kind)
 
 
 async def test_a_streamed_response_arrives_whole(tmp_path: Path, clock: Clock) -> None:

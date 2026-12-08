@@ -23,7 +23,6 @@ from kiro_crew.private_crews.sandboxes.base import (
     ENV_EMBED_ORIGINS,
     ENV_HOME,
     ENV_KEY,
-    ENV_KIND,
     ENV_RUN_AS,
     ENV_URL,
 )
@@ -69,7 +68,6 @@ def _environ(home: Path, **extra: str) -> dict[str, str]:
     return {
         ENV_URL: SERVER,
         ENV_KEY: "pck_" + secrets.token_urlsafe(32),
-        ENV_KIND: "personal",
         ENV_HOME: str(home),
         ENV_RUN_AS: "owner:m-a",
         "PATH": "/usr/bin:/bin",

@@ -160,9 +160,9 @@ def world(tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch):
     store.close()
 
 
-def _crew(ctx: ServerContext, owner, profile: str = "std", kind: str = "personal") -> Crew:
+def _crew(ctx: ServerContext, owner, profile: str = "std") -> Crew:
     return ctx.store.create_crew(
-        name="c", kind=kind, owner_id=owner.id, profile_id=profile, max_per_owner=10
+        name="c", owner_id=owner.id, profile_id=profile, max_per_owner=10
     )
 
 
@@ -172,7 +172,7 @@ def _actions(ctx: ServerContext, target: str) -> list[str]:
 
 async def test_a_started_crew_launches_once_and_runs_when_its_host_connects(world) -> None:
     ctx, orch, backend, _keep, hub, owner = world
-    crew = _crew(ctx, owner, kind="team")
+    crew = _crew(ctx, owner)
     crew = await orch.start(crew, actor=owner.id)
     assert crew.desired == "running"
     await orch.reconcile_once()
@@ -183,7 +183,6 @@ async def test_a_started_crew_launches_once_and_runs_when_its_host_connects(worl
     # The launch carries the contract; the key is minted only through secrets().
     launch = backend.launches[0]
     assert launch.env[base.ENV_URL] == ISSUER
-    assert launch.env[base.ENV_KIND] == "team"
     assert launch.env[base.ENV_SHARED_CREW_PREVIEW] == "1"
     assert launch.env[base.ENV_LEASE_HOSTS] == "crews.example.com"
     assert base.ENV_KEY not in launch.env and "MODEL_KEY" not in launch.env

@@ -120,6 +120,11 @@ async def _start_aea_tunnel(
         publish_gateway_ingress(app.get(RELAY_INGRESS_APP_KEY))
         # A hosted Crew drains when its server asks; any other Crew offers no drain.
         publish_drain_handler(relay_handler(state))
+        from kiro_crew import hosted_credentials
+
+        # A hosted Crew tells its server which of its owner's credentials it holds
+        # (labels only), for the warning shown when the owner shares it.
+        hosted_credentials.start(app)
 
     # An LTS build ignores the local switch (RFC D3); a tunnel the edition's
     # own provider enables below is not a local source.

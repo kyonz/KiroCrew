@@ -38,7 +38,6 @@ CLAUDE_BOT = {
     "id": "claude-bot",
     "name": "Claude bot",
     "env": {ANTHROPIC_API_KEY_ENV: "env:PC_TEST_ANTHROPIC_KEY"},
-    "kinds": ["personal", "team"],
 }
 BOTH_BOT = {
     "id": "both-bot",
@@ -47,7 +46,6 @@ BOTH_BOT = {
         KIRO_API_KEY_ENV: "env:PC_TEST_KIRO_KEY",
         ANTHROPIC_API_KEY_ENV: "env:PC_TEST_ANTHROPIC_KEY",
     },
-    "kinds": ["team"],
 }
 
 
@@ -96,7 +94,7 @@ def test_a_profile_may_not_hand_every_crew_an_anthropic_key(tmp_path: Path) -> N
 def test_a_choice_names_the_harnesses_its_account_signs_in(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock(), run_as=_section())
     ada = add_member(ctx, "ada@corp.example")
-    choices = rules.choices_for(ctx.config.run_as, ada, "team")
+    choices = rules.choices_for(ctx.config.run_as, ada)
     by_value = {c.value: c for c in choices}
     assert by_value["owner"].harnesses == ()
     assert by_value["service:claude-bot"].harnesses == ("claude",)
@@ -115,8 +113,8 @@ async def test_the_run_as_api_lists_the_harness_credentials(tmp_path: Path) -> N
         await browser.dev_login("ada@corp.example", "Ada")
         status, body, _ = await browser.get("/api/v1/run-as")
     assert status == 200
-    team = {c["value"]: c for c in body["kinds"]["team"]["choices"]}
-    assert team["service:claude-bot"]["harnesses"] == ["claude"]
+    choices = {c["value"]: c for c in body["choices"]}
+    assert choices["service:claude-bot"]["harnesses"] == ["claude"]
     assert body["harness_credentials"][1] == {
         "env": ANTHROPIC_API_KEY_ENV,
         "harnesses": ["claude"],
@@ -177,7 +175,6 @@ async def test_a_service_account_team_crew_gets_the_anthropic_key_in_its_secrets
     ada = add_member(ctx, "ada@corp.example")
     crew = ctx.store.create_crew(
         name="t",
-        kind="team",
         owner_id=ada.id,
         profile_id="std",
         max_per_owner=5,
@@ -189,42 +186,49 @@ async def test_a_service_account_team_crew_gets_the_anthropic_key_in_its_secrets
     assert backend.secrets[0][ANTHROPIC_API_KEY_ENV] == ANTHROPIC_KEY
     assert ANTHROPIC_API_KEY_ENV not in launch.env
     assert ANTHROPIC_KEY not in str(dict(launch.env)) and ANTHROPIC_KEY not in repr(launch)
-    # The Crew's gateway then offers Claude Code with nothing to sign in.
+    # The Crew's gateway then offers Claude Code on the delivered key, and the
+    # Terminal for the owner to sign in another way.
     host = hosted_sign_in.hosting(_gateway_env(launch, backend.secrets[0]))
-    assert host is not None and host.service_account and not host.personal
+    assert host is not None and host.service_account
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, host, terminal_on=True)
-    assert row["supported"] and row["methods"] == ["server_key"]
+    assert row["supported"] and row["methods"] == ["server_key", "terminal"]
 
 
 @pytest.mark.asyncio
-async def test_an_owner_run_team_crew_never_gets_an_anthropic_key(tmp_path: Path) -> None:
+async def test_an_owner_run_crew_gets_the_owners_kiro_key_and_no_anthropic_key(
+    tmp_path: Path,
+) -> None:
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
     crew = ctx.store.create_crew(
-        name="t", kind="team", owner_id=ada.id, profile_id="std", max_per_owner=5
+        name="t", owner_id=ada.id, profile_id="std", max_per_owner=5
     )
     assert crew.run_as == "owner"
     crew = await _launch(ctx, orch, crew)
     [launch] = backend.launches
     secrets = backend.secrets[0]
-    assert not set(IDENTITY_ENV_NAMES) & set(secrets)
+    # The server delivers only the owner's own Kiro key; Claude Code is signed in
+    # by the owner inside the Crew.
+    assert set(IDENTITY_ENV_NAMES) & set(secrets) == {KIRO_API_KEY_ENV}
+    assert secrets[KIRO_API_KEY_ENV] == OWNER_KEY and ANTHROPIC_KEY not in str(secrets)
     assert not set(IDENTITY_ENV_NAMES) & set(launch.env)
-    assert ANTHROPIC_KEY not in str(secrets) and OWNER_KEY not in str(secrets)
     host = hosted_sign_in.hosting(_gateway_env(launch, secrets))
     assert host is not None
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, host, terminal_on=True)
-    # Only the owner's own limited login, which the server never delivers.
-    assert row["methods"] == ["limited_token"]
+    # The owner's limited login or a full /login in the owner's Terminal.
+    assert row["methods"] == ["limited_token", "terminal"]
+    off = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, host, terminal_on=False)
+    assert off["methods"] == ["limited_token"]
 
 
 @pytest.mark.asyncio
-async def test_a_personal_crew_on_its_owner_is_unchanged(tmp_path: Path) -> None:
+async def test_a_crew_on_its_owner_carries_only_the_owners_kiro_key(tmp_path: Path) -> None:
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
     crew = ctx.store.create_crew(
-        name="p", kind="personal", owner_id=ada.id, profile_id="std", max_per_owner=5
+        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
     )
     await _launch(ctx, orch, crew)
     secrets = backend.secrets[0]
@@ -240,7 +244,6 @@ async def test_a_crew_moved_off_the_account_loses_the_key_at_its_next_start(
     ada = add_member(ctx, "ada@corp.example")
     crew = ctx.store.create_crew(
         name="t",
-        kind="team",
         owner_id=ada.id,
         profile_id="std",
         max_per_owner=5,
@@ -281,7 +284,6 @@ async def test_the_portal_seals_a_typed_anthropic_key(tmp_path: Path) -> None:
     ada = add_member(ctx, "ada@corp.example")
     crew = ctx.store.create_crew(
         name="t",
-        kind="team",
         owner_id=ada.id,
         profile_id="std",
         max_per_owner=5,

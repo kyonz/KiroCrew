@@ -58,9 +58,9 @@ async def server(tmp_path: Path, clock: Clock):
         yield srv
 
 
-def _team(server: RelayServer, kind: str = "team"):
+def _team(server: RelayServer):
     store = server.ctx.store
-    return running_crew(store, add_member(store, "owner"), kind=kind)
+    return running_crew(store, add_member(store, "owner"))
 
 
 def _head(user: str = "m-" + "a" * 26) -> dict:
@@ -91,7 +91,7 @@ async def test_no_or_a_bad_token_gets_a_plain_401(server: RelayServer) -> None:
     assert await _refused_status(server, "not.a.token") == 401
 
 
-@pytest.mark.parametrize("why", ["stopped", "other_instance", "lapsed", "kind", "deleted"])
+@pytest.mark.parametrize("why", ["stopped", "other_instance", "lapsed", "subject", "deleted"])
 async def test_a_token_whose_crew_may_not_hold_the_endpoint_is_refused(
     server: RelayServer, clock: Clock, why: str
 ) -> None:
@@ -105,9 +105,9 @@ async def test_a_token_whose_crew_may_not_hold_the_endpoint_is_refused(
         store.hold_lease(crew.id, OTHER_INSTANCE, LEASE_SECONDS)
     elif why == "lapsed":
         clock.now += LEASE_SECONDS
-    elif why == "kind":
+    elif why == "subject":
         token, _ = server.ctx.signer.mint_host_token(
-            endpoint_id=crew.endpoint_id, kind="personal", subject=crew.id, instance_id=INSTANCE
+            endpoint_id=crew.endpoint_id, subject=crew.owner_id, instance_id=INSTANCE
         )
     else:
         store.delete_crew(crew.id)

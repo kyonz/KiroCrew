@@ -172,13 +172,12 @@ def _config(tmp_path: Path, api_url: str) -> Any:
     )
 
 
-def _crew(kind: str = "team") -> Crew:
+def _crew() -> Crew:
     tail = base64.b32encode(secrets.token_bytes(15)).decode("ascii").lower()[:20]
     return Crew(
         id="c-" + tail,
         endpoint_id="e" * 20,
         name="c",
-        kind=kind,
         owner_id="m-owner",
         profile_id="k8s",
         desired="running",

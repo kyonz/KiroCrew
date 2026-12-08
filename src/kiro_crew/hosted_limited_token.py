@@ -3,8 +3,9 @@
 A harness that declares a ``limited_token`` sign-in
 (``agent_sdk.host_auth_sign_in.LimitedTokenSignIn``; today Claude Code, whose
 ``claude setup-token`` mints a one-year token limited to inference) can be signed
-in on a hosted Crew by its owner with such a token, team Crews included, where
-the harness's full login never is. This module owns the token once it exists:
+in on a hosted Crew by its owner with such a token, which teammates' agents on a
+shared Crew can use but which its vendor limits to running the model. This module
+owns the token once it exists:
 
 * **Kept** in the Crew's vault under the declaration's ``vault_name``
   (:func:`store`, :func:`forget`, :func:`is_stored`). Never logged, never read
@@ -12,11 +13,6 @@ the harness's full login never is. This module owns the token once it exists:
   ``dashboard.handlers.harness_limited_login``.
 * **Delivered** at spawn (:func:`apply_spawn_env`), in the variable the harness
   reads, by the harness's own ``apply_spawn_env``.
-* **Refused** on a team Crew (:func:`spawn_refusal`): with no delivered
-  credential the harness would fall back to a full login stored under the Crew's
-  home, which carries the owner's connectors and every other right of their
-  account to every teammate. A team Crew's harness starts only on a credential
-  the Crew hands it.
 
 Which Crew offers the method is ``hosted_sign_in.offered_methods``: any hosted
 Crew that does not run on a service account.
@@ -24,8 +20,7 @@ Crew that does not run on a service account.
 
 from __future__ import annotations
 
-import os
-from typing import Mapping, MutableMapping, Optional
+from typing import MutableMapping, Optional
 
 from kiro_crew.agent_sdk.host_auth import (
     REMOTE_SIGN_IN_LIMITED_TOKEN,
@@ -36,13 +31,6 @@ from kiro_crew.hosted_sign_in import Hosting, hosting, offered_methods
 
 #: The longest token accepted, pasted or captured. A real one is about 110 characters.
 MAX_TOKEN_CHARS = 1024
-
-TEAM_SPAWN_REFUSAL = (
-    "This agent harness isn't signed in on this team Crew. Its owner signs it in with "
-    "a limited login in Settings > Agent Harness; a full login is never used on a "
-    "team Crew."
-)
-
 
 def limited_sign_in(backend: str) -> Optional[LimitedTokenSignIn]:
     """*backend*'s limited-token declaration, or ``None`` when it declares none."""
@@ -116,39 +104,13 @@ def apply_spawn_env(backend: str, env: MutableMapping[str, str]) -> None:
         env[sign_in.env] = token
 
 
-def spawn_refusal(
-    backend: str, extra_env: Mapping[str, str], environ: Optional[Mapping[str, str]] = None
-) -> Optional[str]:
-    """Why *backend* may not start on this team Crew, or ``None``. Blocking (vault names).
-
-    Only a harness that declares a limited sign-in is asked, and only on a hosted
-    team Crew: there it starts on a credential the Crew hands it (the owner's
-    limited token, a service account's key, or a variable the operator set that
-    the harness puts ahead of a stored login), never on a stored full login.
-    """
-    host = hosting(environ)
-    sign_in = limited_sign_in(backend)
-    if host is None or sign_in is None or host.personal:
-        return None
-    env = os.environ if environ is None else environ
-    declaration = declaration_for(backend)
-    explicit = (sign_in.env, *sign_in.outranked_by, *declaration.server_credential_env)
-    if any(str(extra_env.get(n) or env.get(n) or "").strip() for n in explicit):
-        return None
-    if offered(backend, host) is not None and is_stored(sign_in):
-        return None
-    return TEAM_SPAWN_REFUSAL
-
-
 __all__ = [
     "MAX_TOKEN_CHARS",
-    "TEAM_SPAWN_REFUSAL",
     "apply_spawn_env",
     "forget",
     "is_stored",
     "limited_sign_in",
     "offered",
-    "spawn_refusal",
     "store",
     "well_formed",
 ]
