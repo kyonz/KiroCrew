@@ -77,6 +77,10 @@ CREW = _obj(
         },
         "access": {"type": "string", "enum": ["owner", "admin", "teammate"]},
         "can_open": _BOOL,
+        "shared_with_you": {
+            **_BOOL,
+            "description": "A share names the caller or their group (an admin's too); false for the owner.",
+        },
         "connected": _BOOL,
         "restarting": {
             **_BOOL,

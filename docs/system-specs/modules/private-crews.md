@@ -1008,10 +1008,13 @@ that both registers the routes and generates `openapi.json`):
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, csrf}`.
 * A Crew is `{id, endpoint_id, name, kind, owner_id, owner:{id,name,email},
   profile_id, run_as, run_as_label, desired, state, state_detail, connected,
-  restarting, url, access, share_count,
+  restarting, url, access, can_open, shared_with_you, share_count,
   look:{pose,bg}, created_at, updated_at, last_activity_at}`, `restarting` true while
   a Crew wanted running drains or is held across a restart (section 4), `access` being `owner`,
-  `teammate` or `admin`, `run_as_label` the owner's name or the service account's,
+  `teammate` or `admin` (what the caller may do), `shared_with_you` true when a share
+  names the caller or their group, an admin included (the portal then lists the Crew
+  under "Shared with you", counts it there and draws no Admin access badge, while the
+  admin keeps managing it; an admin opens only a Crew shared with them), `run_as_label` the owner's name or the service account's,
   and `look` the ghost face the portal draws: the dashboard's
   name-seeded default icon (`crew_avatar_seed.default_icon_avatar`), so a name
   gets the same pose and tile on both; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.

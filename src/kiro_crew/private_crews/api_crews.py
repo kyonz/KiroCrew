@@ -21,7 +21,9 @@ through its ticket to the viewer session, so that console may frame it.
 A Crew the caller has no access to answers 404, never 403, so the API does not
 confirm that an id exists. Each Crew object carries the caller's ``access``
 (``owner``, ``admin`` or ``teammate``), ``can_open``, ``connected``, ``url`` and
-``owner``, and ``run_as_label`` names what it runs on (the owner, or the service
+``owner``; ``shared_with_you`` says a share names the caller or one of their
+groups, which for an admin is apart from ``access`` (``admin`` is what they may do,
+the share is why the Crew is theirs to use); ``run_as_label`` names what it runs on (the owner, or the service
 account); ``share_count`` is included for the owner and admins. ``look`` is the
 ghost face the portal draws for the Crew: the dashboard's name-seeded default
 icon (``crew_avatar_seed``), so a name gets the same pose and tile there and here.
@@ -201,6 +203,9 @@ def _crew_view_sync(
     view.update(
         access=access,
         can_open=can_open,
+        # Every non-owner who can open a Crew holds a share: an admin's access
+        # alone reads and manages it but never opens it.
+        shared_with_you=access != ACCESS_OWNER and can_open,
         url=ctx.config.crew_url(crew.endpoint_id),
         owner=person(owner, crew.owner_id),
         look=crew_look(crew.name),

@@ -68,6 +68,8 @@ export interface Crew {
   url: string
   access: CrewAccess
   can_open?: boolean
+  /** A share names the viewer or their group; for an admin apart from `access`. */
+  shared_with_you?: boolean
   share_count?: number
   look: { pose: string; bg: string }
   created_at: number

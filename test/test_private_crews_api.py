@@ -323,6 +323,34 @@ async def test_listing_shows_owned_and_shared_and_admins_can_list_all(tmp_path: 
         assert sorted(c["name"] for c in body["crews"]) == ["Private", "Shared"]
         assert {c["access"] for c in body["crews"]} == {"admin"}
         assert all(c["can_open"] is False for c in body["crews"])
+        assert all(c["shared_with_you"] is False for c in body["crews"])
+
+
+@pytest.mark.asyncio
+async def test_a_crew_shared_with_an_admin_reads_as_shared_and_stays_managed(
+    tmp_path: Path,
+) -> None:
+    async with env(tmp_path) as e:
+        ada = await e.person("ada@corp.example")
+        bob = await e.person("bob@corp.example")
+        admin = await e.person(ADMIN_EMAIL)
+        crew = await make_crew(ada, "Research notebook")
+        await ada.post(f"/api/v1/crews/{crew['id']}/shares", {"email": ADMIN_EMAIL})
+        await ada.post(f"/api/v1/crews/{crew['id']}/shares", {"email": "bob@corp.example"})
+        _s, mine, _h = await admin.get("/api/v1/crews")
+        _s, everything, _h = await admin.get("/api/v1/crews", params={"scope": "all"})
+        _s, as_teammate, _h = await bob.get("/api/v1/crews")
+        _s, as_owner, _h = await ada.get("/api/v1/crews")
+        status, renamed, _h = await admin.request(
+            "PATCH", f"/api/v1/crews/{crew['id']}", json_body={"name": "Notebook"}
+        )
+    for listing in (mine, everything):
+        [view] = listing["crews"]
+        # Admin is what the caller may do; the share is why the Crew is theirs to open.
+        assert (view["access"], view["shared_with_you"], view["can_open"]) == ("admin", True, True)
+    assert as_teammate["crews"][0]["shared_with_you"] is True
+    assert as_owner["crews"][0]["shared_with_you"] is False
+    assert status == 200 and renamed["crew"]["shared_with_you"] is True
 
 
 @pytest.mark.asyncio

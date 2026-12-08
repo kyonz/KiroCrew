@@ -224,7 +224,7 @@ export class KcCrewCard extends KcElement {
               icon(team ? 'users' : 'user'),
               h('span', { text: team ? t('crew.kind.team') : t('crew.kind.personal') }),
               owner ? h('span', { attrs: { 'aria-hidden': 'true' }, text: '·' }) : null,
-              owner ? h('span', { text: crew.access === 'admin' && crew.owner ? `${owner} · ${t('crew.access.admin')}` : owner }) : null,
+              owner ? h('span', { text: crew.access === 'admin' && !crew.shared_with_you && crew.owner ? `${owner} · ${t('crew.access.admin')}` : owner }) : null,
             ),
           ),
         ),

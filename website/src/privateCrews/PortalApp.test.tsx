@@ -108,6 +108,35 @@ describe('the portal', () => {
     view.unmount()
   })
 
+  it('counts a Crew shared with an admin as shared with them, not as admin access', async () => {
+    const grace = { id: 'm2', name: 'Grace Hopper', email: 'grace@example.com' }
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [
+        crew({}),
+        crew({ id: 'c2', name: 'Research notebook', kind: 'team', access: 'admin', shared_with_you: true, owner_id: 'm2', owner: grace, share_count: 2 }),
+        crew({ id: 'c3', name: 'Docs team', kind: 'team', access: 'admin', shared_with_you: false, can_open: false, owner_id: 'm2', owner: grace,
+          state: 'stopped', connected: false }),
+      ] })),
+      http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
+    )
+    const view = renderPortal('/crews')
+    const shared = await screen.findByTestId('crews-group-shared')
+    expect(shared).toHaveTextContent('Research notebook')
+    expect(shared).toHaveTextContent('Shared with you by Grace Hopper')
+    expect(shared).not.toHaveTextContent('Admin access')
+    // The admin still manages the Crew shared with them.
+    expect(shared.querySelector('[data-testid="crew-share"]')).not.toBeNull()
+    const others = screen.getByTestId('crews-group-admin')
+    expect(others).toHaveTextContent('Docs team')
+    expect(others).not.toHaveTextContent('Research notebook')
+    expect(others).toHaveTextContent('Admin access')
+    // An admin opens only a Crew shared with them.
+    expect(others.querySelector('[data-testid="crew-open"]')).toBeDisabled()
+    expect(screen.getByTestId('stat-row')).toHaveTextContent(/Shared with you\s*1/)
+    view.unmount()
+  })
+
   it('walks a new administrator to the next setup step instead of saying all set', async () => {
     server.use(
       http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),

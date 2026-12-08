@@ -16,7 +16,7 @@ import { emailInitials } from '../../lib/emailInitials'
 import { i18nT } from '../../i18n/t'
 import { ago, when } from '../time'
 import type { Crew, CrewState } from '../types'
-import { TRANSITIONAL, avatarState, crewAvatar, crewPermissions, isUp } from './crewModel'
+import { TRANSITIONAL, avatarState, crewAvatar, crewPermissions, isUp, sharedWithViewer } from './crewModel'
 
 export type CrewAction = 'open' | 'start' | 'stop' | 'restart' | 'share' | 'rename' | 'run-as' | 'copy-link' | 'delete'
 
@@ -107,6 +107,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
   const detail = crew.state_detail && (crew.state === 'failed' || TRANSITIONAL.has(crew.state)) ? crew.state_detail : ''
   const shares = crew.share_count ?? 0
   const up = isUp(crew)
+  const shared = sharedWithViewer(crew)
 
   return (
     <motion.article
@@ -128,7 +129,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
             <span className="shrink-0">{team ? i18nT('privateCrews.crew.kind_team') : i18nT('privateCrews.crew.kind_personal')}</span>
             {owner && <span aria-hidden="true">·</span>}
             {owner && <span className="truncate">{owner}</span>}
-            {crew.access === 'admin' && <Badge variant="muted" className="shrink-0">{i18nT('privateCrews.crew.access_admin')}</Badge>}
+            {crew.access === 'admin' && !shared && <Badge variant="muted" className="shrink-0">{i18nT('privateCrews.crew.access_admin')}</Badge>}
           </div>
         </div>
       </div>
@@ -151,7 +152,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
           <Fact
             icon={<Share2 className="lucide-inline" aria-hidden="true" />}
             label={i18nT('privateCrews.crew.sharing')}
-            value={crew.access === 'teammate'
+            value={shared
               ? (ownerName ? i18nT('privateCrews.crew.shared_with_you_by', { name: ownerName }) : i18nT('privateCrews.crew.shared_with_you'))
               : shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.not_shared')}
           />

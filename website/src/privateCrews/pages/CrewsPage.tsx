@@ -21,7 +21,7 @@ import type { Crew, Member } from '../types'
 import { CrewCard, type CrewAction } from '../crews/CrewCard'
 import { CreateCrewDialog, RenameCrewDialog, RunAsDialog } from '../crews/CrewDialogs'
 import { ShareDialog } from '../crews/ShareDialog'
-import { PopupBlocked, TRANSITIONAL, claimFirstRunning, crewLink, isUp, openCrewInBrowser } from '../crews/crewModel'
+import { PopupBlocked, TRANSITIONAL, claimFirstRunning, crewLink, isUp, openCrewInBrowser, sharedWithViewer } from '../crews/crewModel'
 import { FIRST_RUN_KEY } from './SetupPage'
 import { SETUP_DISMISSED_KEY, SetupChecklist, useSetupSteps } from './SetupChecklist'
 
@@ -99,8 +99,8 @@ export function CrewsPage({ member }: { member: Member }) {
   const shown = needle ? all.filter(c => c.name.toLowerCase().includes(needle) || (c.owner?.name ?? '').toLowerCase().includes(needle)) : all
   const groups = [
     { key: 'mine', label: i18nT('privateCrews.crews.group_mine'), crews: shown.filter(c => c.access === 'owner') },
-    { key: 'shared', label: i18nT('privateCrews.crews.group_shared'), crews: shown.filter(c => c.access === 'teammate') },
-    { key: 'admin', label: i18nT('privateCrews.crews.group_admin'), crews: shown.filter(c => c.access === 'admin') },
+    { key: 'shared', label: i18nT('privateCrews.crews.group_shared'), crews: shown.filter(sharedWithViewer) },
+    { key: 'admin', label: i18nT('privateCrews.crews.group_admin'), crews: shown.filter(c => c.access === 'admin' && !sharedWithViewer(c)) },
   ].filter(g => g.crews.length > 0)
 
   const replace = (crew: Crew) => client.setQueryData<Crew[]>(QK.crews, list => (list ?? []).map(c => (c.id === crew.id ? { ...c, ...crew } : c)))
@@ -210,7 +210,7 @@ export function CrewsPage({ member }: { member: Member }) {
               { label: i18nT('privateCrews.crews.stat_total'), value: all.length },
               { label: i18nT('privateCrews.crews.stat_running'), value: running, tone: running ? 'ok' : undefined },
               { label: i18nT('privateCrews.crews.stat_team'), value: all.filter(c => c.kind === 'team').length },
-              { label: i18nT('privateCrews.crews.stat_shared'), value: all.filter(c => c.access === 'teammate').length, accent: true },
+              { label: i18nT('privateCrews.crews.stat_shared'), value: all.filter(sharedWithViewer).length, accent: true },
             ]}
           />
         )}

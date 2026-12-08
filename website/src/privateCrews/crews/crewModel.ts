@@ -19,12 +19,20 @@ export interface CrewPermissions {
   delete: boolean
 }
 
+/** Whether `crew` is shared with its viewer: a teammate's always is, and an
+ *  admin's is when a share names them too. Groups the Crew and words its card
+ *  as shared, while `access` keeps saying what the viewer may do with it. */
+export function sharedWithViewer(crew: Pick<Crew, 'access' | 'shared_with_you'>): boolean {
+  return crew.access === 'teammate' || Boolean(crew.shared_with_you)
+}
+
 /** What the viewer's `access` lets them do with `crew`. */
-export function crewPermissions(crew: Pick<Crew, 'access' | 'kind'>): CrewPermissions {
+export function crewPermissions(crew: Pick<Crew, 'access' | 'kind' | 'can_open'>): CrewPermissions {
   const access = crew.access
   const manage = access === 'owner' || access === 'admin'
   return {
-    open: Boolean(access),
+    // An admin reaches every Crew here but opens only one shared with them.
+    open: crew.can_open ?? Boolean(access),
     start: Boolean(access),
     stop: manage,
     share: manage && crew.kind === 'team',
