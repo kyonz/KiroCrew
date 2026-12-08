@@ -13063,7 +13063,7 @@
         "signed_out_now": "已在此 Crew 中退出登录。如果希望令牌在所有地方失效，请在 claude.ai 撤销它。",
         "start": "使用 Claude 登录",
         "team_confirm": "我已了解，并希望队友使用我的令牌工作",
-        "team_warning": "这是一个团队 Crew。每位队友的聊天都会使用此令牌运行 {{name}}，因此队友的智能体可以读取它。它只用你的 Claude 订阅运行模型（不含连接器、Remote Control 和 claude.ai 数据），除非你撤销，否则有效期为一年，队友运行的一切都会计入你的套餐用量。",
+        "team_warning": "这是一个团队 Crew。每位队友的聊天都会使用此令牌运行 {{name}}，因此队友的智能体可以读取它。它只用你的 Claude 订阅运行模型（不含连接器、Remote Control 和 claude.ai 数据），除非你撤销，否则有效期为一年。队友运行的一切都会计入你的套餐用量。",
         "teammate_signed_in": "此 Crew 的所有者已使用受限登录登录 {{name}}。只有所有者可以更改。",
         "teammate_signed_out": "{{name}} 尚未登录。只有此 Crew 的所有者可以登录。",
         "title": "受限登录"
