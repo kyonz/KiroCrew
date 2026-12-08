@@ -35,29 +35,7 @@ import { defaultLookFor } from '../lib/avatarPoses'
 import { emailInitials } from '../lib/emailInitials'
 import type { AvatarFaceState } from '../lib/crewAvatarState'
 import { useWhiteLabel } from '../whiteLabel/useWhiteLabel'
-import { i18nT } from '../i18n/t'
-
-type CrewStateView = { label: string; variant: 'ok' | 'err' | 'warn' | 'aim' | 'muted'; face: AvatarFaceState }
-
-/**
- * A private Crew's state in the server portal's own words and badge colours
- * (`privateCrews/crews/CrewCard`'s `CrewStateBadge`), so the same Crew reads the
- * same here and there: Running only once it answers through the relay.
- */
-export function privateCrewState(crew: Pick<PrivateServerCrew, 'state' | 'connected'>): CrewStateView {
-  switch (crew.state) {
-    case 'running':
-      return crew.connected
-        ? { label: i18nT('privateCrews.crew.state_running'), variant: 'ok', face: 'idle' }
-        : { label: i18nT('privateCrews.crew.state_connecting'), variant: 'warn', face: 'working' }
-    case 'provisioning': return { label: i18nT('privateCrews.crew.state_provisioning'), variant: 'aim', face: 'working' }
-    case 'starting': return { label: i18nT('privateCrews.crew.state_starting'), variant: 'aim', face: 'working' }
-    case 'draining': return { label: i18nT('privateCrews.crew.state_draining'), variant: 'aim', face: 'working' }
-    case 'stopping': return { label: i18nT('privateCrews.crew.state_stopping'), variant: 'aim', face: 'working' }
-    case 'failed': return { label: i18nT('privateCrews.crew.state_failed'), variant: 'err', face: 'error' }
-    default: return { label: i18nT('privateCrews.crew.state_stopped'), variant: 'muted', face: 'idle' }
-  }
-}
+import { privateCrewState } from './privateCrewState'
 
 /** The Crew's ghost, seeded from its name as the server seeds it (`crew_look`), or its initials with the mascot off. */
 function PrivateCrewMark({ crew, face }: { crew: PrivateServerCrew; face: AvatarFaceState }) {

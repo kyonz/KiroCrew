@@ -331,6 +331,8 @@ export interface SwitcherEntry {
   /** How this dashboard reaches a crew of its own (SSH, SSM, Fargate). Set, the
    *  row reads Private with a lock and this tag, like a Private relay row. */
   source?: string
+  /** The Local entry's mark in place of the house: a hosted Crew's lock or group. */
+  glyph?: ReactNode
 }
 
 /** More menu groups after the Crews (the Team Crews group). They are not
@@ -405,7 +407,7 @@ function SwitcherRow({
           </span>
         ) : null}
         {isLocal ? (
-          <Home className="lucide-inline shrink-0" />
+          entry.glyph ?? <Home className="lucide-inline shrink-0" />
         ) : (
           <CrewGlyph icon={entry.icon} state={entry.state} connecting={entry.connecting} />
         )}
@@ -755,7 +757,7 @@ function SwitcherChip({
     >
       {menuOpen ? null : tip.bubble}
       {isLocal ? (
-        <Home className="lucide-inline shrink-0" />
+        entry.glyph ?? <Home className="lucide-inline shrink-0" />
       ) : entry.connecting ? (
         <Loader2 className="lucide-inline shrink-0 animate-spin" />
       ) : compact && entry.icon ? (
@@ -1277,6 +1279,8 @@ export default function InstanceTabBar({
   listedRelayCrews,
   onMenuOpen,
   compact = false,
+  local,
+  menuActions = true,
 }: {
   variant?: 'strip' | 'inline'
   /** Icon-only chips. Only the Bots page phone bar sets it: that bar shares its
@@ -1294,6 +1298,10 @@ export default function InstanceTabBar({
   listedRelayCrews?: ReadonlySet<string>
   /** Called each time the menu opens: the person is looking at the list. */
   onMenuOpen?: () => void
+  /** What the Local entry says instead of "Local": on a hosted Crew, that Crew. */
+  local?: Partial<Omit<SwitcherEntry, 'id'>>
+  /** Add remote crew and Settings at the menu's foot; a hosted Crew leaves them out. */
+  menuActions?: boolean
 } = {}) {
   const activeId = useAppSelector(s => s.instances.activeId)
   const warm = useAppSelector(s => s.instances.warm)
@@ -1352,6 +1360,7 @@ export default function InstanceTabBar({
         detail: i18nT('components.instanceTabBar.local_dashboard'),
         title: i18nT('components.instanceTabBar.local_dashboard'),
         unread: 0,
+        ...local,
       },
       ...chainRows(tabInstances, instances).map(({ inst, depth, parentName, reachable, brokenAt }) => {
         const st = inst.status?.state
@@ -1398,7 +1407,7 @@ export default function InstanceTabBar({
     ],
     // `tabInstances` is derived per render; depending on it directly is what
     // keeps the menu in step with a status poll.
-    [tabInstances, instances, crewIcons, unread, connectMutation.isPending, connectMutation.variables, relayTabs, closeRelay, listedRelayCrews],
+    [tabInstances, instances, crewIcons, unread, connectMutation.isPending, connectMutation.variables, relayTabs, closeRelay, listedRelayCrews, local],
   )
 
   // Embedded panes render the parent-relayed switcher. Hooks above
@@ -1467,7 +1476,7 @@ export default function InstanceTabBar({
       aria-label={i18nT('components.instanceTabBar.instances')}
     >
       <div className={`tb-crew-grow flex items-center gap-1 min-w-0 ${variant === 'strip' ? 'flex-1' : ''}`}>
-        <Switcher entries={entries} activeId={relayActive ? `${RELAY_PREFIX}${relayActive}` : activeId} onSelect={onPick} extraGroups={extraGroups} extraNew={extraNew} onMenuOpen={onMenuOpen} compact={compact} />
+        <Switcher entries={entries} activeId={relayActive ? `${RELAY_PREFIX}${relayActive}` : activeId} onSelect={onPick} extraGroups={extraGroups} extraNew={extraNew} onMenuOpen={onMenuOpen} compact={compact} onAction={menuActions ? undefined : null} />
         {/* Only a 403 (feature gated) used to be interpreted; every other
             listInstances failure was dropped and the bar simply showed no
             crews. askAgent on: the bar holds no draft. */}

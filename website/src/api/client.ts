@@ -195,6 +195,8 @@ export type {
   PrivateServerInfo,
   PrivateServerCrew,
   PrivateServerCrews,
+  HostedCrew,
+  HostedCrews,
   PrivateServerConnectStatus,
 } from './client/instances'
 export { filenameFromDisposition } from './client/instances'

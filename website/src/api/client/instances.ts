@@ -208,6 +208,28 @@ export interface PrivateServerCrew {
   lastActivityAt: number | null
 }
 
+/** One Crew a hosted Crew's viewer may open on the same server
+ *  (`GET /_kiro/relay/crews`, answered by the server's relay, never the Crew). */
+export interface HostedCrew {
+  id: string
+  name: string
+  kind: 'personal' | 'team'
+  /** The viewer's role in it. */
+  role: 'owner' | 'teammate'
+  /** Set on a Crew the viewer does not own. */
+  ownerName?: string
+  state: string
+  connected: boolean
+  /** The Crew on screen. */
+  current: boolean
+}
+
+export interface HostedCrews {
+  server: { name: string; portalUrl: string | null }
+  current: HostedCrew
+  crews: HostedCrew[]
+}
+
 /** How a connect the dialog started ended; `pending` while the person signs in. */
 export type PrivateServerConnectStatus =
   | { status: 'pending' | 'expired' }
@@ -264,6 +286,8 @@ export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fet
     privateServerDisconnect: (id: string) =>
       del('/api/private-servers/' + encodeURIComponent(id)).then(j) as Promise<{ ok: boolean; revoked: boolean }>,
     privateServerCrews: () => get('/api/private-servers/crews').then(j) as Promise<{ servers: PrivateServerCrews[] }>,
+    // On a hosted Crew: the viewer's Crews on its server, read from the server's relay.
+    hostedCrews: () => get('/_kiro/relay/crews').then(j) as Promise<HostedCrews>,
     privateServerOpen: (id: string, crewId: string) =>
       post('/api/private-servers/' + encodeURIComponent(id) + '/open', { crewId }).then(j) as Promise<{ url: string; via: 'relay' | 'link' }>,
     addInstance: (body: AddInstanceBody) => post('/api/instances', body).then(j) as Promise<InstanceView>,

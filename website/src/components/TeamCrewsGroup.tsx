@@ -27,7 +27,11 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRenderedLocationIsCurrent } from '../hooks/useRenderedLocationIsCurrent'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, ExternalLink, Lock, Users } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
+import { RemoteCrewMenuRow } from './remoteCrewMenuRow'
+import { HostedCrewSwitcher } from './HostedCrewsGroup'
+import { useHostedCrews } from '../hooks/useHostedCrews'
+import { PrivateServerCrewsGroup, usePrivateServerCrewGroups } from './PrivateServerCrewsGroup'
 import type { RelayCrewEntry } from '../api/client'
 import {
   clearRelayCrewsUnseen, isRelayCrewOnline, isSignedOutRefusal, noteRelayCrewsWatched, openRelayCrewTab, recordRelayCrewsSeen, relayCrewStatusText,
@@ -97,21 +101,13 @@ function TeamCrewItem({ crew, refusal, onOpen, onShow, current = false, ownWindo
 }) {
   const { t } = useTranslation()
   const online = isRelayCrewOnline(crew)
-  const kind = crew.crewType.toUpperCase()
-  const type = kind === 'TEAM'
-    ? t('components.relayCrews.type_team')
-    : kind === 'PERSONAL' ? t('components.relayCrews.type_personal') : crew.crewType
-  // Shared (a group) or Private (a lock); a type this build does not know gets no icon.
-  const TypeIcon = kind === 'TEAM' ? Users : kind === 'PERSONAL' ? Lock : null
   const state = relayRowState(!!onShow, current, online)
   const row = ROW[state]
   const stateId = `relay-crew-state-${crew.endpointId}`
   const statusId = `relay-crew-status-${crew.endpointId}`
   return (
     <>
-      <div className="flex items-center">
-      <DropdownMenuItem
-        className="flex-1 min-w-0"
+      <RemoteCrewMenuRow
         data-testid="relay-crew-row"
         data-online={online ? 'true' : 'false'}
         // Not Radix's `disabled`, which drops the row from the focus order and its
@@ -131,46 +127,38 @@ function TeamCrewItem({ crew, refusal, onOpen, onShow, current = false, ownWindo
           if (row.action === 'open') onOpen(crew.endpointId)
           else if (row.action === 'show') onShow?.()
         }}
-      >
-        <span
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${online ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]'}`}
-          aria-hidden
-        />
-        <span className="flex flex-col min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 min-w-0">
-            <span className="truncate">{crew.name}</span>
-            {crew.unseen ? (
-              <span data-testid="relay-crew-new" className="shrink-0 text-[11px] font-semibold text-accent">
-                {t('components.relayCrews.new_crew')}
-              </span>
-            ) : null}
+        name={crew.name}
+        kind={crew.crewType}
+        status={relayCrewStatusText(crew)}
+        statusId={statusId}
+        online={online}
+        nameMark={crew.unseen ? (
+          <span data-testid="relay-crew-new" className="shrink-0 text-[11px] font-semibold text-accent">
+            {t('components.relayCrews.new_crew')}
           </span>
-          <span id={statusId} className="truncate text-[12px] text-muted">
-            {TypeIcon && <TypeIcon className="lucide-inline mr-1" aria-hidden data-testid="relay-crew-type-icon" data-type={kind} />}
-            {type} · {relayCrewStatusText(crew)}
-          </span>
-        </span>
-        {/* The end mark is the state's own (`ROW`). */}
-        {row.end === 'check' ? (
-          <Check className="lucide-inline shrink-0 text-accent" aria-hidden data-testid="relay-crew-current" />
-        ) : row.end === 'connected' ? (
-          <span id={stateId} className="shrink-0 text-[12px] text-muted" data-testid="relay-crew-connected">
-            {t('components.relayCrews.connected')}
-          </span>
-        ) : row.end === 'notConnected' && (
-          // A state, as Connected is, not a second action: choosing the row opens it.
-          <span className="shrink-0 text-[12px] text-muted" aria-hidden data-testid="relay-crew-not-connected">
-            {t('components.relayCrews.not_connected')}
-          </span>
-        )}
-        {/* With panes on the Crew opens in this window, so no own-window mark. */}
-        {ownWindowMark && (
-          <span className="shrink-0 text-muted" title={t('components.relayCrews.opens_own_window')}>
-            <ExternalLink className="lucide-inline" aria-hidden />
-          </span>
-        )}
-      </DropdownMenuItem>
-      </div>
+        ) : null}
+        end={<>
+          {/* The end mark is the state's own (`ROW`). */}
+          {row.end === 'check' ? (
+            <Check className="lucide-inline shrink-0 text-accent" aria-hidden data-testid="relay-crew-current" />
+          ) : row.end === 'connected' ? (
+            <span id={stateId} className="shrink-0 text-[12px] text-muted" data-testid="relay-crew-connected">
+              {t('components.relayCrews.connected')}
+            </span>
+          ) : row.end === 'notConnected' && (
+            // A state, as Connected is, not a second action: choosing the row opens it.
+            <span className="shrink-0 text-[12px] text-muted" aria-hidden data-testid="relay-crew-not-connected">
+              {t('components.relayCrews.not_connected')}
+            </span>
+          )}
+          {/* With panes on the Crew opens in this window, so no own-window mark. */}
+          {ownWindowMark && (
+            <span className="shrink-0 text-muted" title={t('components.relayCrews.opens_own_window')}>
+              <ExternalLink className="lucide-inline" aria-hidden />
+            </span>
+          )}
+        </>}
+      />
       {refusal && (isSignedOutRefusal(refusal.code) ? (
         // Signed out is a state with a way forward, not a failure: no alert, no
         // hand-off, and the way forward is a menu item to the Kiro account tab.
@@ -347,6 +335,8 @@ export function EmbeddedTeamCrewsGroup({ crews, failed = false, close, headed = 
 /** The top bar's Crew switcher with the Team Crews group, while a list is loaded and
  *  the group has a Crew to show or a signed-in account to say none is shared with. */
 export default function TeamCrewsSwitcher({ variant, compact = false }: { variant: 'strip' | 'inline'; compact?: boolean }) {
+  // On a Crew a private server hosts, the switcher is that server's: see HostedCrewsGroup.
+  const hosted = useHostedCrews()
   const { hidden, crews, account, failed, offDomain, refreshOnOpen } = useRelayViewerCrews()
   const [openRefusal, dismissOpenRefusal] = useOpenFromNote(crews)
   // The hook sends an account only with a loaded list.
@@ -355,6 +345,12 @@ export default function TeamCrewsSwitcher({ variant, compact = false }: { varian
   // The rows the group draws; while hidden it draws none, so an open Crew keeps the bar's row.
   const listedKey = showGroup ? crews.map(c => c.endpointId).join('\n') : ''
   const listedRelayCrews = useMemo(() => new Set(listedKey ? listedKey.split('\n') : []), [listedKey])
+  // The connected private servers' Crews continue the same list.
+  const privateServers = usePrivateServerCrewGroups()
+  const showPrivate = privateServers.length > 0
+  if (hosted.data) {
+    return <HostedCrewSwitcher list={hosted.data} variant={variant} compact={compact} onMenuOpen={hosted.refetch} />
+  }
   return (
     <InstanceTabBar
       variant={variant}
@@ -364,8 +360,11 @@ export default function TeamCrewsSwitcher({ variant, compact = false }: { varian
       // Nothing while hidden or loading, or for an empty list with no account
       // label, so the bar stays as it is without the relay. A loaded empty list with an
       // account label still mounts the group, so it says there is nothing to open.
-      extraGroups={!showGroup ? undefined : (close, headed) => (
-        <TeamCrewsGroup crews={crews} failed={failed} offDomain={offDomain} close={close} headed={headed} />
+      extraGroups={!showGroup && !showPrivate ? undefined : (close, headed) => (
+        <>
+          {showGroup && <TeamCrewsGroup crews={crews} failed={failed} offDomain={offDomain} close={close} headed={headed} />}
+          {showPrivate && <PrivateServerCrewsGroup servers={privateServers} close={close} headed={headed || showGroup} />}
+        </>
       )}
       // The menu shows what the list last read, so a Crew that came online since would
       // still read offline; the open re-reads it, whether or not the group has rows to show.
