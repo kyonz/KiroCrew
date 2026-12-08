@@ -572,6 +572,17 @@ def test_flows_expire_and_spend_once() -> None:
     assert flows.outcome(first.state) == {"status": "expired"}
 
 
+def test_a_spent_flow_reads_pending_until_it_settles() -> None:
+    # The callback spends the flow, then awaits the code exchange: a status poll
+    # in between must keep waiting, not report the sign-in expired.
+    flows = Flows(clock=lambda: 100.0)
+    flow = flows.start("https://a", "A", CALLBACK)
+    assert flows.spend(flow.state) is not None
+    assert flows.outcome(flow.state) == {"status": "pending"}
+    flows.settle(flow.state, {"status": "connected"})
+    assert flows.outcome(flow.state) == {"status": "connected"}
+
+
 @pytest.mark.asyncio
 async def test_a_local_browser_opens_an_https_crew_through_the_relay_viewer(
     env: Env, monkeypatch: pytest.MonkeyPatch

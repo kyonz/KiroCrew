@@ -356,6 +356,9 @@ PROCESS_ENV_KEYS = frozenset(
         "TMP",
         "USER",
         "LOGNAME",
+        # Windows' USER: without it getpass.getuser() falls through to ``pwd``,
+        # which Windows lacks, and every handler that names the user fails.
+        "USERNAME",
         "SYSTEMROOT",
         "WINDIR",
         "COMSPEC",
