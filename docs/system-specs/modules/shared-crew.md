@@ -2402,6 +2402,41 @@ that lands on a 401 or 403 after its renewal stopped with no notice up mints
 again, as choosing its row does; a refused mint for a page still on the relay's
 error page shows the unavailable notice (`electron/relay-crew-open.js`).
 
+**Private Shared Crews servers.** The Crews of each Private Shared Crews server
+this gateway connected to (Settings > Remote Crew > Private servers) are rows of
+the same "Remote Crews" list, after the relay's rows
+(`PrivateServerCrewsGroup`). Each row is the list's own row
+(`RemoteCrewMenuRow`): "<type> · <state> · <server>", with "Shared by <name>"
+before the server on a Crew a teammate shared, the state in the server portal's
+words (`privateCrewState`). Choosing one opens it in a new tab through the
+gateway's open, as Settings does, which starts a stopped Crew; a refusal shows
+under the row with the menu open. A server that is signed out, unreachable or
+failing shows no rows here; Settings > Remote Crew says why. The reads are
+owner-only, so a teammate's switcher has none of these rows.
+
+**Inside a hosted Crew.** A Crew a Private Shared Crews server hosts (`hosted`
+on `GET /api/acp-backends`, not embedded) draws its switcher from the relay's
+own list (`GET /_kiro/relay/crews`, [private-crews](private-crews.md#the-crew-switcher-inside-a-crew-relayviewer_crews))
+instead of the local Crew's tabs (`HostedCrewSwitcher`). The leading chip is the
+indicator: the type's mark (lucide `Lock` for a personal Crew, `Users` for a
+team Crew) in place of the house, the Crew's name, the server's branded name,
+and a role badge, "Owner" or "Teammate" (`components.hostedCrews`). Its hint
+and accessible name say it as a sentence ("You're in <name>, a <type> Crew on
+<server>." plus "You own it." or "<owner> shared it with you."). On a phone the
+bar keeps the mark and the name and drops the server and the role, so the
+session title keeps its room; the menu's checked row still names the owner or
+the role. The chip and the caret both open the menu, each with a 44px touch
+target on a phone. The menu's one group, "Your Crews on <server>", lists every
+Crew the person may open there, this one checked; a row's second line is
+"<type> · <state>", then "Shared by <owner>" on a Crew shared with them or
+"Owner" on their own team Crew, then "Starts when you open it" on a stopped
+one. A stopping Crew's row is disabled. Choosing another row submits a
+top-level form to the relay's open, which starts it if needed and lands the
+browser in it. The menu ends with "All Crews on <server>", the portal's Crews
+page in a new tab, when the server serves a portal. The local switcher's
+actions (new instance, tab order, settings) do not show there: a hosted Crew
+has no local tabs to manage.
+
 ### A relay Crew tab's top bar (desktop app)
 
 With a relay Crew tab in front, the window shows that Crew's own bell, credit

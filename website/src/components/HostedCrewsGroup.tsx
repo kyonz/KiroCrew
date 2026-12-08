@@ -2,9 +2,11 @@
  * The Crew switcher inside a Crew a Private Shared Crews server hosts.
  *
  * The bar's own chip names this Crew, with its type's mark (a lock for a
- * personal Crew, a group for a Shared one), and beside it the person's role in
- * it, so a person always sees which Crew of which organization they are in and
- * whether it is theirs. Its hint says it in a sentence. The menu lists the
+ * personal Crew, a group for a Shared one), and beside it the server and the
+ * person's role in it, so a person always sees which Crew of which organization
+ * they are in and whether it is theirs. Its hint and accessible name say it in
+ * a sentence; a phone's bar drops the server and the role and keeps the mark
+ * and the name, and the menu's checked row still names the owner or the role. The menu lists the
  * person's Crews on the same server (`useHostedCrews`, answered by the server's
  * relay for this browser), this one checked, each with its state, and ends with
  * a link to every Crew on the server's own portal. Choosing another Crew leaves
