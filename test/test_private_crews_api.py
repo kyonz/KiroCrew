@@ -189,9 +189,7 @@ async def test_create_read_rename_list_and_delete(tmp_path: Path) -> None:
 async def test_create_takes_a_chosen_profile(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
-        status, body, _ = await ada.post(
-            "/api/v1/crews", {"name": "Mine", "profile_id": "local"}
-        )
+        status, body, _ = await ada.post("/api/v1/crews", {"name": "Mine", "profile_id": "local"})
     assert status == 201 and body["crew"]["profile_id"] == "local"
 
 

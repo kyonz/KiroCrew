@@ -161,9 +161,7 @@ def world(tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch):
 
 
 def _crew(ctx: ServerContext, owner, profile: str = "std") -> Crew:
-    return ctx.store.create_crew(
-        name="c", owner_id=owner.id, profile_id=profile, max_per_owner=10
-    )
+    return ctx.store.create_crew(name="c", owner_id=owner.id, profile_id=profile, max_per_owner=10)
 
 
 def _actions(ctx: ServerContext, target: str) -> list[str]:

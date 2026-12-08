@@ -180,9 +180,7 @@ def test_a_sealed_key_round_trips_and_is_bound_to_its_member(tmp_path: Path) -> 
     assert box.open(stored.sealed, rules.member_key_context(ada.id)) == OWNER_KEY
     # A copy moved onto another member's row does not open.
     ctx.store.set_member_credential(bob.id, rules.KIRO_API_KEY_KIND, stored.sealed, "")
-    crew = ctx.store.create_crew(
-        name="b", owner_id=bob.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="b", owner_id=bob.id, profile_id="std", max_per_owner=5)
     with pytest.raises(SandboxError, match="does not open"):
         rules.identity_env(ctx, crew)
 
@@ -284,9 +282,7 @@ async def test_create_takes_the_default_and_the_view_names_it(tmp_path: Path) ->
             "/api/v1/crews", {"name": "X", "run_as": "service:infra"}
         )
         assert (status, body["code"]) == (403, "run_as_not_allowed")
-        status, body, _ = await browser.post(
-            "/api/v1/crews", {"name": "X", "run_as": "nobody"}
-        )
+        status, body, _ = await browser.post("/api/v1/crews", {"name": "X", "run_as": "nobody"})
         assert status == 400
     create = [e for e in ctx.store.audit_entries(limit=50) if e.action == "crew.create"]
     assert {e.detail["run_as"] for e in create} == {"owner", "service:eng-bot"}
@@ -399,9 +395,7 @@ async def test_an_owner_crew_carries_the_owners_key_in_the_secrets_only(tmp_path
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
-    crew = ctx.store.create_crew(
-        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="p", owner_id=ada.id, profile_id="std", max_per_owner=5)
     await _launch(ctx, orch, crew)
     [launch] = backend.launches
     assert launch.env[base.ENV_RUN_AS] == f"owner:{ada.id}"
@@ -436,9 +430,7 @@ async def test_a_launch_resolves_the_identity_once_and_off_the_loop(
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
-    crew = ctx.store.create_crew(
-        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="p", owner_id=ada.id, profile_id="std", max_per_owner=5)
     loop_thread = threading.get_ident()
     threads: list[int] = []
     resolve = rules.identity_env
@@ -459,9 +451,7 @@ async def test_an_owner_crew_without_a_key_starts_for_an_interactive_sign_in(
 ) -> None:
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
-    crew = ctx.store.create_crew(
-        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="p", owner_id=ada.id, profile_id="std", max_per_owner=5)
     crew = await _launch(ctx, orch, crew)
     assert crew.state == "starting"
     assert "KIRO_API_KEY" not in backend.secrets[0]
@@ -543,9 +533,7 @@ async def test_a_restart_stops_the_sandbox_and_launches_with_the_new_choice(
 ) -> None:
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
-    crew = ctx.store.create_crew(
-        name="t", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="t", owner_id=ada.id, profile_id="std", max_per_owner=5)
     crew = await _launch(ctx, orch, crew)
     assert backend.launches[-1].env[base.ENV_RUN_AS] == f"owner:{ada.id}"
     crew = ctx.store.update_crew(crew.id, run_as="service:eng-bot")

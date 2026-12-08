@@ -48,7 +48,10 @@ def clean_report(raw: object) -> Optional[tuple[str, ...]]:
 
 def _entry(label: str) -> dict[str, str]:
     if label.startswith(HARNESS_LOGIN_PREFIX):
-        return {"id": HARNESS_LOGIN_PREFIX.rstrip(":"), "harness": label[len(HARNESS_LOGIN_PREFIX) :]}
+        return {
+            "id": HARNESS_LOGIN_PREFIX.rstrip(":"),
+            "harness": label[len(HARNESS_LOGIN_PREFIX) :],
+        }
     return {"id": label}
 
 

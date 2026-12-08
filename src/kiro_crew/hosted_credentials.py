@@ -34,7 +34,7 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping, Optional, Tuple
+from typing import Awaitable, Callable, Mapping, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -280,9 +280,7 @@ def start(environ: Optional[Mapping[str, str]] = None) -> Optional["asyncio.Task
     if host is None or (_task is not None and not _task.done()):
         return None
     reporter = CredentialReporter(host.server_url)
-    _task = asyncio.get_running_loop().create_task(
-        reporter.run(), name="hosted-credential-report"
-    )
+    _task = asyncio.get_running_loop().create_task(reporter.run(), name="hosted-credential-report")
     return _task
 
 

@@ -29,7 +29,7 @@ exactly one provider configured a bare name is read as that provider's group.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Mapping
 
 from kiro_crew.private_crews.config import (
     _ENV_NAME_RE,

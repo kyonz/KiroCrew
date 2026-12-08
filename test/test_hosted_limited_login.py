@@ -226,9 +226,7 @@ async def _call(handler, request) -> tuple[int, dict]:
 
 
 @pytest.mark.asyncio
-async def test_the_crew_owner_signs_in_through_the_card(
-    monkeypatch, vault, fake_command
-) -> None:
+async def test_the_crew_owner_signs_in_through_the_card(monkeypatch, vault, fake_command) -> None:
     _hosted_env(monkeypatch)
     status, body = await _call(routes.api_limited_login_start, _request(OWNER, owner=True, body={}))
     assert (status, body["code"]) == (400, routes.CODE_SHARED_UNCONFIRMED)
@@ -304,7 +302,9 @@ async def test_a_pasted_token_is_kept_write_only_and_signed_out(monkeypatch, vau
     monkeypatch.setattr(routes, "audit_request", _no_audit)
     status, body = await _call(
         routes.api_limited_login_token,
-        _request(OWNER, owner=True, body={"token": "sk-ant-api03-full-key", "confirm_shared": True}),
+        _request(
+            OWNER, owner=True, body={"token": "sk-ant-api03-full-key", "confirm_shared": True}
+        ),
     )
     assert (status, body["code"]) == (400, routes.CODE_INVALID_TOKEN)
     status, body = await _call(

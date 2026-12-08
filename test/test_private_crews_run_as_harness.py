@@ -201,9 +201,7 @@ async def test_an_owner_run_crew_gets_the_owners_kiro_key_and_no_anthropic_key(
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
-    crew = ctx.store.create_crew(
-        name="t", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="t", owner_id=ada.id, profile_id="std", max_per_owner=5)
     assert crew.run_as == "owner"
     crew = await _launch(ctx, orch, crew)
     [launch] = backend.launches
@@ -227,9 +225,7 @@ async def test_a_crew_on_its_owner_carries_only_the_owners_kiro_key(tmp_path: Pa
     ctx, orch, backend = _launching(tmp_path)
     ada = add_member(ctx, "ada@corp.example")
     rules.store_member_key(ctx, ada, OWNER_KEY)
-    crew = ctx.store.create_crew(
-        name="p", owner_id=ada.id, profile_id="std", max_per_owner=5
-    )
+    crew = ctx.store.create_crew(name="p", owner_id=ada.id, profile_id="std", max_per_owner=5)
     await _launch(ctx, orch, crew)
     secrets = backend.secrets[0]
     assert secrets[KIRO_API_KEY_ENV] == OWNER_KEY

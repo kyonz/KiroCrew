@@ -32,6 +32,7 @@ from kiro_crew.hosted_sign_in import Hosting, hosting, offered_methods
 #: The longest token accepted, pasted or captured. A real one is about 110 characters.
 MAX_TOKEN_CHARS = 1024
 
+
 def limited_sign_in(backend: str) -> Optional[LimitedTokenSignIn]:
     """*backend*'s limited-token declaration, or ``None`` when it declares none."""
     return declaration_for(backend).limited_token

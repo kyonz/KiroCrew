@@ -214,9 +214,7 @@ def test_a_crew_opens_for_its_owner_members_and_groups(store: Store) -> None:
     bo = _member(store, "bo")
     cy = _member(store, "cy", groups=("platform",))
     dee = _member(store, "dee")
-    crew = store.create_crew(
-        name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5
-    )
+    crew = store.create_crew(name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5)
     store.add_share(crew.id, "member", bo.id, owner.id)
     store.add_share(crew.id, "group", cy.group_keys[0], owner.id)
     assert store.can_open(owner, crew)
@@ -230,9 +228,7 @@ def test_a_crew_opens_for_its_owner_members_and_groups(store: Store) -> None:
 def test_a_removed_share_or_disabled_member_ends_access(store: Store) -> None:
     owner = _member(store, "ana", admin=True)
     bo = _member(store, "bo")
-    crew = store.create_crew(
-        name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5
-    )
+    crew = store.create_crew(name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5)
     share = store.add_share(crew.id, "member", bo.id, owner.id)
     store.remove_share(crew.id, share.id)
     assert not store.can_open(bo, crew)
@@ -262,9 +258,7 @@ def test_the_crew_limit_holds(store: Store) -> None:
 
 def test_a_lease_is_held_by_one_instance_until_it_lapses(store: Store) -> None:
     owner = _member(store, "ana")
-    crew = store.create_crew(
-        name="a", owner_id=owner.id, profile_id="s", max_per_owner=1
-    )
+    crew = store.create_crew(name="a", owner_id=owner.id, profile_id="s", max_per_owner=1)
     held, blocking = store.hold_lease(crew.id, "inst-1", 300)
     assert held is not None and blocking is None and held.lease_version == 1
     held2, blocking = store.hold_lease(crew.id, "inst-2", 300)
@@ -277,9 +271,7 @@ def test_a_lease_is_held_by_one_instance_until_it_lapses(store: Store) -> None:
 
 def test_secrets_are_stored_as_digests_only(store: Store, tmp_path: Path) -> None:
     owner = _member(store, "ana")
-    crew = store.create_crew(
-        name="a", owner_id=owner.id, profile_id="s", max_per_owner=1
-    )
+    crew = store.create_crew(name="a", owner_id=owner.id, profile_id="s", max_per_owner=1)
     key = store.rotate_crew_key(crew.id)
     _, token = store.create_api_token(owner.id, "ci")
     ticket = store.create_ticket(owner.id, crew.id, "/chat", 60)
@@ -291,9 +283,7 @@ def test_secrets_are_stored_as_digests_only(store: Store, tmp_path: Path) -> Non
 
 def test_a_crew_key_works_until_rotated(store: Store) -> None:
     owner = _member(store, "ana")
-    crew = store.create_crew(
-        name="a", owner_id=owner.id, profile_id="s", max_per_owner=1
-    )
+    crew = store.create_crew(name="a", owner_id=owner.id, profile_id="s", max_per_owner=1)
     first = store.rotate_crew_key(crew.id)
     assert store.crew_for_key(first).id == crew.id
     second = store.rotate_crew_key(crew.id)
@@ -391,9 +381,7 @@ def test_a_tampered_or_stale_token_is_refused(tmp_path: Path, mutate: str) -> No
     clock = Clock()
     signer = Signer.load_or_create(tmp_path, ISSUER, "private", clock=clock)
     endpoint = ids.new_endpoint_id()
-    host, _ = signer.mint_host_token(
-        endpoint_id=endpoint, subject="c", instance_id="i"
-    )
+    host, _ = signer.mint_host_token(endpoint_id=endpoint, subject="c", instance_id="i")
     if mutate == "sig":
         head, body, sig = host.split(".")
         host = f"{head}.{body}.{'A' * len(sig)}"

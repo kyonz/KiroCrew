@@ -297,9 +297,7 @@ async def create_crew(request: web.Request) -> web.Response:
     profile_id = body.get("profile_id") or ctx.config.default_profile
     if not profile_id or ctx.config.profile(profile_id) is None:
         raise ApiError(400, "invalid_profile", "Choose one of the server's sandbox profiles.")
-    run_as = checked_run_as(
-        ctx, member, member.id, body.get("run_as") or ctx.config.run_as.default
-    )
+    run_as = checked_run_as(ctx, member, member.id, body.get("run_as") or ctx.config.run_as.default)
     crew = await call(
         ctx,
         ctx.store.create_crew,

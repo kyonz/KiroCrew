@@ -75,18 +75,10 @@ async def test_a_store_call_runs_on_the_event_loops_own_thread(store: Store) -> 
 
 def test_the_crews_a_member_sees_come_from_index_lookups(store: Store) -> None:
     ada, bob, cy = _member(store, "ada"), _member(store, "bob", ("eng",)), _member(store, "cy")
-    own = store.create_crew(
-        name="b", owner_id=ada.id, profile_id="p", max_per_owner=9
-    )
-    shared = store.create_crew(
-        name="a", owner_id=bob.id, profile_id="p", max_per_owner=9
-    )
-    by_group = store.create_crew(
-        name="c", owner_id=cy.id, profile_id="p", max_per_owner=9
-    )
-    hidden = store.create_crew(
-        name="d", owner_id=cy.id, profile_id="p", max_per_owner=9
-    )
+    own = store.create_crew(name="b", owner_id=ada.id, profile_id="p", max_per_owner=9)
+    shared = store.create_crew(name="a", owner_id=bob.id, profile_id="p", max_per_owner=9)
+    by_group = store.create_crew(name="c", owner_id=cy.id, profile_id="p", max_per_owner=9)
+    hidden = store.create_crew(name="d", owner_id=cy.id, profile_id="p", max_per_owner=9)
     store.add_share(shared.id, "member", ada.id, bob.id)
     store.add_share(shared.id, "group", bob.group_keys[0], bob.id)
     ada = store.upsert_member(
@@ -139,9 +131,7 @@ def test_a_lookup_by_crew_member_or_target_uses_an_index(
 def test_runner_load_counts_the_crews_each_runner_holds(store: Store) -> None:
     owner = _member(store, "ada")
     crews = [
-        store.create_crew(
-            name=str(i), owner_id=owner.id, profile_id="p", max_per_owner=9
-        )
+        store.create_crew(name=str(i), owner_id=owner.id, profile_id="p", max_per_owner=9)
         for i in range(4)
     ]
     store.update_crew(
@@ -179,10 +169,7 @@ def test_an_api_token_records_its_use_at_most_once_a_minute(store: Store, clock:
 def test_touches_are_written_together_and_never_move_backward(store: Store, clock: Clock) -> None:
     owner = _member(store, "ada")
     a, b = (
-        store.create_crew(
-            name=n, owner_id=owner.id, profile_id="p", max_per_owner=9
-        )
-        for n in "ab"
+        store.create_crew(name=n, owner_id=owner.id, profile_id="p", max_per_owner=9) for n in "ab"
     )
     store.touch_crews({a.id: clock.now, b.id: clock.now - 5})
     store.touch_crews({a.id: clock.now - 10})
@@ -202,10 +189,7 @@ async def test_the_hub_notes_requests_and_writes_them_in_one_flush(
 ) -> None:
     owner = _member(store, "ada")
     a, b = (
-        store.create_crew(
-            name=n, owner_id=owner.id, profile_id="p", max_per_owner=9
-        )
-        for n in "ab"
+        store.create_crew(name=n, owner_id=owner.id, profile_id="p", max_per_owner=9) for n in "ab"
     )
     ticks = [0.0]
     hub = RelayHubImpl(_HubContext(store, clock), monotonic=lambda: ticks[0])  # type: ignore[arg-type]
@@ -228,9 +212,7 @@ async def test_a_failed_flush_keeps_its_touches_for_the_next(
     store: Store, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     owner = _member(store, "ada")
-    crew = store.create_crew(
-        name="a", owner_id=owner.id, profile_id="p", max_per_owner=9
-    )
+    crew = store.create_crew(name="a", owner_id=owner.id, profile_id="p", max_per_owner=9)
     hub = RelayHubImpl(_HubContext(store, clock), monotonic=lambda: 0.0)  # type: ignore[arg-type]
     hub.touch(crew.id)
     real = store.touch_crews

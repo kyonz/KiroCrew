@@ -126,7 +126,6 @@ class Hosting:
         return self.run_as.startswith(_RUN_AS_SERVICE_PREFIX)
 
 
-
 def _value(environ: Mapping[str, str], name: str) -> str:
     return str(environ.get(name) or "").strip()[:_MAX_VALUE_CHARS]
 

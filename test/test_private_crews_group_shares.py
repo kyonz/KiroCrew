@@ -54,9 +54,7 @@ def test_a_group_share_admits_only_its_providers_group(tmp_path: Path) -> None:
         owner = _member(store, "corp", "owner", ())
         mate = _member(store, "corp", "mate", ("eng",))
         outsider = _member(store, "partner", "outsider", ("eng",))
-        crew = store.create_crew(
-            name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5
-        )
+        crew = store.create_crew(name="Team", owner_id=owner.id, profile_id="std", max_per_owner=5)
         store.add_share(crew.id, "group", "corp:eng", owner.id)
         assert store.can_open(mate, crew)
         assert not store.can_open(outsider, crew)

@@ -387,9 +387,7 @@ async def test_a_machine_viewer_comes_in_with_an_access_token(setup: Setup) -> N
     await _answer(side, frame["id"])
     assert (await await_until(pending))[0] == 200
 
-    other, _ = signer.mint_access_token(
-        user=relay_user(setup.mate), endpoint_id="c" * 26
-    )
+    other, _ = signer.mint_access_token(user=relay_user(setup.mate), endpoint_id="c" * 26)
     for bad in (other, "garbage"):
         status, _, _ = await setup.get("/", Kiro_Relay_Authorization=f"Bearer {bad}")
         assert status == 401
