@@ -13,11 +13,12 @@
  * the update modal's auto-update refetch, which does nothing until the modal
  * opens). This pins that order, the facade's public exports, and the
  * one-way edge: owners never import the facade, and nothing outside the shell
- * imports an owner.
+ * imports an owner but the other composition roots: the embed entry's
+ * `EmbedShell.tsx` and the Private Crews portal's shell.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import * as AppModule from '../App'
 import { RailHeaderGlyph } from '../shell/nav/railChrome'
 import { metricColor } from '../utils/metricColor'
@@ -112,8 +113,20 @@ describe('app shell composition', () => {
         for (const s of specs) expect(s, `${rel} imports the App facade`).not.toMatch(/(^|\/)App$/)
         continue
       }
-      if (specs.some(s => /(^|\/)shell\//.test(s) && s.startsWith('.'))) importers.push(rel)
+      // Only the app's own shell counts: the portal keeps a shell of its own
+      // under `privateCrews/shell/`, which these owners know nothing about.
+      const intoShell = (s: string) => s.startsWith('.') && resolve(dirname(file), s).startsWith(shellDir + '/')
+      if (specs.some(intoShell)) importers.push(rel)
     }
-    expect(importers).toEqual(['App.tsx'])
+    // The embed entry is a second composition root: it mounts the same pages
+    // through the shell's route table without the shell around them. The
+    // Private Crews portal is a third: its own shell draws the dashboard's rail
+    // rows, rail toggle and phone header so it looks like the app it hosts.
+    expect(importers).toEqual([
+      'App.tsx',
+      'embed/EmbedShell.tsx',
+      'privateCrews/shell/AccountMenu.tsx',
+      'privateCrews/shell/PortalShell.tsx',
+    ])
   })
 })

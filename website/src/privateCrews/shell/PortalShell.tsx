@@ -19,6 +19,7 @@ import { MobileNavGlyph } from '../../shell/topbar/shellHeader'
 import { MOBILE_NAV_WIDTH } from '../../shell/appShell'
 import { railWidthFor } from '../../hooks/useRailWidth'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { useEscapeLayer } from '../../hooks/useEscapeLayer'
 import { useBranding } from '../../hooks/useBranding'
 import { FileMenuResultToastFrame } from '../../components/notifications/FileMenuResultToast'
 import { i18nT } from '../../i18n/t'
@@ -125,12 +126,8 @@ export function PortalShell({ member, children }: { member: Member; children: Re
   })
   // A route change closes the phone drawer, whichever control caused it.
   useEffect(() => { setDrawerOpen(false) }, [pathname])
-  useEffect(() => {
-    if (!drawerOpen) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [drawerOpen])
+  // Escape closes the phone drawer, after any dialog open above it.
+  useEscapeLayer(drawerOpen, () => { setDrawerOpen(false) })
 
   return (
     <div
