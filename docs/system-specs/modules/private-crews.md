@@ -564,9 +564,12 @@ and can make the browser open one of them, exactly as the person could; it canno
 obtain a ticket, a session or a token for any other Crew.
 
 The dashboard reads the list only on a Crew that knows it is hosted (`hosted` on
-`GET /api/acp-backends`), and draws it with the Crew switcher's own parts
-([shared-crew](shared-crew.md#team-crews-in-the-crew-switcher), "Inside a hosted
-Crew"). `test_private_crews_relay_viewer_crews.py` pins the list's access filter,
+`GET /api/acp-backends`), and draws it as the top bar's Crew pill, at the top
+left of the "Run a command" field
+([shared-crew](shared-crew.md#team-crews-in-the-crew-switcher), "Private Shared
+Crews servers: the Crew pill"). A Crew opened in a window of the desktop app
+(below, "Where an opened Crew shows") switches in that window: the hand-off
+page's navigation stays on the server's Crew domain. `test_private_crews_relay_viewer_crews.py` pins the list's access filter,
 the refusals, the open's re-check, hand-off page and audit, and that neither path
 reaches a connected Crew.
 

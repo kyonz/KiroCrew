@@ -3934,6 +3934,13 @@
       "you_own_it": "यह आपका है।",
       "shared_with_you_by": "{{name}} ने इसे आपके साथ साझा किया।"
     },
+    "crewPill": {
+      "this_crew": "यह Crew",
+      "this_computer": "इस कंप्यूटर पर",
+      "local_where": "आप इस कंप्यूटर की अपनी Crew में हैं।",
+      "opens_new_tab": "नए टैब में खुलता है",
+      "menu_label": "Crew बदलें"
+    },
     "relayCrews": {
       "list_label": "रिले से खोले जा सकने वाले रिमोट Crew",
       "type_personal": "निजी",

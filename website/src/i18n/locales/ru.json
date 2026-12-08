@@ -4102,6 +4102,13 @@
       "you_own_it": "Она принадлежит вам.",
       "shared_with_you_by": "{{name}} поделился ею с вами."
     },
+    "crewPill": {
+      "this_crew": "Эта Crew",
+      "this_computer": "На этом компьютере",
+      "local_where": "Вы в собственной Crew этого компьютера.",
+      "opens_new_tab": "Откроется в новой вкладке",
+      "menu_label": "Сменить Crew"
+    },
     "relayCrews": {
       "list_label": "Удалённые Crew, которые можно открыть через ретранслятор",
       "type_personal": "Приватная",

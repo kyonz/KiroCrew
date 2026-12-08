@@ -38,6 +38,7 @@ import { useExplorePreview } from '../../hooks/usePreviewFlag'
 import { isEmbeddedPane } from '../../lib/embedded'
 import { useAppSelector } from '../../store'
 import { relayHeaderInFront } from '../../store/instancesSlice'
+import { useCrewContext, type CrewContext } from '../../hooks/useCrewContext'
 
 // Lazy, like App.tsx's update-found popup: the pill renders nothing without an update,
 // so its code rides the on-demand chunk instead of the app core.
@@ -47,6 +48,8 @@ const RemoteCrewsWindow = lazy(() => import('../../components/remoteCrewsWindow'
 // The switcher with its Team Crews group, lazy so the relay list's code stays
 // out of the app core. The group renders nothing while the relay viewer is off.
 const TeamCrewsSwitcher = lazy(() => import('../../components/TeamCrewsGroup'))
+// The Crew pill, lazy too: it renders only with a private server to switch to.
+const CrewContextPill = lazy(() => import('../../components/CrewContextPill'))
 
 /** The Crew switcher with Team Crews (the plain one until its code loads); an SSH
  *  pane's own bar lists the Remote Crews its window relays (lib/paneRelayCrews.ts).
@@ -57,6 +60,11 @@ function CrewSwitcher({ compact = false }: { compact?: boolean }) {
       <TeamCrewsSwitcher variant="inline" compact={compact} />
     </Suspense>
   ) : <InstanceTabBar variant="inline" />
+}
+
+/** The Crew pill in its `bar` or `phone` form; nothing until its code loads. */
+function CrewPill({ ctx, form }: { ctx: CrewContext; form: 'bar' | 'phone' }) {
+  return <Suspense fallback={null}><CrewContextPill ctx={ctx} form={form} /></Suspense>
 }
 
 // Corner radius, in px, of the top bar's Liquid Glass pills (the search
@@ -225,6 +233,48 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
     : searchShortcut
       ? i18nT('app.search_everywhere_k', { shortcut: searchShortcut })
       : i18nT('components.commandPalette.search_everywhere')
+  // The Crew pill (components/CrewContextPill.tsx): null unless this dashboard is
+  // a hosted Crew or is connected to a private server, and never in a pane's or a
+  // tab strip's form, whose Crew is the window's tab strip's to name.
+  const crewContextRead = useCrewContext()
+  const crewContext = paneForm || tabStripOnly ? null : crewContextRead
+  // The search trigger, one element whether or not the Crew pill lies over its
+  // left end (below). The trigger IS a Liquid Glass pane (components/Glass.tsx,
+  // chip recipe) rendered as the button, the same material as the sidebar's
+  // search field and the composer dock: no border and no fill of its own,
+  // `glass-hover` for the hover step. Its HoverTip wrapper takes the trigger's
+  // `flex-1` track.
+  const searchTrigger = (
+    <HoverTip label={searchHint} className="flex-1 min-w-0">
+    <Glass
+      as="button"
+      type="button"
+      variant="chip"
+      radius={TOPBAR_PILL_RADIUS}
+      onClick={commandPalette.openPalette}
+      {...uiLocation('shell.search')}
+      className="tb-search-trigger glass-shadow glass-hover h-7 flex-1 min-w-0 px-3 text-muted hover:text-text transition-colors flex items-center justify-center gap-2 cursor-pointer"
+      /* The trigger has to describe the surface it actually opens. While the
+         Command Bar is on the gesture opens a launcher -- typing runs
+         commands and does not search the corpora this label promises -- so
+         naming "search for anything" there is the most visible mispromise in
+         the product. */
+      aria-label={
+        quickSearchLauncher
+          ? i18nT('app.open_command_bar')
+          : i18nT('app.search_sessions_files_and_commands')
+      }
+    >
+      <span className="text-[13px] truncate min-w-0">
+        {quickSearchLauncher
+          ? i18nT('app.k_run_a_command')
+          : searchShortcut
+            ? i18nT('app.k_search_for_anything', { shortcut: searchShortcut })
+            : i18nT('app.search_sessions_files_and_commands')}
+      </span>
+    </Glass>
+    </HoverTip>
+  )
   return (
     <>
       {/* The one Milestones panel; the top-bar indicator, the phone menu row
@@ -379,6 +429,8 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
           {/* Desktop app only: the same switcher, plus Team Crews while the relay
               viewer is on. Until its code loads, the plain switcher stands in. */}
           {!paneForm && <CrewSwitcher />}
+          {/* A phone has no search field in its bar, so the pill sits here. */}
+          {isMobile && crewContext && <CrewPill ctx={crewContext} form="phone" />}
           </div>
         </div>
         )}
@@ -400,6 +452,8 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
                 are icon-only: that bar also holds the Bot's centred identity stack,
                 and a named chip pushes the drawer toggle under it. */}
             {!paneForm && <CrewSwitcher compact={membersRoute} />}
+            {/* The phone form of the top bar's Crew pill: no search field here. */}
+            {crewContext && <CrewPill ctx={crewContext} form="phone" />}
             {!tabStripOnly && getTopBarWidgets().map(w => (
               <ErrorBoundary key={w.id} scope={`topbar-widget:${w.id}`} fallback={null}>
                 <w.component />
@@ -432,41 +486,22 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
             search, or the owning app's launcher. */}
         {!isMobile && !tabStripOnly && (
           <div data-topbar-overlay className="flex items-center gap-1.5 min-w-0">
-          {/* The trigger IS a Liquid Glass pane (components/Glass.tsx, chip
-              recipe) rendered as the button, the same material as the
-              sidebar's search field and the composer dock: no border and no
-              fill of its own, `glass-hover` for the hover step. */}
-          {/* Its HoverTip wrapper takes the trigger's `flex-1` track. */}
-          {!searchHidden && (
-          <HoverTip label={searchHint} className="flex-1 min-w-0">
-          <Glass
-            as="button"
-            type="button"
-            variant="chip"
-            radius={TOPBAR_PILL_RADIUS}
-            onClick={commandPalette.openPalette}
-            {...uiLocation('shell.search')}
-            className="glass-shadow glass-hover h-7 flex-1 min-w-0 px-3 text-muted hover:text-text transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            /* The trigger has to describe the surface it actually opens. While the
-               Command Bar is on the gesture opens a launcher -- typing runs
-               commands and does not search the corpora this label promises -- so
-               naming "search for anything" there is the most visible mispromise in
-               the product. */
-            aria-label={
-              quickSearchLauncher
-                ? i18nT('app.open_command_bar')
-                : i18nT('app.search_sessions_files_and_commands')
-            }
-          >
-            <span className="text-[13px] truncate min-w-0">
-              {quickSearchLauncher
-                ? i18nT('app.k_run_a_command')
-                : searchShortcut
-                  ? i18nT('app.k_search_for_anything', { shortcut: searchShortcut })
-                  : i18nT('app.search_sessions_files_and_commands')}
-            </span>
-          </Glass>
-          </HoverTip>
+          {/* With a Crew pill to show (components/CrewContextPill.tsx), the
+              field holds it at its top left: the pill is laid over the
+              trigger's left end, not inside the button, so it opens its own
+              menu and never the search, and the trigger's label starts after
+              the width the pill reports (`--tb-pill-w`). The trigger is the
+              same element either way. With the search hidden the pill stands
+              alone in this cell. */}
+          {searchHidden && crewContext && <CrewPill ctx={crewContext} form="bar" />}
+          {!searchHidden && !crewContext && searchTrigger}
+          {!searchHidden && crewContext && (
+          <div data-testid="topbar-search-group" className="tb-search-group relative flex flex-1 min-w-0">
+            {searchTrigger}
+            <div className="absolute left-0.5 top-0.5 bottom-0.5 flex items-center max-w-[60%]">
+              <CrewPill ctx={crewContext} form="bar" />
+            </div>
+          </div>
           )}
           {/* Focus mode. `aria-pressed` rather than a second label, so a screen
               reader gets the state from the control instead of from copy that

@@ -659,11 +659,20 @@ tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
 (which records only the server's address and name, `private_servers.servers`).
 
 **Open a Crew.** Its row under the server, in Settings → Remote Crew → Private
-servers, opens it in a new tab. In a browser on this computer, a Crew at an
-`https://` address opens through the relay viewer, as a Kiro relay Crew does
+servers, opens it, and so does the **Crew pill** at the top left of the top
+bar's search field (on a phone, at the left of the header), which reads **This
+Crew** and lists each connected server's Crews under the server's name, with
+**All Crews on <server>** for the server's own Crews page. In a browser a Crew
+opens in a new tab; in the desktop app it opens in a window of the app, never
+in your web browser. On this computer, a Crew at an `https://` address opens
+through the relay viewer, as a Kiro relay Crew does
 ([In a browser](#in-a-browser)); anywhere else, and for a server on loopback,
 it opens with the server's one-time link, which signs that browser in to that
 Crew. A stopped Crew starts when you open it.
+
+**Inside a Crew a server hosts**, the same pill names that Crew, its server and
+your role (Owner or Teammate), and lists your other Crews on that server.
+Choosing one moves this tab, or this window of the desktop app, into it.
 
 **Connect again, disconnect.** When the server no longer accepts the token
 (you revoked it there, an admin disabled your account) the server's row says

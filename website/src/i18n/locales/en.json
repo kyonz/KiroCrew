@@ -1960,6 +1960,13 @@
       "you_own_it": "You own it.",
       "shared_with_you_by": "{{name}} shared it with you."
     },
+    "crewPill": {
+      "this_crew": "This Crew",
+      "this_computer": "On this computer",
+      "local_where": "You're in this computer's own Crew.",
+      "opens_new_tab": "Opens in a new tab",
+      "menu_label": "Switch Crew"
+    },
     "relayCrews": {
       "list_label": "Remote Crews you can open through the relay",
       "type_personal": "Private",

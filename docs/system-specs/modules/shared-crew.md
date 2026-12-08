@@ -2402,40 +2402,65 @@ that lands on a 401 or 403 after its renewal stopped with no notice up mints
 again, as choosing its row does; a refused mint for a page still on the relay's
 error page shows the unavailable notice (`electron/relay-crew-open.js`).
 
-**Private Shared Crews servers.** The Crews of each Private Shared Crews server
-this gateway connected to (Settings > Remote Crew > Private servers) are rows of
-the same "Remote Crews" list, after the relay's rows
-(`PrivateServerCrewsGroup`). Each row is the list's own row
-(`RemoteCrewMenuRow`): "<type> · <state> · <server>", with "Shared by <name>"
-before the server on a Crew a teammate shared, the state in the server portal's
-words (`privateCrewState`). Choosing one opens it in a new tab through the
-gateway's open, as Settings does, which starts a stopped Crew; a refusal shows
-under the row with the menu open. A server that is signed out, unreachable or
-failing shows no rows here; Settings > Remote Crew says why. The reads are
-owner-only, so a teammate's switcher has none of these rows.
+**Private Shared Crews servers: the Crew pill.** The Crews of Private Shared
+Crews servers are not rows of this switcher. They have their own control, the
+Crew pill (`CrewContextPill`, `hooks/useCrewContext`), at the top left of the
+top bar's "Run a command" field: the field becomes one Liquid Glass group with
+the pill first and the search trigger, unchanged, filling the rest. With the top
+bar search turned off the pill stands alone in that cell. A phone's header has
+no search field, so there it sits in the leading cell after this switcher. The
+switcher keeps the Crews that open as its own tabs (connected instances, Kiro
+relay Crews); a private server's Crew opens beside this one and never becomes a
+tab, so listing it here would put two controls on one Crew.
 
-**Inside a hosted Crew.** A Crew a Private Shared Crews server hosts (`hosted`
-on `GET /api/acp-backends`, not embedded) draws its switcher from the relay's
-own list (`GET /_kiro/relay/crews`, [private-crews](private-crews.md#the-crew-switcher-inside-a-crew-relayviewer_crews))
-instead of the local Crew's tabs (`HostedCrewSwitcher`). The leading chip is the
-indicator: the type's mark (lucide `Lock` for a personal Crew, `Users` for a
-team Crew) in place of the house, the Crew's name, the server's branded name,
-and a role badge, "Owner" or "Teammate" (`components.hostedCrews`). Its hint
-and accessible name say it as a sentence ("You're in <name>, a <type> Crew on
-<server>." plus "You own it." or "<owner> shared it with you."). On a phone the
-bar keeps the mark and the name and drops the server and the role, so the
-session title keeps its room; the menu's checked row still names the owner or
-the role. The chip and the caret both open the menu, each with a 44px touch
-target on a phone. The menu's one group, "Your Crews on <server>", lists every
-Crew the person may open there, this one checked; a row's second line is
-"<type> · <state>", then "Shared by <owner>" on a Crew shared with them or
-"Owner" on their own team Crew, then "Starts when you open it" on a stopped
-one. A stopping Crew's row is disabled. Choosing another row submits a
-top-level form to the relay's open, which starts it if needed and lands the
-browser in it. The menu ends with "All Crews on <server>", the portal's Crews
-page in a new tab, when the server serves a portal. The local switcher's
-actions (new instance, tab order, settings) do not show there: a hosted Crew
-has no local tabs to manage.
+The pill shows only when there is somewhere to go: inside a hosted Crew, or on a
+gateway connected to a private server that answered its Crews (Settings > Remote
+Crew > Private servers; even one that lists none yet, so its portal link shows).
+A signed-out, unreachable or failing server adds nothing (Settings says why), a
+teammate reads the owner-only routes as hidden, and an embedded pane, a relay
+Crew's pane form and the tab strip above a relay Crew never draw it.
+
+- **On this computer's Crew** the pill reads "This Crew" with the house. Its menu
+  ("Switch Crew") has a "This Crew" group with one checked row (the
+  `dashboard.instance_label` when set, "On this computer"), then one group per
+  server headed by its name: each Crew as a Remote Crews row
+  (`RemoteCrewMenuRow`), "<type> · <state>" plus "Shared by <owner>" on a Crew
+  a teammate shared and "Starts when you open it" on a stopped one, the state in
+  the portal's words (`privateCrewState`), and "All Crews on <server>", the
+  portal's Crews page in a new tab. Choosing a Crew opens it through the
+  gateway's open as Settings does (`openPrivateCrew`): a new tab in a browser, a
+  window of the app in the desktop app, never the system browser
+  ([private-crews](private-crews.md), "Where an opened Crew shows"). The row's
+  end mark says which. A refusal shows under the row with the menu open. The
+  pill keeps reading "This Crew": the dashboard on screen is still this one.
+- **Inside a hosted Crew** (`hosted` on `GET /api/acp-backends`, not embedded)
+  the pill defaults to that Crew from the relay's own list (`GET
+  /_kiro/relay/crews`, [private-crews](private-crews.md#the-crew-switcher-inside-a-crew-relayviewer_crews)):
+  the type's mark (lucide `Lock` for a personal Crew, `Users` for a team Crew),
+  the Crew's name, the server's branded name and the role, "Owner" or "Teammate"
+  (`components.hostedCrews`). Its hint and accessible name say it as a sentence
+  ("You're in <name>, a <type> Crew on <server>." plus "You own it." or "<owner>
+  shared it with you."). The menu is "Your Crews on <server>"
+  (`HostedCrewsGroup`): every Crew the person may open there, this one checked;
+  a row's second line is "<type> · <state>", then "Shared by <owner>" on a Crew
+  shared with them or "Owner" on their own team Crew, then "Starts when you open
+  it" on a stopped one. A stopping Crew's row is disabled. Choosing another row
+  submits a top-level form to the relay's open, which starts it if needed and
+  lands this tab (or this window of the desktop app) in it. The menu ends with
+  "All Crews on <server>" when the server serves a portal. This switcher draws
+  nothing there: a hosted Crew has no tabs of its own, so the pill is its one
+  indicator.
+
+In the desktop field the pill names the server and the role only while the
+field is at least 360px wide (a container query on `tb-search-group`), so a
+narrow window keeps "Run a command" readable; below that, and always on a phone,
+it keeps the mark and the name, capped at `min(128px, 100vw - 250px)` on a
+phone, and its hint and accessible name keep the whole sentence. The phone form
+draws 24px high in the header row with a 44px touch target from an invisible
+10px overhang above and below, as this switcher's chip and caret do
+(`shell-chrome.css`). The menu is the app's dropdown menu, non-modal on a touch
+screen like every phone menu here, at most `min(360px, 100vw - 16px)` wide. Opening
+it reads the list again.
 
 ### A relay Crew tab's top bar (desktop app)
 

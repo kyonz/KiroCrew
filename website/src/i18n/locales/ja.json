@@ -3850,6 +3850,13 @@
       "you_own_it": "あなたが所有しています。",
       "shared_with_you_by": "{{name}} さんがあなたと共有しました。"
     },
+    "crewPill": {
+      "this_crew": "このCrew",
+      "this_computer": "このコンピューター",
+      "local_where": "このコンピューター自身のCrewを使用しています。",
+      "opens_new_tab": "新しいタブで開きます",
+      "menu_label": "Crewを切り替える"
+    },
     "relayCrews": {
       "list_label": "リレー経由で開けるリモート Crew",
       "type_personal": "プライベート",

@@ -29,9 +29,6 @@ import { useRenderedLocationIsCurrent } from '../hooks/useRenderedLocationIsCurr
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, ExternalLink } from 'lucide-react'
 import { RemoteCrewMenuRow } from './remoteCrewMenuRow'
-import { HostedCrewSwitcher } from './HostedCrewsGroup'
-import { useHostedCrews } from '../hooks/useHostedCrews'
-import { PrivateServerCrewsGroup, usePrivateServerCrewGroups } from './PrivateServerCrewsGroup'
 import type { RelayCrewEntry } from '../api/client'
 import {
   clearRelayCrewsUnseen, isRelayCrewOnline, isSignedOutRefusal, noteRelayCrewsWatched, openRelayCrewTab, recordRelayCrewsSeen, relayCrewStatusText,
@@ -335,8 +332,6 @@ export function EmbeddedTeamCrewsGroup({ crews, failed = false, close, headed = 
 /** The top bar's Crew switcher with the Team Crews group, while a list is loaded and
  *  the group has a Crew to show or a signed-in account to say none is shared with. */
 export default function TeamCrewsSwitcher({ variant, compact = false }: { variant: 'strip' | 'inline'; compact?: boolean }) {
-  // On a Crew a private server hosts, the switcher is that server's: see HostedCrewsGroup.
-  const hosted = useHostedCrews()
   const { hidden, crews, account, failed, offDomain, refreshOnOpen } = useRelayViewerCrews()
   const [openRefusal, dismissOpenRefusal] = useOpenFromNote(crews)
   // The hook sends an account only with a loaded list.
@@ -345,12 +340,6 @@ export default function TeamCrewsSwitcher({ variant, compact = false }: { varian
   // The rows the group draws; while hidden it draws none, so an open Crew keeps the bar's row.
   const listedKey = showGroup ? crews.map(c => c.endpointId).join('\n') : ''
   const listedRelayCrews = useMemo(() => new Set(listedKey ? listedKey.split('\n') : []), [listedKey])
-  // The connected private servers' Crews continue the same list.
-  const privateServers = usePrivateServerCrewGroups()
-  const showPrivate = privateServers.length > 0
-  if (hosted.data) {
-    return <HostedCrewSwitcher list={hosted.data} variant={variant} compact={compact} onMenuOpen={hosted.refetch} />
-  }
   return (
     <InstanceTabBar
       variant={variant}
@@ -360,11 +349,8 @@ export default function TeamCrewsSwitcher({ variant, compact = false }: { varian
       // Nothing while hidden or loading, or for an empty list with no account
       // label, so the bar stays as it is without the relay. A loaded empty list with an
       // account label still mounts the group, so it says there is nothing to open.
-      extraGroups={!showGroup && !showPrivate ? undefined : (close, headed) => (
-        <>
-          {showGroup && <TeamCrewsGroup crews={crews} failed={failed} offDomain={offDomain} close={close} headed={headed} />}
-          {showPrivate && <PrivateServerCrewsGroup servers={privateServers} close={close} headed={headed || showGroup} />}
-        </>
+      extraGroups={!showGroup ? undefined : (close, headed) => (
+        <TeamCrewsGroup crews={crews} failed={failed} offDomain={offDomain} close={close} headed={headed} />
       )}
       // The menu shows what the list last read, so a Crew that came online since would
       // still read offline; the open re-reads it, whether or not the group has rows to show.

@@ -3934,6 +3934,13 @@
       "you_own_it": "Sie gehört dir.",
       "shared_with_you_by": "{{name}} hat sie mit dir geteilt."
     },
+    "crewPill": {
+      "this_crew": "Diese Crew",
+      "this_computer": "Auf diesem Computer",
+      "local_where": "Du bist in der eigenen Crew dieses Computers.",
+      "opens_new_tab": "Öffnet in einem neuen Tab",
+      "menu_label": "Crew wechseln"
+    },
     "relayCrews": {
       "list_label": "Remote-Crews, die du über das Relay öffnen kannst",
       "type_personal": "Privat",

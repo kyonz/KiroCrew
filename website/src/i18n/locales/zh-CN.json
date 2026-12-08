@@ -3850,6 +3850,13 @@
       "you_own_it": "它归你所有。",
       "shared_with_you_by": "{{name}} 与你共享了它。"
     },
+    "crewPill": {
+      "this_crew": "此 Crew",
+      "this_computer": "在这台计算机上",
+      "local_where": "你正在使用这台计算机自己的 Crew。",
+      "opens_new_tab": "在新标签页中打开",
+      "menu_label": "切换 Crew"
+    },
     "relayCrews": {
       "list_label": "可通过中继打开的远程 Crew",
       "type_personal": "私有",

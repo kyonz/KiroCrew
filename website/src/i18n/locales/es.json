@@ -4018,6 +4018,13 @@
       "you_own_it": "Es tuya.",
       "shared_with_you_by": "{{name}} la compartió contigo."
     },
+    "crewPill": {
+      "this_crew": "Esta Crew",
+      "this_computer": "En este equipo",
+      "local_where": "Estás en la Crew propia de este equipo.",
+      "opens_new_tab": "Se abre en una pestaña nueva",
+      "menu_label": "Cambiar de Crew"
+    },
     "relayCrews": {
       "list_label": "Crews remotas que puedes abrir a través del relay",
       "type_personal": "Privada",
