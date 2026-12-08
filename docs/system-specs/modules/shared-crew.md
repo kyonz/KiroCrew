@@ -2422,7 +2422,8 @@ Crew's pane form and the tab strip above a relay Crew never draw it.
 
 - **On this computer's Crew** the pill reads "This Crew" with the house. Its menu
   ("Switch Crew") has a "This Crew" group with one checked row (the
-  `dashboard.instance_label` when set, "On this computer"), then one group per
+  `dashboard.instance_label` when set, else "This Crew", over "On this
+  computer"; the group has no heading, since its row says it), then one group per
   server headed by its name: each Crew as a Remote Crews row
   (`RemoteCrewMenuRow`), "<type> · <state>" plus "Shared by <owner>" on a Crew
   a teammate shared or "Owner" on the person's own team Crew, and "Starts when
@@ -2461,8 +2462,10 @@ phone, and its hint and accessible name keep the whole sentence. The phone form
 draws 24px high in the header row with a 44px touch target from an invisible
 10px overhang above and below, as this switcher's chip and caret do
 (`shell-chrome.css`). The menu is the app's dropdown menu, non-modal on a touch
-screen like every phone menu here, at most `min(360px, 100vw - 16px)` wide. Opening
-it reads the list again.
+screen like every phone menu here, at most `min(360px, 100vw - 16px)` wide; under
+the phone form every row is at least 44px tall (a Crew's two-line row already
+is; the one-line "All Crews on <server>" grows to it). Opening it reads the list
+again.
 
 ### A relay Crew tab's top bar (desktop app)
 

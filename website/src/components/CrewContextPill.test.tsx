@@ -220,6 +220,9 @@ describe("on this computer's Crew with private servers", () => {
     await u.click(p)
     const menu = await screen.findByTestId('crew-pill-menu')
     const local = within(menu).getByTestId('crew-pill-local-row')
+    // The row names the group, so the group draws no heading repeating it.
+    expect(within(menu).getByTestId('crew-pill-local-group').getAttribute('aria-label')).toBe('This Crew')
+    expect(within(menu).getAllByText('This Crew')).toHaveLength(1)
     expect(local.getAttribute('role')).toBe('menuitemradio')
     expect(local.getAttribute('aria-checked')).toBe('true')
     const groups = within(menu).getAllByTestId('private-server-pill-group')
@@ -281,10 +284,16 @@ describe('forms and placement', () => {
     expect(p.getAttribute('data-form')).toBe('phone')
     expect(p.classList.contains('tb-crew-pill')).toBe(true)
     expect(p.querySelector('.tb-crew-pill-name')).toBeTruthy()
+    await userEvent.setup().click(p)
+    const menu = await screen.findByTestId('crew-pill-menu')
+    expect(menu.getAttribute('data-form')).toBe('phone')
+    expect(menu.classList.contains('tb-crew-pill-menu')).toBe(true)
     const css = readFileSync(join(__dirname, '../styles/shell-chrome.css'), 'utf8')
     // 24px high plus 10px above and below: a 44px touch target.
     expect(css).toMatch(/\.tb-crew-pill\[data-form="phone"\]::after\{content:"";position:absolute;inset:-10px 0\}/)
     expect(css).toMatch(/\.tb-crew-pill\[data-form="phone"\] \.tb-crew-pill-name\{max-width:min\(128px,calc\(100vw - 250px\)\)\}/)
+    // Its menu's one-line rows are 44px tall on a phone too.
+    expect(css).toMatch(/\.tb-crew-pill-menu\[data-form="phone"\] \[role\^="menuitem"\]\{min-height:44px\}/)
     // The server and the role show only in the desktop field, and only with room.
     expect(css).toMatch(/\.tb-crew-pill \.tb-crew-pill-server,\.tb-crew-pill \.tb-crew-pill-role\{display:none\}/)
     expect(css).toMatch(/@container tb-search \(min-width: 300px\)\{\s*\.tb-crew-pill\[data-form="bar"\] \.tb-crew-pill-role\{display:inline\}/)

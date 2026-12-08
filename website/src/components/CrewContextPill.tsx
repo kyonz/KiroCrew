@@ -38,7 +38,7 @@ import { HostedCrewsGroup, hostedRoleText, hostedWhereText } from './HostedCrews
 import { PrivateServerCrewsGroup } from './PrivateServerCrewsGroup'
 import { useLabelTip } from './InstantTip'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
 function LocalGroup({ close }: { close: () => void }) {
@@ -46,7 +46,6 @@ function LocalGroup({ close }: { close: () => void }) {
   const { instanceLabel } = useBranding()
   return (
     <div role="group" aria-label={t('components.crewPill.this_crew')} data-testid="crew-pill-local-group">
-      <DropdownMenuLabel>{t('components.crewPill.this_crew')}</DropdownMenuLabel>
       <DropdownMenuItem
         role="menuitemradio"
         aria-checked
@@ -135,8 +134,9 @@ export default function CrewContextPill({ ctx, form }: { ctx: CrewContext; form:
       <DropdownMenuContent
         align="start"
         sideOffset={6}
-        className="w-[min(360px,calc(100vw-16px))] max-h-[min(70vh,560px)] overflow-y-auto"
+        className="tb-crew-pill-menu w-[min(360px,calc(100vw-16px))] max-h-[min(70vh,560px)] overflow-y-auto"
         data-testid="crew-pill-menu"
+        data-form={form}
         aria-label={t('components.crewPill.menu_label')}
       >
         {hosted ? (
