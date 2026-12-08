@@ -11,10 +11,11 @@ prefix too, so a Crew can neither receive nor answer them):
   to say where the person is and to fill its Crew switcher.
 * ``POST /_kiro/relay/open`` (a form field ``crew``) opens one of them: it checks
   access again, starts a stopped Crew, mints the one-time link the portal's
-  ``open`` mints and answers ``303`` to it. The browser follows it at the top
-  level, so the link (a bearer ticket) is never readable by a page on the Crew's
-  origin: a Crew's own code could only make the browser open a Crew the person
-  may open anyway.
+  ``open`` mints and answers a small page that carries the browser on to it
+  (:func:`handoff_page`). That page is sandboxed into an opaque origin and may not
+  be framed, so the link (a bearer ticket) is never readable by a page on the
+  Crew's origin: a Crew's own code could only make the browser open a Crew the
+  person may open anyway.
 
 Both are answered for a **viewer session** alone, from the cookie the relay set
 (``viewer_leg.authenticate``): the Crew is never handed the person's portal
@@ -26,6 +27,9 @@ whose ``Origin`` is another site is refused; the open needs this Crew's own
 
 from __future__ import annotations
 
+import html
+import json
+import secrets
 from typing import Any, Optional, Union
 from urllib.parse import parse_qs
 
@@ -153,10 +157,44 @@ async def _open(
         # One answer for a Crew that does not exist and one the viewer may not
         # open, so the switcher confirms no id it did not list.
         return _page(ctx, 404, "Crew not available", "You can't open that Crew from here.")
-    _, url = await mint_open(ctx, member, target, "/", from_crew=crew.id)
-    response = web.Response(status=303, headers={"Location": url})
+    target, url = await mint_open(ctx, member, target, "/", from_crew=crew.id)
+    return handoff_page(ctx, target.name, url)
+
+
+def handoff_page(ctx: ServerContext, crew_name: str, url: str) -> web.Response:
+    """The page that carries the browser on to *url*, the other Crew's one-time link.
+
+    Not a redirect: the Crew's dashboard allows a form to post only to its own
+    origin (``form-action 'self'``), and a browser applies that to every
+    redirect after the post as well. The page is sandboxed into an opaque origin
+    and may not be framed, so no page on the Crew's origin can read the link it
+    holds: its one script, allowed by a per-response nonce, replaces it with the
+    link, and a meta refresh and a plain link do the same without scripts.
+    """
+    nonce = secrets.token_urlsafe(18)
+    product = html.escape(ctx.config.branding.product_name)
+    name = html.escape(crew_name)
+    href = html.escape(url, quote=True)
+    body = (
+        "<!DOCTYPE html><html lang=en><head><meta charset=utf-8>"
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<meta http-equiv="refresh" content="0;url={href}">'
+        f"<title>Opening {name} - {product}</title>"
+        "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;"
+        "padding:0 1rem;color:#222}a{color:inherit}</style></head><body>"
+        f"<h1>Opening {name}</h1><p>Taking you to this Crew on {product}.</p>"
+        f'<p><a href="{href}">Continue</a></p>'
+        f'<script nonce="{nonce}">location.replace({json.dumps(url)})</script>'
+        "</body></html>"
+    )
+    response = web.Response(status=200, text=body, content_type="text/html")
+    response.headers["Content-Security-Policy"] = (
+        f"sandbox allow-scripts; default-src 'none'; script-src 'nonce-{nonce}'; "
+        "style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 

@@ -333,6 +333,8 @@ export interface SwitcherEntry {
   source?: string
   /** The Local entry's mark in place of the house: a hosted Crew's lock or group. */
   glyph?: ReactNode
+  /** After the name on the chip only: a hosted Crew's server and the person's role. */
+  chipSuffix?: ReactNode
 }
 
 /** More menu groups after the Crews (the Team Crews group). They are not
@@ -572,7 +574,7 @@ function SwitcherMenu({
           type="button"
           {...tip.handlers}
           aria-label={label}
-          className="relative flex items-center justify-center h-6 w-6 shrink-0 rounded-md border border-border text-muted transition-colors hover:bg-bg-hover hover:text-text focus-ring"
+          className="tb-crew-caret relative flex items-center justify-center h-6 w-6 shrink-0 rounded-md border border-border text-muted transition-colors hover:bg-bg-hover hover:text-text focus-ring"
         >
           <ChevronDown className="lucide-inline shrink-0" />
           {open ? null : tip.bubble}
@@ -816,6 +818,7 @@ function SwitcherChip({
           {entry.pathName || entry.name}
         </span>
       )}
+      {compact ? null : entry.chipSuffix}
       {entry.unread > 0 ? (
         <UnreadBadge
           count={entry.unread}
@@ -1033,9 +1036,15 @@ function Switcher({
   onAction,
   onMenuOpen,
   compact = false,
+  activeOpensMenu = false,
+  stableOrderToggle = true,
 }: {
   /** Icon-only chips, for the Bots page phone bar (see `SwitcherChip`). */
   compact?: boolean
+  /** The chip naming the pane on screen opens the menu (a hosted Crew's bar). */
+  activeOpensMenu?: boolean
+  /** Offer "Keep tab order fixed"; a bar with no chips to order (a hosted Crew's) leaves it out. */
+  stableOrderToggle?: boolean
   entries: SwitcherEntry[]
   activeId: string | null
   onSelect: (id: string | null) => void
@@ -1138,7 +1147,10 @@ function Switcher({
         <SwitcherChip
           entry={active}
           active
-          onSelect={() => {}}
+          // Where the menu is the only way on (a hosted Crew), the chip naming
+          // the Crew on screen opens it too, so the indicator is the switcher.
+          onSelect={activeOpensMenu ? () => { setMenuOpen(true); onMenuOpen?.() } : () => {}}
+          menuOpen={activeOpensMenu ? menuOpen : undefined}
           className="tb-crew-active-chip"
           compact={compact}
           badge={badges.get(active.id ?? LOCAL_VALUE)}
@@ -1163,7 +1175,7 @@ function Switcher({
         clippedPinned={menuClipped}
         stableOrder={stableOrder}
         onToggleStableOrder={toggleStableOrder}
-        showStableOrderToggle={!relayUnsupported}
+        showStableOrderToggle={!relayUnsupported && stableOrderToggle}
         extraGroups={extraGroups}
         extraNew={extraNew}
         onAction={onAction}
@@ -1476,7 +1488,7 @@ export default function InstanceTabBar({
       aria-label={i18nT('components.instanceTabBar.instances')}
     >
       <div className={`tb-crew-grow flex items-center gap-1 min-w-0 ${variant === 'strip' ? 'flex-1' : ''}`}>
-        <Switcher entries={entries} activeId={relayActive ? `${RELAY_PREFIX}${relayActive}` : activeId} onSelect={onPick} extraGroups={extraGroups} extraNew={extraNew} onMenuOpen={onMenuOpen} compact={compact} onAction={menuActions ? undefined : null} />
+        <Switcher entries={entries} activeId={relayActive ? `${RELAY_PREFIX}${relayActive}` : activeId} onSelect={onPick} extraGroups={extraGroups} extraNew={extraNew} onMenuOpen={onMenuOpen} compact={compact} onAction={menuActions ? undefined : null} activeOpensMenu={!!local} stableOrderToggle={menuActions} />
         {/* Only a 403 (feature gated) used to be interpreted; every other
             listInstances failure was dropped and the bar simply showed no
             crews. askAgent on: the bar holds no draft. */}

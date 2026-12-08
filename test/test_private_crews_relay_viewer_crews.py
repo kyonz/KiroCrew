@@ -8,7 +8,9 @@ redirect to the target Crew's one-time link, and neither ever reaches the Crew.
 from __future__ import annotations
 
 import asyncio
+import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -219,11 +221,26 @@ async def test_a_sibling_crews_origin_is_another_page(world: World) -> None:
 # -- the open --------------------------------------------------------------------------
 
 
-async def test_open_redirects_to_the_targets_one_time_link(world: World) -> None:
+def _link(body: bytes) -> str:
+    match = re.search(rb'<a href="([^"]+)">', body)
+    assert match is not None, body
+    return html.unescape(match.group(1).decode())
+
+
+async def test_open_hands_the_browser_to_the_targets_one_time_link(world: World) -> None:
     cookie = await world.cookie(world.grace, world.team)
-    status, headers, _ = await world.open(cookie, world.team, world.grace_own.id)
-    assert status == 303
-    location = urlsplit(headers["Location"])
+    status, headers, body = await world.open(cookie, world.team, world.grace_own.id)
+    assert status == 200
+    assert "Location" not in headers
+    # Sandboxed into an opaque origin and never framed: no page on the Crew's
+    # origin can read the link.
+    policy = headers["Content-Security-Policy"]
+    assert policy.startswith("sandbox allow-scripts;")
+    assert "allow-same-origin" not in policy
+    assert "frame-ancestors 'none'" in policy
+    nonce = re.search(r"'nonce-([^']+)'", policy)
+    assert nonce is not None and f'nonce="{nonce.group(1)}"'.encode() in body
+    location = urlsplit(_link(body))
     assert f"{location.scheme}://{location.netloc}" == world.origin(world.grace_own)
     assert location.path == "/_kiro/relay/redeem"
     assert headers["Referrer-Policy"] == "no-referrer"
@@ -241,7 +258,7 @@ async def test_open_starts_a_stopped_crew_and_records_it(world: World) -> None:
     assert store.crew(world.grace_own.id).desired != "running"
     cookie = await world.cookie(world.grace, world.team)
     status, _, _ = await world.open(cookie, world.team, world.grace_own.id)
-    assert status == 303
+    assert status == 200
     assert store.crew(world.grace_own.id).desired == "running"
     (entry,) = store.audit_entries(action_prefix="crew.open")
     assert entry.target == world.grace_own.id
@@ -254,7 +271,6 @@ async def test_open_rechecks_access(world: World, who: str) -> None:
     target = world.lin_own.id if who == "stranger_crew" else "crew_" + "a" * 26
     status, headers, body = await world.open(cookie, world.team, target)
     assert status == 404
-    assert "Location" not in headers
     assert b"redeem" not in body
     assert world.server.ctx.store.crew(world.lin_own.id).desired == "running"
 
@@ -333,7 +349,7 @@ async def test_the_switcher_paths_never_reach_the_crew(world: World) -> None:
         status, _, _ = await world.request("GET", world.team, CREWS_PATH, Cookie=cookie)
         assert status == 200
         status, _, _ = await world.open(cookie, world.team, world.ada_own.id)
-        assert status == 303
+        assert status == 200
         # The next frame the Crew gets is the ordinary request after them.
         pending = asyncio.ensure_future(
             world.request("GET", world.team, "/after", Cookie=cookie)

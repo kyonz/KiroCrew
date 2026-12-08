@@ -53,7 +53,8 @@ function rowStatus(crew: HostedCrew): string {
   const parts = [privateCrewState(crew).label]
   if (crew.role !== 'owner' && crew.ownerName) {
     parts.push(i18nT('components.privateServers.shared_by', { name: crew.ownerName }))
-  } else if (crew.role === 'owner' && !crew.current) {
+  } else if (crew.role === 'owner' && crew.kind === 'team') {
+    // A personal Crew is only ever its owner's, so only a team Crew says whose it is.
     parts.push(hostedRoleText(crew))
   }
   if (!crew.current && (crew.state === 'stopped' || !crew.state)) {
@@ -113,16 +114,22 @@ export function HostedCrewsGroup({ list, close }: { list: HostedCrews; close: ()
   )
 }
 
-/** The role beside the bar's chip: Owner or Teammate. */
-function RoleBadge({ crew }: { crew: HostedCrew }): ReactNode {
+/** After the chip's name: the server, which a narrow bar drops first
+ *  (`tb-drop-crew-name`), and the role, which it keeps. */
+function ChipSuffix({ list }: { list: HostedCrews }): ReactNode {
   return (
-    <Badge
-      variant={crew.role === 'owner' ? 'aim' : 'muted'}
-      className="shrink-0 font-sans text-[11px] px-1.5 py-0"
-      data-testid="hosted-crew-role"
-    >
-      {hostedRoleText(crew)}
-    </Badge>
+    <>
+      <span className="tb-drop-crew-name tb-hosted-server truncate max-w-[160px] font-normal text-muted" data-testid="hosted-crew-server">
+        {list.server.name}
+      </span>
+      <Badge
+        variant={list.current.role === 'owner' ? 'aim' : 'muted'}
+        className="shrink-0 font-sans font-medium text-[11px] px-1.5 py-0"
+        data-testid="hosted-crew-role"
+      >
+        {hostedRoleText(list.current)}
+      </Badge>
+    </>
   )
 }
 
@@ -141,9 +148,10 @@ export function HostedCrewSwitcher({ list, variant, compact = false, onMenuOpen 
     detail: list.server.name,
     title: where,
     glyph: <Glyph className="lucide-inline shrink-0" aria-hidden data-testid="hosted-crew-glyph" data-kind={crew.kind} />,
+    chipSuffix: <ChipSuffix list={list} />,
     // The menu lists this Crew among the others, checked, so it has no row of its own.
     menuHidden: true,
-  }), [crew.name, crew.kind, list.server.name, where, Glyph])
+  }), [crew.name, crew.kind, list, where, Glyph])
   return (
     <InstanceTabBar
       variant={variant}
@@ -152,7 +160,6 @@ export function HostedCrewSwitcher({ list, variant, compact = false, onMenuOpen 
       menuActions={false}
       onMenuOpen={onMenuOpen}
       extraGroups={close => <HostedCrewsGroup list={list} close={close} />}
-      extraNotice={<RoleBadge crew={crew} />}
     />
   )
 }
