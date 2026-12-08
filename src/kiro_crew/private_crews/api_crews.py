@@ -458,6 +458,33 @@ def embed_grant(ctx: ServerContext, body: dict[str, Any]) -> Optional[EmbedGrant
     return EmbedGrant(origin=origin, components=tuple(components))
 
 
+async def mint_open(
+    ctx: ServerContext,
+    member: Member,
+    crew: Crew,
+    path: str,
+    embed: Optional[EmbedGrant] = None,
+    **audit_detail: Any,
+) -> tuple[Crew, str]:
+    """Start *crew* when it is stopped and mint *member*'s one-time link into it.
+
+    The caller has checked that *member* may open *crew*. The link is the Crew
+    host's ``redeem`` URL with a single-use ticket for *path*; the portal's
+    ``open`` answers it as JSON, and the relay's own Crew switcher answers it as a
+    redirect, so no page on a Crew's origin ever reads it.
+    """
+    if crew.desired != DESIRED_RUNNING:
+        crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
+    ticket = await call(
+        ctx, ctx.store.create_ticket, member.id, crew.id, path, TICKET_TTL_SECONDS, embed
+    )
+    url = f"{ctx.config.crew_url(crew.endpoint_id)}/_kiro/relay/redeem?ticket={quote(ticket)}"
+    if embed is not None:
+        audit_detail.update(embed_origin=embed.origin, components=list(embed.components))
+    await call(ctx, ctx.audit, member, "crew.open", crew.id, **audit_detail)
+    return crew, url
+
+
 async def open_crew(request: web.Request) -> web.Response:
     crew, _access, _ = await load_crew(request, need="open")
     ctx = ctx_of(request)
@@ -465,24 +492,7 @@ async def open_crew(request: web.Request) -> web.Response:
     body = await read_body(request, OPEN_CREW_BODY)
     embed = embed_grant(ctx, body)
     path = component_path(embed.components[0]) if embed else open_path(body.get("path"))
-    if crew.desired != DESIRED_RUNNING:
-        crew = await set_desired(ctx, crew, DESIRED_RUNNING, member.id)
-    ticket = await call(
-        ctx, ctx.store.create_ticket, member.id, crew.id, path, TICKET_TTL_SECONDS, embed
-    )
-    url = f"{ctx.config.crew_url(crew.endpoint_id)}/_kiro/relay/redeem?ticket={quote(ticket)}"
-    if embed is None:
-        await call(ctx, ctx.audit, member, "crew.open", crew.id)
-    else:
-        await call(
-            ctx,
-            ctx.audit,
-            member,
-            "crew.open",
-            crew.id,
-            embed_origin=embed.origin,
-            components=list(embed.components),
-        )
+    crew, url = await mint_open(ctx, member, crew, path, embed)
     return json_ok(
         {
             "url": url,

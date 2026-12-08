@@ -521,6 +521,45 @@ next sign-in, as before.
 `test/test_private_crews_relay_e2e.py` runs the shipped relay client, renewing its
 lease against `/cps`, through this server to a Crew web server.
 
+### The Crew switcher inside a Crew (`relay.viewer_crews`)
+
+A person inside a hosted Crew sees which Crew they are in and can move to their
+other Crews on the same server without the portal. The Crew's dashboard asks the
+relay, never the Crew, on two paths under the relay's reserved prefix, so the viewer
+leg answers them itself and the Crew's relay client refuses them as it refuses all of
+`/_kiro/relay/` (`relay_client.protocol._check_path`): a Crew can neither be sent
+nor answer them.
+
+| Path | Answer |
+|---|---|
+| `GET /_kiro/relay/crews` | `{server: {name, portalUrl}, current, crews}`: `server.name` is the branded `product_name`; `portalUrl` the portal's `/crews` page (`null` with `hosted_ui` off). Each row is `{id, name, kind, role, state, connected, current}`, `role` `owner` or `teammate`, plus `ownerName` (a name, never an email) on a Crew the viewer does not own. The rows are the Crews the viewer may open now (`Store.can_open`: their own, and team Crews shared with them or a group of theirs); `current` is the Crew on screen. `Cache-Control: no-store`. |
+| `POST /_kiro/relay/open` | form body `crew=<crew id>` (`application/x-www-form-urlencoded`, at most 256 bytes): re-checks that the viewer may open that Crew (one 404 page for a Crew that does not exist and one they may not open), starts it when it is stopped, and answers `303` to its one-time link, the same `redeem` URL the portal's `open` mints (`api_crews.mint_open`, audited `crew.open` with `from_crew`). `Referrer-Policy: no-referrer`. |
+
+Both are answered only for a browser **viewer session** (the `__Host-pcs_crew`
+cookie, `pcs_crew` on a loopback `http` dev server). A request carrying
+`Kiro-Relay-Authorization` is 403 `viewer_session_required`, and an embedded
+session is 403 `embedded_session`: the console it is framed in decides what its
+frame shows. A read whose `Origin` is not this Crew's own, or whose
+`Sec-Fetch-Site` is not `same-origin` (or `none`), is 403 `origin_refused`; the open
+must carry this Crew's own `Origin`, as every cookie-borne write through the viewer
+leg must.
+
+**What the Crew holds.** The person's portal session cookie is host-only on the
+portal's host, and API tokens never reach a browser, so neither reaches a Crew's
+page. The open's ticket is a bearer credential, so it never crosses as data a page
+can read: the dashboard submits a plain form at the top level and the browser
+follows the redirect into the other Crew's origin. Code on a Crew's own origin can
+read the list (names, kinds, states, owners' names of Crews the person may open)
+and can make the browser open one of them, exactly as the person could; it cannot
+obtain a ticket, a session or a token for any other Crew.
+
+The dashboard reads the list only on a Crew that knows it is hosted (`hosted` on
+`GET /api/acp-backends`), and draws it with the Crew switcher's own parts
+([shared-crew](shared-crew.md#team-crews-in-the-crew-switcher), "Inside a hosted
+Crew"). `test_private_crews_relay_viewer_crews.py` pins the list's access filter,
+the refusals, the open's re-check, redirect and audit, and that neither path
+reaches a connected Crew.
+
 ## 4. Sandboxes
 
 ### Profiles
@@ -1312,7 +1351,9 @@ Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 * Every API write checks `Origin` against `public_url` and the CSRF header (the
   SAML ACS is the one deliberate cross-site POST; see § 5); the
   viewer leg admits only `GET`/`HEAD`/`OPTIONS` without an `Origin` matching the
-  Crew's own host.
+  Crew's own host. The relay's Crew switcher hands a page on a Crew's origin no
+  ticket, session or token for another Crew: its open is a top-level redirect
+  (section 3, "The Crew switcher inside a Crew").
 * Every decision that changes access (sign-in, share, role, status, token, runner,
   Crew lifecycle) is an audit row with the acting member.
 * The server stores no model credential of its own. A profile's and a service

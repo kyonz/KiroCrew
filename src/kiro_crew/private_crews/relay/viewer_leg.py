@@ -25,7 +25,8 @@ request is forwarded as protocol frames naming the person (``user``, and
 contract's display grammar) with a fresh access token the Crew verifies against this server's key set. The relay's
 own cookie, ``Kiro-Relay-Authorization``, hop-by-hop headers, forwarding headers and
 every client-sent ``x-kiro-*`` header are dropped; ``/_kiro/relay/`` is the relay's
-and never reaches a Crew. A Crew's ``Set-Cookie`` naming the relay's cookie, or
+and never reaches a Crew: besides ``redeem`` it answers the Crew switcher's
+``crews`` and ``open`` itself (:mod:`~kiro_crew.private_crews.relay.viewer_crews`). A Crew's ``Set-Cookie`` naming the relay's cookie, or
 carrying a ``Domain`` (which would reach sibling Crews), is dropped.
 
 **Embedded.** A ticket ``open`` minted with an embed grant (a console origin the
@@ -531,6 +532,10 @@ async def serve_crew_host(
     if _is_reserved(path) or _is_reserved(request.path):
         if request.path == REDEEM_PATH:
             return await redeem(request, ctx, endpoint_id)
+        from kiro_crew.private_crews.relay import viewer_crews
+
+        if request.path in viewer_crews.PATHS:
+            return await viewer_crews.serve(request, ctx, endpoint_id)
         return _json_error(404, "not_found", "Not found.")
     if request.method != request.method.upper() or not _METHOD_RE.match(request.method):
         return _json_error(405, "method_not_allowed", "The method is not allowed.")

@@ -1,0 +1,185 @@
+"""The relay's own Crew switcher: a viewer's other Crews, from inside a Crew.
+
+Two paths on every Crew host, under the relay's reserved prefix, so the viewer leg
+answers them itself and never relays them (the Crew's relay client refuses that
+prefix too, so a Crew can neither receive nor answer them):
+
+* ``GET /_kiro/relay/crews`` lists the Crews the viewer may open on this server:
+  their own and the team Crews shared with them, each with its state, plus the
+  server's name, the portal's Crews page and which of them is the one on screen,
+  with the viewer's role in it (``owner`` or ``teammate``). The dashboard reads it
+  to say where the person is and to fill its Crew switcher.
+* ``POST /_kiro/relay/open`` (a form field ``crew``) opens one of them: it checks
+  access again, starts a stopped Crew, mints the one-time link the portal's
+  ``open`` mints and answers ``303`` to it. The browser follows it at the top
+  level, so the link (a bearer ticket) is never readable by a page on the Crew's
+  origin: a Crew's own code could only make the browser open a Crew the person
+  may open anyway.
+
+Both are answered for a **viewer session** alone, from the cookie the relay set
+(``viewer_leg.authenticate``): the Crew is never handed the person's portal
+session, an API token or a ticket. A machine viewer's bearer and an embedded
+session are refused (the embedding console decides what its frame shows). A read
+whose ``Origin`` is another site is refused; the open needs this Crew's own
+``Origin`` and a form body, as every other cookie-borne write does.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional, Union
+from urllib.parse import parse_qs
+
+from aiohttp import web
+
+from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_crews import mint_open
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.relay.viewer_leg import (
+    MACHINE_AUTH_HEADER,
+    _json_error,
+    _page,
+    authenticate,
+    crew_origin,
+)
+from kiro_crew.private_crews.store import Crew, Member
+from kiro_crew.relay_client.protocol import RESERVED_PATH_PREFIX
+
+CREWS_PATH = RESERVED_PATH_PREFIX + "crews"
+OPEN_PATH = RESERVED_PATH_PREFIX + "open"
+PATHS = frozenset({CREWS_PATH, OPEN_PATH})
+#: The open form's whole body: one crew id and its name.
+OPEN_BODY_MAX_BYTES = 256
+ROLE_OWNER = "owner"
+ROLE_TEAMMATE = "teammate"
+_FORM_TYPE = "application/x-www-form-urlencoded"
+#: ``Sec-Fetch-Site`` values a request from the Crew's own page carries.
+_OWN_SITE = frozenset({"same-origin", "none"})
+
+
+def _foreign(request: web.Request, ctx: ServerContext, crew: Crew, *, write: bool) -> bool:
+    """Whether the request came from a page that is not this Crew's own."""
+    site = request.headers.get("Sec-Fetch-Site")
+    if site is not None and site.lower() not in _OWN_SITE:
+        return True
+    origin = request.headers.get("Origin")
+    if origin is None:
+        # A browser sends Origin on every POST; a read without one is same-origin.
+        return write
+    return origin.lower() != crew_origin(ctx.config, crew.endpoint_id).lower()
+
+
+def _crews(ctx: ServerContext, member: Member, current: Crew) -> list[tuple[Crew, str]]:
+    """The Crews *member* may open now, the one on screen always among them, each
+    with its owner's name."""
+    crews = [crew for crew in ctx.store.crews_visible_to(member) if ctx.store.can_open(member, crew)]
+    if all(crew.id != current.id for crew in crews):
+        crews.insert(0, current)
+    named = []
+    for crew in crews:
+        owner = member if crew.owner_id == member.id else ctx.store.member(crew.owner_id)
+        named.append((crew, owner.name if owner is not None else ""))
+    return named
+
+
+def _row(member: Member, crew: Crew, owner_name: str, current: Crew, connected: bool) -> dict[str, Any]:
+    mine = crew.owner_id == member.id
+    row: dict[str, Any] = {
+        "id": crew.id,
+        "name": crew.name,
+        "kind": crew.kind,
+        "role": ROLE_OWNER if mine else ROLE_TEAMMATE,
+        "state": crew.state,
+        "connected": connected,
+        "current": crew.id == current.id,
+    }
+    if not mine:
+        # A name only, as the portal's share list shows it: never an email.
+        row["ownerName"] = owner_name[:128]
+    return row
+
+
+async def _list(ctx: ServerContext, member: Member, crew: Crew) -> web.Response:
+    named = await ctx.store.call(_crews, ctx, member, crew)
+    hub = ctx.hub
+    rows = [
+        _row(member, c, owner, crew, hub is not None and hub.is_connected(c.endpoint_id))
+        for c, owner in named
+    ]
+    config = ctx.config
+    body = {
+        "server": {
+            "name": config.branding.product_name,
+            # The portal's Crews page, where every Crew is listed and made; none
+            # when the server serves no page of its own (``hosted_ui`` off).
+            "portalUrl": config.public_url + "/crews" if config.hosted_ui else None,
+        },
+        "current": next(row for row in rows if row["current"]),
+        "crews": rows,
+    }
+    response = web.json_response(body)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _target(ctx: ServerContext, member: Member, crew_id: str) -> Optional[Crew]:
+    crew = ctx.store.crew(crew_id) if ids.CREW_ID_RE.fullmatch(crew_id) else None
+    if crew is None or not member.is_active or not ctx.store.can_open(member, crew):
+        return None
+    return crew
+
+
+async def _read_crew_field(request: web.Request) -> Optional[str]:
+    if request.content_type != _FORM_TYPE:
+        return None
+    raw = await request.content.read(OPEN_BODY_MAX_BYTES + 1)
+    if len(raw) > OPEN_BODY_MAX_BYTES:
+        return None
+    try:
+        fields = parse_qs(raw.decode("ascii"), strict_parsing=False)
+    except UnicodeDecodeError:
+        return None
+    values = fields.get("crew", [])
+    return values[0] if len(values) == 1 else None
+
+
+async def _open(
+    request: web.Request, ctx: ServerContext, member: Member, crew: Crew
+) -> web.StreamResponse:
+    crew_id = await _read_crew_field(request)
+    if crew_id is None:
+        return _json_error(400, "invalid_request", "Name one Crew in the form field crew.")
+    target = await ctx.store.call(_target, ctx, member, crew_id)
+    if target is None:
+        # One answer for a Crew that does not exist and one the viewer may not
+        # open, so the switcher confirms no id it did not list.
+        return _page(ctx, 404, "Crew not available", "You can't open that Crew from here.")
+    _, url = await mint_open(ctx, member, target, "/", from_crew=crew.id)
+    response = web.Response(status=303, headers={"Location": url})
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+async def serve(
+    request: web.Request, ctx: ServerContext, endpoint_id: str
+) -> Union[web.StreamResponse, web.Response]:
+    """Answer one of :data:`PATHS` for the viewer session the request carries."""
+    write = request.path == OPEN_PATH
+    if request.method not in (("POST",) if write else ("GET", "HEAD")):
+        return _json_error(405, "method_not_allowed", "The method is not allowed.")
+    if MACHINE_AUTH_HEADER in request.headers:
+        return _json_error(
+            403, "viewer_session_required", "Only a person's browser session can switch Crews."
+        )
+    viewer = await authenticate(request, ctx, endpoint_id)
+    if isinstance(viewer, web.Response):
+        return viewer
+    if viewer.embed is not None:
+        return _json_error(
+            403, "embedded_session", "An embedded Crew is switched by the console it is in."
+        )
+    if _foreign(request, ctx, viewer.crew, write=write):
+        return _json_error(403, "origin_refused", "The request's origin is not this Crew.")
+    if write:
+        return await _open(request, ctx, viewer.member, viewer.crew)
+    return await _list(ctx, viewer.member, viewer.crew)
