@@ -91,6 +91,9 @@ def _wire_tunnel_shutdown(app: web.Application, state: DashboardState) -> None:
         from kiro_crew.remote_control.guard import uninstall as _uninstall_guard
 
         await _stop_bounded(_uninstall_guard, "Remote Control guard stop")
+        from kiro_crew import hosted_credentials
+
+        await _stop_bounded(hosted_credentials.stop, "Credential report stop")
         mgr = getattr(state, "tunnel_manager", None)
         if mgr is not None:
             await _stop_bounded(mgr.stop, "Tunnel stop")
@@ -124,7 +127,7 @@ async def _start_aea_tunnel(
 
         # A hosted Crew tells its server which of its owner's credentials it holds
         # (labels only), for the warning shown when the owner shares it.
-        hosted_credentials.start(app)
+        hosted_credentials.start()
 
     # An LTS build ignores the local switch (RFC D3); a tunnel the edition's
     # own provider enables below is not a local source.

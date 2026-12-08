@@ -1,9 +1,9 @@
 """A hosted Crew owner's limited Claude Code login (``limited_token``).
 
-The declaration names it, a hosted Crew offers it to its owner on personal and
-team Crews but never on a service account's, the token is kept write-only in the
-Crew's vault, handed to the harness at spawn, and a team Crew never starts the
-harness on a stored full login. The mint command is driven on a pseudo-terminal;
+The declaration names it, a hosted Crew offers it to its owner unless it runs on
+a service account, the owner confirms that teammates' agents on a shared Crew
+can use it, and the token is kept write-only in the Crew's vault and handed to
+the harness at spawn. The mint command is driven on a pseudo-terminal;
 here a fake command stands in for ``claude setup-token``.
 """
 
@@ -82,9 +82,8 @@ def test_a_limited_login_needs_its_declaration_and_back() -> None:
 # -- who is offered it --------------------------------------------------------------
 
 
-def test_the_owner_is_offered_it_on_personal_and_team_crews_but_not_a_service_account() -> None:
+def test_the_owner_is_offered_it_unless_the_crew_runs_on_a_service_account() -> None:
     assert hosted_limited_token.offered(ACP_BACKEND_CLAUDE, _host()) == SIGN_IN
-    assert hosted_limited_token.offered(ACP_BACKEND_CLAUDE, _host(kind="personal")) == SIGN_IN
     service = _host(run_as="service:eng-bot", anthropic=True)
     assert hosted_limited_token.offered(ACP_BACKEND_CLAUDE, service) is None
     assert hosted_limited_token.offered(ACP_BACKEND_CLAUDE, None) is None
@@ -126,45 +125,13 @@ def test_no_token_is_handed_out_on_a_service_account_crew(monkeypatch, vault) ->
     assert env == {}
 
 
-def test_a_team_crew_never_starts_claude_code_on_a_stored_full_login(monkeypatch, vault) -> None:
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
-        monkeypatch.delenv(name, raising=False)
-    _hosted_env(monkeypatch)
-    refusal = hosted_limited_token.spawn_refusal(ACP_BACKEND_CLAUDE, {})
-    assert refusal == hosted_limited_token.TEAM_SPAWN_REFUSAL
-    # A credential the Crew hands it lets it start: Claude Code puts each ahead of /login.
-    assert (
-        hosted_limited_token.spawn_refusal(ACP_BACKEND_CLAUDE, {"ANTHROPIC_API_KEY": "k"}) is None
-    )
-    hosted_limited_token.store(SIGN_IN, FAKE_TOKEN)
-    assert hosted_limited_token.spawn_refusal(ACP_BACKEND_CLAUDE, {}) is None
-
-
-def test_a_personal_crew_may_still_use_its_terminal_login(monkeypatch, vault) -> None:
-    _hosted_env(monkeypatch, kind="personal")
-    assert hosted_limited_token.spawn_refusal(ACP_BACKEND_CLAUDE, {}) is None
-
-
-def test_a_service_account_team_crew_starts_on_its_key(monkeypatch, vault) -> None:
-    _hosted_env(monkeypatch, run_as="service:eng-bot", anthropic=True)
-    assert hosted_limited_token.spawn_refusal(ACP_BACKEND_CLAUDE, {}) is None
-
-
-def test_a_crew_that_is_not_hosted_is_not_asked(monkeypatch, vault) -> None:
-    monkeypatch.delenv(hosted_sign_in.ENV_SERVER_URL, raising=False)
-    assert hosted_limited_token.spawn_refusal(ACP_BACKEND_CLAUDE, {}) is None
-
-
-@pytest.mark.asyncio
-async def test_the_claude_launch_refuses_an_unsigned_team_crew(monkeypatch, vault) -> None:
+def test_claude_code_starts_on_its_own_login_on_a_hosted_crew() -> None:
+    # The owner's full login (Terminal /login) is theirs to use on any Crew they
+    # own, so nothing refuses a spawn that the Crew hands no credential.
     from kiro_crew.acp.harness import claude
-    from kiro_crew.acp.transport_errors import AcpError
 
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
-        monkeypatch.delenv(name, raising=False)
-    _hosted_env(monkeypatch)
-    with pytest.raises(AcpError, match="limited login"):
-        await claude._refuse_unsigned_team_crew(ACP_BACKEND_CLAUDE, {})
+    assert not hasattr(claude, "_refuse_unsigned_team_crew")
+    assert not hasattr(hosted_limited_token, "spawn_refusal")
 
 
 # -- reading the mint command's screen ------------------------------------------------
@@ -259,27 +226,27 @@ async def _call(handler, request) -> tuple[int, dict]:
 
 
 @pytest.mark.asyncio
-async def test_the_team_crew_owner_signs_in_through_the_card(
+async def test_the_crew_owner_signs_in_through_the_card(
     monkeypatch, vault, fake_command
 ) -> None:
     _hosted_env(monkeypatch)
-    status, body = await _call(routes.api_limited_login_start, _request(OWNER, body={}))
-    assert (status, body["code"]) == (400, routes.CODE_TEAM_UNCONFIRMED)
+    status, body = await _call(routes.api_limited_login_start, _request(OWNER, owner=True, body={}))
+    assert (status, body["code"]) == (400, routes.CODE_SHARED_UNCONFIRMED)
 
     status, body = await _call(
-        routes.api_limited_login_start, _request(OWNER, body={"confirm_team": True})
+        routes.api_limited_login_start, _request(OWNER, owner=True, body={"confirm_shared": True})
     )
     assert status == 200 and body["url"] == "https://claude.ai/oauth/authorize?state=fake"
-    _, seen = await _call(routes.api_limited_login_status, _request(OWNER))
+    _, seen = await _call(routes.api_limited_login_status, _request(OWNER, owner=True))
     assert seen["flow"] == {"state": "awaiting_code", "url": body["url"]}
-    assert seen["team"] and seen["may_sign_in"] and not seen["stored"]
+    assert "team" not in seen and seen["may_sign_in"] and not seen["stored"]
 
     status, body = await _call(
-        routes.api_limited_login_code, _request(OWNER, body={"code": "good#state"})
+        routes.api_limited_login_code, _request(OWNER, owner=True, body={"code": "good#state"})
     )
     assert (status, body) == (200, {"ok": True, "stored": True})
     assert vault.get(SIGN_IN.vault_name).reveal() == FAKE_TOKEN
-    _, seen = await _call(routes.api_limited_login_status, _request(OWNER))
+    _, seen = await _call(routes.api_limited_login_status, _request(OWNER, owner=True))
     assert seen["stored"] and "flow" not in seen and FAKE_TOKEN not in json.dumps(seen)
 
 
@@ -287,9 +254,12 @@ async def test_the_team_crew_owner_signs_in_through_the_card(
 async def test_a_refused_code_is_reported_in_its_own_words(
     monkeypatch, vault, fake_command
 ) -> None:
-    _hosted_env(monkeypatch, kind="personal")
+    _hosted_env(monkeypatch)
     owner = dict(owner=True)
-    status, _ = await _call(routes.api_limited_login_start, _request(OWNER, body={}, **owner))
+    status, _ = await _call(
+        routes.api_limited_login_start,
+        _request(OWNER, body={"confirm_shared": True}, **owner),
+    )
     assert status == 200
     status, body = await _call(
         routes.api_limited_login_code, _request(OWNER, body={"code": "bad#state"}, **owner)
@@ -306,9 +276,9 @@ async def test_a_teammate_reads_the_status_and_is_refused_the_rest(monkeypatch, 
     _, seen = await _call(routes.api_limited_login_status, _request(TEAMMATE))
     assert seen["stored"] and not seen["may_sign_in"] and "flow" not in seen
     for handler, body in (
-        (routes.api_limited_login_start, {"confirm_team": True}),
+        (routes.api_limited_login_start, {"confirm_shared": True}),
         (routes.api_limited_login_code, {"code": "good#state"}),
-        (routes.api_limited_login_token, {"token": FAKE_TOKEN, "confirm_team": True}),
+        (routes.api_limited_login_token, {"token": FAKE_TOKEN, "confirm_shared": True}),
         (routes.api_limited_login_sign_out, None),
     ):
         status, out = await _call(handler, _request(TEAMMATE, body=body))
@@ -319,11 +289,11 @@ async def test_a_teammate_reads_the_status_and_is_refused_the_rest(monkeypatch, 
 @pytest.mark.asyncio
 async def test_a_service_account_crew_does_not_offer_it(monkeypatch, vault) -> None:
     _hosted_env(monkeypatch, run_as="service:eng-bot", anthropic=True)
-    _, seen = await _call(routes.api_limited_login_status, _request(OWNER))
+    _, seen = await _call(routes.api_limited_login_status, _request(OWNER, owner=True))
     assert seen == {"available": False}
     status, body = await _call(
         routes.api_limited_login_token,
-        _request(OWNER, body={"token": FAKE_TOKEN, "confirm_team": True}),
+        _request(OWNER, owner=True, body={"token": FAKE_TOKEN, "confirm_shared": True}),
     )
     assert (status, body["code"]) == (404, routes.CODE_UNAVAILABLE)
 
@@ -334,19 +304,19 @@ async def test_a_pasted_token_is_kept_write_only_and_signed_out(monkeypatch, vau
     monkeypatch.setattr(routes, "audit_request", _no_audit)
     status, body = await _call(
         routes.api_limited_login_token,
-        _request(OWNER, body={"token": "sk-ant-api03-full-key", "confirm_team": True}),
+        _request(OWNER, owner=True, body={"token": "sk-ant-api03-full-key", "confirm_shared": True}),
     )
     assert (status, body["code"]) == (400, routes.CODE_INVALID_TOKEN)
     status, body = await _call(
-        routes.api_limited_login_token, _request(OWNER, body={"token": FAKE_TOKEN})
+        routes.api_limited_login_token, _request(OWNER, owner=True, body={"token": FAKE_TOKEN})
     )
-    assert (status, body["code"]) == (400, routes.CODE_TEAM_UNCONFIRMED)
+    assert (status, body["code"]) == (400, routes.CODE_SHARED_UNCONFIRMED)
     status, body = await _call(
         routes.api_limited_login_token,
-        _request(OWNER, body={"token": f" {FAKE_TOKEN}\n", "confirm_team": True}),
+        _request(OWNER, owner=True, body={"token": f" {FAKE_TOKEN}\n", "confirm_shared": True}),
     )
     assert (status, body) == (200, {"ok": True, "stored": True})
     assert FAKE_TOKEN not in json.dumps(body)
-    status, body = await _call(routes.api_limited_login_sign_out, _request(OWNER))
+    status, body = await _call(routes.api_limited_login_sign_out, _request(OWNER, owner=True))
     assert (status, body) == (200, {"ok": True, "stored": False})
     assert SIGN_IN.vault_name not in vault.list_names()

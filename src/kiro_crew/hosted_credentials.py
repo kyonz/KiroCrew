@@ -263,29 +263,42 @@ class CredentialReporter:
             await self._sleep(CHECK_SECONDS)
 
 
-def start(
-    app: Any, environ: Optional[Mapping[str, str]] = None
-) -> Optional["asyncio.Task[None]"]:
-    """Start reporting on a Crew a Private Shared Crews server launched; ``None`` elsewhere."""
+#: The one reporter this gateway runs, started by :func:`start` and ended by :func:`stop`.
+_task: Optional["asyncio.Task[None]"] = None
+
+
+def start(environ: Optional[Mapping[str, str]] = None) -> Optional["asyncio.Task[None]"]:
+    """Start reporting on a Crew a Private Shared Crews server launched; ``None`` elsewhere.
+
+    Runs inside the event loop, after the dashboard app's signal lists are frozen,
+    so the gateway's tunnel shutdown ends it through :func:`stop`.
+    """
+    global _task
     from kiro_crew.hosted_sign_in import hosting
 
     host = hosting(environ)
-    if host is None:
+    if host is None or (_task is not None and not _task.done()):
         return None
     reporter = CredentialReporter(host.server_url)
-    task = asyncio.get_running_loop().create_task(
+    _task = asyncio.get_running_loop().create_task(
         reporter.run(), name="hosted-credential-report"
     )
+    return _task
 
-    async def _stop(_app: Any) -> None:
-        task.cancel()
-        try:
-            await task
-        except (asyncio.CancelledError, Exception):  # noqa: BLE001
-            pass
 
-    app.on_cleanup.append(_stop)
-    return task
+async def stop() -> None:
+    """End the reporter :func:`start` began, if any."""
+    global _task
+    task, _task = _task, None
+    if task is None:
+        return
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except Exception:  # noqa: BLE001 - a reporter that failed has nothing left to stop
+        logger.debug("the credential reporter ended with an error", exc_info=True)
 
 
 __all__ = [
@@ -297,4 +310,5 @@ __all__ = [
     "inventory",
     "is_label",
     "start",
+    "stop",
 ]

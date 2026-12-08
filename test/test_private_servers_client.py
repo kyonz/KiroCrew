@@ -132,10 +132,10 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
     ctx.store.close()
 
 
-def _team_crew(env: Env, owner_email: str, name: str, share_with: str = "") -> Any:
+def _crew(env: Env, owner_email: str, name: str, share_with: str = "") -> Any:
     owner = env.ctx.store.members_by_email(owner_email)[0]
     crew = env.ctx.store.create_crew(
-        name=name, kind="team", owner_id=owner.id, profile_id="std", max_per_owner=10
+        name=name, owner_id=owner.id, profile_id="std", max_per_owner=10
     )
     if share_with:
         member = env.ctx.store.members_by_email(share_with)[0]
@@ -389,9 +389,9 @@ async def test_without_a_loopback_page_the_person_pastes_a_code(env: Env) -> Non
 async def test_crews_lists_owned_and_shared_crews_with_the_server_name(env: Env) -> None:
     ada = await env.person()
     await env.person("bob@corp.example")
-    mine = _team_crew(env, "ada@corp.example", "Ada's crew")
-    shared = _team_crew(env, "bob@corp.example", "Bob's team", share_with="ada@corp.example")
-    _team_crew(env, "bob@corp.example", "Not shared")
+    mine = _crew(env, "ada@corp.example", "Ada's crew")
+    shared = _crew(env, "bob@corp.example", "Bob's team", share_with="ada@corp.example")
+    _crew(env, "bob@corp.example", "Not shared")
     env.ctx.hub.connected.add(mine.endpoint_id)
     server = await env.connect(ada)
     status, answer = await env.call("GET", "/api/private-servers/crews")
@@ -406,6 +406,9 @@ async def test_crews_lists_owned_and_shared_crews_with_the_server_name(env: Env)
     assert set(crews) == {"Ada's crew", "Bob's team"}
     assert crews["Ada's crew"]["access"] == "owner" and crews["Ada's crew"]["connected"] is True
     assert crews["Bob's team"]["access"] == "teammate"
+    # Shared or not is all a row says about a Crew: there is no kind.
+    assert "kind" not in crews["Ada's crew"]
+    assert crews["Ada's crew"]["shared"] is False and crews["Bob's team"]["shared"] is True
     assert crews["Bob's team"]["ownerName"] == "Bob"
     assert crews["Bob's team"]["endpointId"] == shared.endpoint_id
 
@@ -413,7 +416,7 @@ async def test_crews_lists_owned_and_shared_crews_with_the_server_name(env: Env)
 @pytest.mark.asyncio
 async def test_open_answers_the_servers_one_time_link(env: Env) -> None:
     await env.person()
-    crew = _team_crew(env, "ada@corp.example", "Ada's crew")
+    crew = _crew(env, "ada@corp.example", "Ada's crew")
     server = await env.connect()
     status, answer = await env.call(
         "POST", f"/api/private-servers/{server['id']}/open", {"crewId": crew.id}
@@ -428,7 +431,7 @@ async def test_open_answers_the_servers_one_time_link(env: Env) -> None:
 async def test_open_refuses_a_crew_the_person_cannot_open(env: Env) -> None:
     await env.person()
     await env.person("bob@corp.example")
-    other = _team_crew(env, "bob@corp.example", "Bob's private team")
+    other = _crew(env, "bob@corp.example", "Bob's private team")
     server = await env.connect()
     status, answer = await env.call(
         "POST", f"/api/private-servers/{server['id']}/open", {"crewId": other.id}
@@ -591,7 +594,7 @@ async def test_a_local_browser_opens_an_https_crew_through_the_relay_viewer(
     from kiro_crew.relay_viewer import browser_origin, cps
 
     await env.person()
-    crew = _team_crew(env, "ada@corp.example", "Ada's crew")
+    crew = _crew(env, "ada@corp.example", "Ada's crew")
     server = await env.connect()
     crew_url = f"https://{crew.endpoint_id}.crews.example.com"
     minted: list[tuple[str, str]] = []

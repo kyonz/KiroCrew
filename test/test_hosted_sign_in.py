@@ -7,8 +7,9 @@ A Crew a Private Shared Crews server hosts is reached only through the relay, so
   (``hosted_sign_in.remote_sign_in``);
 * the Kiro sign-in card always runs the device flow for a relayed browser and never
   the loopback one;
-* only the Crew's owner signs in, and nobody signs in to Kiro on a Crew that runs
-  on the server's service account;
+* only the Crew's owner signs in (the relay ingress binds the launch's owner as
+  owner on the launching server's connection), and nobody signs in to Kiro on a
+  Crew that runs on the server's service account;
 * a harness key typed into its card reaches the vault through the relay;
 * picking a harness the Crew cannot sign in is refused, with a code.
 """
@@ -63,12 +64,9 @@ TERMINAL_HARNESSES = (
 )
 
 
-def _env(
-    kind: str = "team", run_as: str = f"owner:{OWNER}", key: bool = False, anthropic: bool = False
-) -> dict:
+def _env(run_as: str = f"owner:{OWNER}", key: bool = False, anthropic: bool = False) -> dict:
     env = {
         hosted_sign_in.ENV_SERVER_URL: SERVER,
-        hosted_sign_in.ENV_KIND: kind,
         hosted_sign_in.ENV_RUN_AS: run_as,
         hosted_sign_in.ENV_OWNER: OWNER,
     }
@@ -146,65 +144,54 @@ def test_kas_on_a_service_account_needs_the_server_key() -> None:
     assert row["supported"] and row["methods"] == ["server_key"]
 
 
-def test_kiro_cli_runs_on_the_server_key_or_the_personal_terminal() -> None:
-    team = _host()
-    assert hosted_sign_in.remote_sign_in(ACP_BACKEND_KIRO, team, terminal_on=True)["reason"] == (
-        hosted_sign_in.REASON_NEEDS_SERVICE_ACCOUNT
-    )
+def test_kiro_cli_runs_on_the_server_key_or_the_terminal() -> None:
     keyed = hosted_sign_in.remote_sign_in(ACP_BACKEND_KIRO, _host(key=True), terminal_on=False)
     assert keyed["methods"] == ["server_key"]
-    personal = hosted_sign_in.remote_sign_in(
-        ACP_BACKEND_KIRO, _host(kind="personal"), terminal_on=True
-    )
-    assert personal["methods"] == ["terminal"]
+    terminal = hosted_sign_in.remote_sign_in(ACP_BACKEND_KIRO, _host(), terminal_on=True)
+    assert terminal["methods"] == ["terminal"]
+    # With neither, the owner is pointed at the Terminal they can turn on.
+    off = hosted_sign_in.remote_sign_in(ACP_BACKEND_KIRO, _host(), terminal_on=False)
+    assert off["reason"] == hosted_sign_in.REASON_NO_TERMINAL
 
 
 @pytest.mark.parametrize("backend", (ACP_BACKEND_STRANDS, ACP_BACKEND_DEEPSEEK))
 def test_a_harness_key_card_works_on_every_hosted_crew(backend: str) -> None:
-    for host in (_host(), _host(kind="personal"), _host(run_as="service:eng-bot")):
+    for host in (_host(), _host(key=True), _host(run_as="service:eng-bot")):
         row = hosted_sign_in.remote_sign_in(backend, host, terminal_on=False)
         assert row["methods"] == ["harness_key"]
 
 
 @pytest.mark.parametrize("backend", TERMINAL_HARNESSES)
-def test_a_terminal_sign_in_needs_a_personal_crew_with_the_terminal_on(backend: str) -> None:
-    personal = _host(kind="personal")
-    assert hosted_sign_in.remote_sign_in(backend, personal, terminal_on=True)["supported"]
-    off = hosted_sign_in.remote_sign_in(backend, personal, terminal_on=False)
+def test_a_terminal_sign_in_needs_the_terminal_on(backend: str) -> None:
+    for host in (_host(), _host(run_as="service:eng-bot")):
+        row = hosted_sign_in.remote_sign_in(backend, host, terminal_on=True)
+        assert row["supported"] and row["methods"] == ["terminal"]
+    off = hosted_sign_in.remote_sign_in(backend, _host(), terminal_on=False)
     assert off == {
         "supported": False,
         "methods": [],
         "reason": hosted_sign_in.REASON_NO_TERMINAL,
         "server_credential": "",
     }
-    team = hosted_sign_in.remote_sign_in(backend, _host(), terminal_on=True)
-    assert team["reason"] == hosted_sign_in.REASON_NO_TERMINAL
     # A key some other harness reads signs this one in nowhere.
     keyed = _host(run_as="service:eng-bot", key=True, anthropic=True)
-    assert not hosted_sign_in.remote_sign_in(backend, keyed, terminal_on=True)["supported"]
+    assert not hosted_sign_in.remote_sign_in(backend, keyed, terminal_on=False)["supported"]
 
 
-# -- Claude Code on each kind of hosted Crew -----------------------------------------
+# -- Claude Code on each way a hosted Crew runs ---------------------------------------
 
 
-def test_claude_code_on_a_personal_crew_takes_a_limited_login_or_the_terminal() -> None:
-    personal = _host(kind="personal")
-    on = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, personal, terminal_on=True)
-    assert on["supported"] and on["methods"] == ["limited_token", "terminal"]
-    off = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, personal, terminal_on=False)
-    assert off["supported"] and off["methods"] == ["limited_token"]
-    assert off["server_credential"] == ANTHROPIC_API_KEY_ENV
-
-
-def test_claude_code_on_an_owner_run_team_crew_takes_only_the_limited_login() -> None:
-    # The owner's full login is never offered on a team Crew: no Terminal, no key.
-    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, _host(), terminal_on=True)
-    assert row == {
+def test_claude_code_on_an_owner_run_crew_takes_a_limited_login_or_the_terminal() -> None:
+    # Shared or not: the owner's full login through the Terminal is offered too.
+    on = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, _host(), terminal_on=True)
+    assert on == {
         "supported": True,
-        "methods": ["limited_token"],
+        "methods": ["limited_token", "terminal"],
         "reason": "",
         "server_credential": ANTHROPIC_API_KEY_ENV,
     }
+    off = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, _host(), terminal_on=False)
+    assert off["supported"] and off["methods"] == ["limited_token"]
     assert hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, _host(), terminal_on=True) is None
 
 
@@ -216,12 +203,12 @@ def test_claude_code_on_a_service_account_crew_runs_on_its_anthropic_key() -> No
     assert hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, keyed, terminal_on=False) is None
     # A Kiro key alone is not Claude Code's.
     kiro_only = _host(run_as="service:eng-bot", key=True)
-    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, kiro_only, terminal_on=True)
+    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, kiro_only, terminal_on=False)
     assert row["reason"] == hosted_sign_in.REASON_SERVICE_ACCOUNT_LACKS_KEY
 
 
-def test_claude_code_on_a_personal_service_account_crew_takes_either_way_in() -> None:
-    host = _host(kind="personal", run_as="service:eng-bot", anthropic=True)
+def test_claude_code_on_a_service_account_crew_also_offers_the_terminal() -> None:
+    host = _host(run_as="service:eng-bot", anthropic=True)
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, host, terminal_on=True)
     assert row["methods"] == ["server_key", "terminal"]
 
@@ -253,7 +240,7 @@ def test_a_server_key_sign_in_needs_its_credential_variable_and_back() -> None:
 
 
 def test_antigravity_is_never_available_on_a_hosted_crew() -> None:
-    for host in (_host(), _host(kind="personal", key=True)):
+    for host in (_host(), _host(key=True)):
         row = hosted_sign_in.remote_sign_in(ACP_BACKEND_ANTIGRAVITY, host, terminal_on=True)
         assert row["reason"] == hosted_sign_in.REASON_LOCAL_BROWSER_ONLY
     refusal = hosted_sign_in.selection_refusal(ACP_BACKEND_ANTIGRAVITY, _host(), terminal_on=True)
@@ -328,9 +315,9 @@ def _relayed(user_id: str, *, owner: bool = False, body: Any = None) -> _Request
     return request
 
 
-def test_the_team_crew_owner_may_sign_in_and_a_teammate_may_not(monkeypatch) -> None:
+def test_the_crew_owner_may_sign_in_and_a_teammate_may_not(monkeypatch) -> None:
     _hosted_env(monkeypatch)
-    assert hosted_sign_in.sign_in_refusal(_relayed(OWNER), kiro_identity=True) is None
+    assert hosted_sign_in.sign_in_refusal(_relayed(OWNER, owner=True), kiro_identity=True) is None
     refusal = hosted_sign_in.sign_in_refusal(_relayed(TEAMMATE), kiro_identity=True)
     assert refusal is not None and (refusal.status, refusal.code) == (
         403,
@@ -338,17 +325,32 @@ def test_the_team_crew_owner_may_sign_in_and_a_teammate_may_not(monkeypatch) -> 
     )
 
 
-def test_the_personal_crew_owner_may_sign_in(monkeypatch) -> None:
-    _hosted_env(monkeypatch, kind="personal")
-    assert hosted_sign_in.sign_in_refusal(_relayed(OWNER, owner=True)) is None
+def test_the_binding_not_the_id_decides_who_owns_the_crew(monkeypatch) -> None:
+    # The owner's id bound as a teammate (a Kiro relay connection) signs nothing in:
+    # only the ingress decides who the owner is.
+    _hosted_env(monkeypatch)
+    refusal = hosted_sign_in.sign_in_refusal(_relayed(OWNER), kiro_identity=True)
+    assert refusal is not None and refusal.code == hosted_sign_in.CODE_OWNER_ONLY
+
+
+def test_the_owner_is_bound_only_on_the_launching_servers_connection(monkeypatch) -> None:
+    env = _env()
+    assert hosted_sign_in.hosted_relay_owner(SERVER, env) == OWNER
+    assert hosted_sign_in.hosted_relay_owner("HTTPS://Crews.Example.com/", env) == OWNER
+    for issuer in ("", "https://relay.kiro.dev", "https://crews.example.com:8443", None):
+        assert hosted_sign_in.hosted_relay_owner(issuer, env) == ""  # type: ignore[arg-type]
+    assert hosted_sign_in.hosted_relay_owner(SERVER, {}) == ""
+    no_owner = dict(env)
+    no_owner[hosted_sign_in.ENV_OWNER] = "not a relay id"
+    assert hosted_sign_in.hosted_relay_owner(SERVER, no_owner) == ""
 
 
 def test_nobody_signs_in_to_kiro_on_a_service_account_crew(monkeypatch) -> None:
     _hosted_env(monkeypatch, run_as="service:eng-bot")
-    refusal = hosted_sign_in.sign_in_refusal(_relayed(OWNER), kiro_identity=True)
+    refusal = hosted_sign_in.sign_in_refusal(_relayed(OWNER, owner=True), kiro_identity=True)
     assert refusal is not None and refusal.code == hosted_sign_in.CODE_SERVER_MANAGED
     # A harness key is not a Kiro identity: its owner still stores one.
-    assert hosted_sign_in.sign_in_refusal(_relayed(OWNER)) is None
+    assert hosted_sign_in.sign_in_refusal(_relayed(OWNER, owner=True)) is None
 
 
 def test_a_crew_that_is_not_hosted_leaves_the_decision_to_the_route(monkeypatch) -> None:
@@ -400,7 +402,7 @@ async def _no_audit(*args: Any, **kwargs: Any) -> None:
 async def test_a_relayed_browser_is_told_to_use_the_device_flow(monkeypatch, stub_kas) -> None:
     from kiro_crew.dashboard.handlers.kas_login import api_kas_login_status
 
-    _hosted_env(monkeypatch, kind="personal")
+    _hosted_env(monkeypatch)
     resp = await api_kas_login_status(_relayed(OWNER, owner=True))
     assert json.loads(resp.body)["transport"] == "device"
     local = await api_kas_login_status(_Request(None))
@@ -413,7 +415,7 @@ async def test_a_relayed_loopback_begin_falls_back_to_the_device_flow(
 ) -> None:
     from kiro_crew.dashboard.handlers.kas_login import api_kas_login_begin_loopback
 
-    _hosted_env(monkeypatch, kind="personal")
+    _hosted_env(monkeypatch)
     resp = await api_kas_login_begin_loopback(
         _relayed(OWNER, owner=True, body={"provider": "github"})
     )
@@ -427,14 +429,16 @@ async def test_the_owner_starts_a_device_sign_in_through_the_relay(monkeypatch, 
     from kiro_crew.dashboard.handlers.kas_login import api_kas_login_begin_device
 
     _hosted_env(monkeypatch)
-    resp = await api_kas_login_begin_device(_relayed(OWNER, body={"provider": "builder_id"}))
+    resp = await api_kas_login_begin_device(
+        _relayed(OWNER, owner=True, body={"provider": "builder_id"})
+    )
     assert resp.status == 200
     assert json.loads(resp.body)["user_code"] == "ABCD-EFGH"
     assert stub_kas.calls == ["device"]
 
 
 @pytest.mark.asyncio
-async def test_a_teammate_cannot_sign_the_team_crew_in_or_out(monkeypatch, stub_kas) -> None:
+async def test_a_teammate_cannot_sign_the_crew_in_or_out(monkeypatch, stub_kas) -> None:
     from kiro_crew.dashboard.handlers.kas_login import (
         api_kas_login_begin_device,
         api_kas_login_logout,
@@ -484,13 +488,13 @@ async def test_the_crew_owner_stores_a_harness_key_through_the_relay(
 
     _hosted_env(monkeypatch)
     body = {"name": "DEEPSEEK_HARNESS_API_KEY", "value": "sk-test-not-real"}
-    resp = await api_harness_keys_set(_relayed(OWNER, body=body))
+    resp = await api_harness_keys_set(_relayed(OWNER, owner=True, body=body))
     assert resp.status == 200
     assert "sk-test" not in resp.text
     vault = SecretVault(str(vault_home))
     vault.set_sync("MY_OWN_KEY", "x")
     vault.set_sync("SOMETHING_ELSE", "y")
-    listed = await api_harness_keys_list(_relayed(OWNER))
+    listed = await api_harness_keys_list(_relayed(OWNER, owner=True))
     assert json.loads(listed.body) == {"names": ["DEEPSEEK_HARNESS_API_KEY", "MY_OWN_KEY"]}
 
 
@@ -511,7 +515,9 @@ async def test_only_a_harness_owned_name_is_stored(monkeypatch, vault_home, name
     from kiro_crew.dashboard.handlers.harness_keys import api_harness_keys_set
 
     _hosted_env(monkeypatch)
-    resp = await api_harness_keys_set(_relayed(OWNER, body={"name": name, "value": "v"}))
+    resp = await api_harness_keys_set(
+        _relayed(OWNER, owner=True, body={"name": name, "value": "v"})
+    )
     assert resp.status == 400
     assert json.loads(resp.body)["code"] == "invalid_harness_key_name"
 
@@ -552,9 +558,6 @@ async def test_a_hosted_crew_refuses_a_harness_nobody_can_sign_in(monkeypatch, t
     ):
         status, body = await _pick("antigravity")
         assert (status, body["code"]) == (409, hosted_sign_in.CODE_HARNESS_UNAVAILABLE)
-        # A team Crew has no Terminal over the relay, so Codex cannot sign in either.
-        status, body = await _pick("codex")
-        assert (status, body["code"]) == (409, hosted_sign_in.CODE_HARNESS_UNAVAILABLE)
         assert json.loads(cfg.read_text(encoding="utf-8")) == {}
         status, _ = await _pick("deepseek")
         assert status != 409
@@ -592,12 +595,14 @@ async def test_the_backend_rows_say_which_harnesses_a_hosted_crew_can_sign_in(
     with patch.object(handler, "_sandbox_refusal", return_value=""):
         kas = handler._row(_state(ACP_BACKEND_KAS), {ACP_BACKEND_KAS}, hosted)
         codex = handler._row(_state(ACP_BACKEND_CODEX), {ACP_BACKEND_CODEX}, hosted)
+        gravity = handler._row(_state(ACP_BACKEND_ANTIGRAVITY), {ACP_BACKEND_ANTIGRAVITY}, hosted)
         local = handler._row(_state(ACP_BACKEND_CODEX), {ACP_BACKEND_CODEX}, None)
     assert kas["remote_sign_in"]["supported"] is True
-    assert codex["remote_sign_in"] == {
+    assert codex["remote_sign_in"]["methods"] == ["terminal"]
+    assert gravity["remote_sign_in"] == {
         "supported": False,
         "methods": [],
-        "reason": hosted_sign_in.REASON_NO_TERMINAL,
+        "reason": hosted_sign_in.REASON_LOCAL_BROWSER_ONLY,
         "server_credential": "",
         "server_name": "Acme Crews",
     }
@@ -611,7 +616,6 @@ async def test_the_backend_rows_say_which_harnesses_a_hosted_crew_can_sign_in(
     resp = await handler.api_acp_backend_status(_relayed(TEAMMATE))
     assert json.loads(resp.body)["hosted"] == {
         "server_name": "Acme Crews",
-        "kind": "team",
         "service_account": False,
         "may_sign_in": False,
     }

@@ -445,8 +445,12 @@ def _crew_entry(raw: dict[str, Any]) -> Optional[dict[str, Any]]:
         return None
     owner_raw = raw.get("owner")
     owner: dict[str, Any] = owner_raw if isinstance(owner_raw, dict) else {}
-    kind = raw.get("kind") if raw.get("kind") in ("personal", "team") else "team"
     access = raw.get("access") if raw.get("access") in ("owner", "teammate", "admin") else ""
+    share_count = raw.get("share_count")
+    # Someone else's Crew reached us through a share; our own is shared once it has one.
+    shared = access == "teammate" or (
+        isinstance(share_count, int) and not isinstance(share_count, bool) and share_count > 0
+    )
     state_raw = raw.get("state")
     state = state_raw if isinstance(state_raw, str) else ""
     activity = raw.get("last_activity_at")
@@ -454,7 +458,7 @@ def _crew_entry(raw: dict[str, Any]) -> Optional[dict[str, Any]]:
         "id": crew_id,
         "endpointId": endpoint,
         "name": name,
-        "kind": kind,
+        "shared": shared,
         "access": access,
         "ownerName": str(owner.get("name") or owner.get("email") or "")[:128],
         "state": state[:32],

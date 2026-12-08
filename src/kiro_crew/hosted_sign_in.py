@@ -189,17 +189,19 @@ def remote_sign_in(backend: str, host: Hosting, *, terminal_on: bool) -> Dict[st
 def _unavailable_reason(declared: Tuple[str, ...], host: Hosting) -> str:
     """Why none of *declared* is offered on *host*, as the remedy a person can take.
 
-    A harness that signs in from a terminal is pointed at the Terminal, which the
-    owner can turn on; one that takes a delivered key at the service account that
-    would carry it.
+    On a service account the organization's key is the way in, so a harness that
+    takes one is pointed at the account that should carry it. Otherwise a harness
+    that signs in from a terminal is pointed at the Terminal, which the owner can
+    turn on, and one that takes a delivered key at the service account that would
+    carry it.
     """
     if not declared:
         return REASON_LOCAL_BROWSER_ONLY
+    if REMOTE_SIGN_IN_SERVER_KEY in declared and host.service_account:
+        return REASON_SERVICE_ACCOUNT_LACKS_KEY
     if REMOTE_SIGN_IN_TERMINAL in declared:
         return REASON_NO_TERMINAL
     if REMOTE_SIGN_IN_SERVER_KEY in declared:
-        if host.service_account:
-            return REASON_SERVICE_ACCOUNT_LACKS_KEY
         return REASON_NEEDS_SERVICE_ACCOUNT
     return REASON_SERVER_MANAGED
 
