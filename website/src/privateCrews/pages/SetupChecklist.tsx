@@ -93,7 +93,7 @@ export function SetupChecklist({ steps, celebrate, onDismiss }: { steps: Step[];
             {i18nT('privateCrews.setupSteps.progress', { done, total: steps.length })}
           </p>
         </div>
-        <IconButton aria-label={i18nT('privateCrews.common.dismiss')} onClick={onDismiss} data-testid="setup-dismiss"><X size={14} /></IconButton>
+        <IconButton aria-label={i18nT('privateCrews.common.dismiss')} onClick={onDismiss} data-testid="setup-dismiss" className="mc-touch-hit"><X size={14} /></IconButton>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-bg-hover" aria-hidden="true">
         <motion.div
@@ -103,11 +103,14 @@ export function SetupChecklist({ steps, celebrate, onDismiss }: { steps: Step[];
           transition={{ duration: 0.6, ease: 'easeOut' }}
         />
       </div>
-      <ol className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+      {/* A step's action sits beside its text where the card has room and under
+          it, on the text's edge, where it does not: beside it on a phone it left
+          the text a column a word or two wide. Gated on the card, not the screen. */}
+      <ol className="@container/steps m-0 mt-3 flex list-none flex-col gap-1 p-0">
         {steps.map((s, i) => (
           <li
             key={s.id}
-            className={`flex items-center gap-3 rounded-lg px-2 py-2 ${s === next ? 'bg-accent-subtle' : ''}`}
+            className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-lg px-2 py-2 @[30rem]/steps:grid-cols-[auto_minmax(0,1fr)_auto] ${s === next ? 'bg-accent-subtle' : ''}`}
             data-testid={`setup-step-${s.id}`}
             data-done={s.done ? 'true' : 'false'}
           >
@@ -127,7 +130,7 @@ export function SetupChecklist({ steps, celebrate, onDismiss }: { steps: Step[];
               {!s.done && <div className="text-[12.5px] text-muted">{s.hint}</div>}
             </div>
             {!s.done && (
-              <Btn primary={s === next} onClick={s.go} data-testid={`setup-go-${s.id}`} className="shrink-0">
+              <Btn primary={s === next} onClick={s.go} data-testid={`setup-go-${s.id}`} className="col-start-2 justify-self-start whitespace-nowrap @[30rem]/steps:col-start-3">
                 {s.action}
                 <ChevronRight className="lucide-inline" aria-hidden="true" />
               </Btn>

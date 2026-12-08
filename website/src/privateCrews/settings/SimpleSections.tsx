@@ -82,7 +82,9 @@ export function BrandingSection() {
           checked={doc.mascot !== false}
           onChange={v => update(d => { if (v) delete d.mascot; else d.mascot = false })}
         />
-        <BrandPreview doc={doc} />
+        {/* A row of its own, so the card's row padding insets the preview's
+            frame; drawn as the row itself, its border sat on the card's. */}
+        <div data-testid="branding-preview-row"><BrandPreview doc={doc} /></div>
       </SettingsCard>
     </SectionFrame>
   )

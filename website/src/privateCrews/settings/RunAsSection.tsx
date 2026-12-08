@@ -13,7 +13,7 @@ import { SettingsCard, SettingsField, SettingsGroupHeader, SettingsToggle } from
 import { Badge, Btn, EmptyState, IconButton } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import type { CrewKind, StoredSecret } from '../types'
-import { CardHead, ListField, SecretDocField, SectionFrame, TextField } from './fields'
+import { CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, SecretDocField, SectionFrame, TextField } from './fields'
 import { type Doc, ID_PATTERN, clone, isStored, list, obj, str, useSectionEditor } from './useSectionEditor'
 
 const KINDS: CrewKind[] = ['personal', 'team']
@@ -146,15 +146,15 @@ export function RunAsSection() {
       <SettingsCard>
         <KindToggles value={ownerKinds} onChange={k => update(d => { const o = obj(d.owner); o.kinds = k; d.owner = o })} />
       </SettingsCard>
-      <div className="flex items-end gap-3">
-        <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.accounts')} description={i18nT('privateCrews.runAsSettings.accounts_hint')} />
-        <span className="flex-1" />
-        <div className="mb-2 pr-4">
-          <Btn primary className="shrink-0 whitespace-nowrap" onClick={() => setDialog({ initial: { id: '', name: '' }, index: null })} data-testid="add-service-account">
+      <GroupHeaderRow
+        title={i18nT('privateCrews.runAsSettings.accounts')}
+        description={i18nT('privateCrews.runAsSettings.accounts_hint')}
+        action={(
+          <Btn primary onClick={() => setDialog({ initial: { id: '', name: '' }, index: null })} data-testid="add-service-account">
             <Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.runAsSettings.add')}
           </Btn>
-        </div>
-      </div>
+        )}
+      />
       {accounts.length === 0 ? (
         <EmptyState icon={<KeyRound size={26} />} title={i18nT('privateCrews.runAsSettings.empty_title')} subtitle={i18nT('privateCrews.runAsSettings.empty_body')} />
       ) : accounts.map((a, i) => {
@@ -165,7 +165,7 @@ export function RunAsSection() {
           <SettingsCard key={id || i} index={i}>
             <CardHead
               title={(
-                <span className="flex flex-wrap items-center gap-2">
+                <span className={CARD_TITLE_ROW}>
                   {str(a.name) || id}
                   {kindsOf(a.kinds).map(k => <Badge key={k} variant="muted">{i18nT(KIND_LABEL[k])}</Badge>)}
                   {list(a.groups).map(g => <Badge key={g} variant="aim">{g}</Badge>)}

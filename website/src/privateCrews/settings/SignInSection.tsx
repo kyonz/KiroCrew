@@ -14,7 +14,7 @@ import {
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK } from '../queries'
-import { CardHead, CopyUrl, ListField, NumberField, SectionFrame } from './fields'
+import { CardHead, CARD_TITLE_ROW, CopyUrl, GroupHeaderRow, ListField, NumberField, SectionFrame } from './fields'
 import { ProviderDialog } from './ProviderDialog'
 import { type Doc, fillProviderId, obj, str, useSectionEditor } from './useSectionEditor'
 
@@ -62,11 +62,7 @@ export function SignInSection() {
 
   return (
     <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.sign_in')} description={i18nT('privateCrews.signInSettings.body')}>
-      <div className="flex items-end gap-3">
-        <SettingsGroupHeader title={i18nT('privateCrews.signInSettings.providers')} description={i18nT('privateCrews.signInSettings.providers_hint')} />
-        <span className="flex-1" />
-        <div className="mb-2 pr-4">{addMenu}</div>
-      </div>
+      <GroupHeaderRow title={i18nT('privateCrews.signInSettings.providers')} description={i18nT('privateCrews.signInSettings.providers_hint')} action={addMenu} />
       {providers.length === 0 ? (
         <EmptyState icon={<ShieldCheck size={26} />} title={i18nT('privateCrews.signInSettings.empty_title')} subtitle={i18nT('privateCrews.signInSettings.empty_body')} />
       ) : providers.map((p, i) => {
@@ -75,7 +71,7 @@ export function SignInSection() {
         return (
           <SettingsCard key={id || i} index={i}>
             <CardHead
-              title={<span className="flex items-center gap-2">{str(p.name) || id}<Badge variant={saml ? 'aim' : 'muted'}>{saml ? i18nT('privateCrews.signInSettings.type_saml') : i18nT('privateCrews.signInSettings.type_oidc')}</Badge></span>}
+              title={<span className={CARD_TITLE_ROW}>{str(p.name) || id}<Badge variant={saml ? 'aim' : 'muted'}>{saml ? i18nT('privateCrews.signInSettings.type_saml') : i18nT('privateCrews.signInSettings.type_oidc')}</Badge></span>}
               subtitle={saml ? (str(p.metadata_url) || str(p.metadata_file) || str(p.sso_url)) : str(p.issuer)}
             >
               <IconButton aria-label={i18nT('privateCrews.settings.edit_named', { name: str(p.name) || id })} onClick={() => setDialog({ initial: p, index: i })}><Pencil size={14} /></IconButton>

@@ -13,13 +13,14 @@ import StatusNotice from '../../components/StatusNotice'
 import { SecretField } from '../../components/SecretField'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { useSidePanelLeaveGuard } from '../../components/SidePanelLayout'
-import { SETTINGS_CONTENT_MAX_W, SettingsField, SettingsInput } from '../../components/settings'
+import { SETTINGS_CONTENT_MAX_W, SettingsField, SettingsGroupHeader, SettingsInput } from '../../components/settings'
 import { Badge, Btn, FormSkeleton } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import { notify } from '../notify'
 import { errorText } from '../queries'
 import { ago, when } from '../time'
 import { ART, ArtMark, type Art } from '../art'
+import { ICON_ACTION_ROW_CLS } from '../../utils/touchActions'
 import type { StoredSecret } from '../types'
 import { type Doc, type SectionEditor, isStored, list, secretValue, setOrDelete, str } from './useSectionEditor'
 
@@ -66,6 +67,24 @@ function SourceBadge({ editor }: { editor: SectionEditor }) {
     <Badge variant={view.source === 'saved' ? 'ok' : view.source === 'file' ? 'aim' : 'muted'} title={view.updated_at ? when(view.updated_at) : undefined} data-testid="settings-source">
       {label}
     </Badge>
+  )
+}
+
+/**
+ * A group heading with its add button. The button sits at the heading's end
+ * where the section has room and under it, on the heading's edge, where it does
+ * not: beside it on a phone it squeezed the title and hint into a column two
+ * words wide and pushed a long label ("Add service account") past the gutter.
+ * Gated on the section's width, not the screen's.
+ */
+export function GroupHeaderRow({ title, description, action }: { title: string; description?: string; action: ReactNode }) {
+  return (
+    <div className="@container/group">
+      <div className="flex flex-col @[26rem]/group:flex-row @[26rem]/group:items-end @[26rem]/group:gap-3" data-testid="settings-group-header-row">
+        <div className="min-w-0 @[26rem]/group:flex-1"><SettingsGroupHeader title={title} description={description} /></div>
+        <div className="mb-2 shrink-0 px-4 @[26rem]/group:pl-0 [&_button]:whitespace-nowrap">{action}</div>
+      </div>
+    </div>
   )
 }
 
@@ -117,7 +136,11 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
         )}
       </PortalSettingsSection>
       {view && !readOnly && (
-        <div className={`sticky bottom-3 z-10 mt-4 px-4 ${SETTINGS_CONTENT_MAX_W}`}>
+        // On the cards' own edges (they span the content width; only headings
+        // take the 16px inset). The status takes its own line on a phone and the
+        // buttons one more, right-aligned, never a line each: the section's
+        // pb-24 keeps the last field clear of the bar at the end of the scroll.
+        <div className={`sticky bottom-3 z-10 mt-4 ${SETTINGS_CONTENT_MAX_W}`} data-testid="settings-save-bar">
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 px-4 py-2.5 shadow-lg backdrop-blur-xs">
             <span className="min-w-0 basis-full text-[12px] text-muted sm:basis-auto sm:flex-1">
               {editor.dirty
@@ -126,6 +149,7 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
             </span>
             {/* No hand-off: the form above holds unsaved settings. */}
             <ErrorNotice variant="inline" message={editor.saveError ? readableSettingsError(errorText(editor.saveError, i18nT('privateCrews.settings.save_failed')), fieldLabels) : null} noHandoffReason="unsaved settings draft" />
+            <div className="ml-auto flex items-center gap-2 [&_button]:whitespace-nowrap">
             {view.source === 'saved' && !editor.dirty && (
               <Btn onClick={() => { void revert() }} busy={editor.reverting} className="!border-transparent">
                 <RotateCcw className="lucide-inline" aria-hidden="true" />
@@ -136,6 +160,7 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
             <Btn primary disabled={!editor.dirty || editor.saving} busy={editor.saving} onClick={() => { void save() }} data-testid="settings-save">
               {i18nT('privateCrews.common.save')}
             </Btn>
+            </div>
           </div>
         </div>
       )}
@@ -330,17 +355,26 @@ export function CopyUrl({ label, url }: { label: string; url: string }) {
 }
 
 /** A card's own heading row: title, a line under it, and controls on the right. */
+/** A card's name row: the name with its badges, and its icon actions. The
+ *  badges wrap under the name rather than being clipped by the actions, and on
+ *  touch the actions are 36px-wide cells (`ICON_ACTION_ROW_CLS`) instead of
+ *  22px glyphs side by side. */
 export function CardHead({ title, subtitle, children }: { title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-semibold text-text-strong">{title}</div>
+        <div className="break-words text-[14px] font-semibold text-text-strong" data-testid="card-head-title">{title}</div>
         {subtitle && <div className="mt-0.5 truncate text-[12px] text-muted">{subtitle}</div>}
       </div>
-      {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
+      {children && <div className={`flex shrink-0 items-center ${ICON_ACTION_ROW_CLS}`} data-testid="card-head-actions">{children}</div>}
     </div>
   )
 }
+
+/** The title row of a card that carries badges: the name, then the badges,
+ *  wrapping onto a second line when they do not fit. */
+export const CARD_TITLE_ROW = 'flex flex-wrap items-center gap-x-2 gap-y-1'
+
 
 /** Disclosure for the rarely changed fields of a card. */
 export function Advanced({ children }: { children: ReactNode }) {

@@ -25,7 +25,8 @@ import { PopupBlocked, TRANSITIONAL, claimFirstRunning, crewLink, isUp, openCrew
 import { FIRST_RUN_KEY } from './SetupPage'
 import { SETUP_DISMISSED_KEY, SetupChecklist, useSetupSteps } from './SetupChecklist'
 
-const GRID = 'grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]'
+// Never wider than the page: a 320px phone has 288px for a card, under the 300px floor.
+export const CREW_GRID = 'grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))]'
 
 /**
  * A Crew of the person's own came up for the first time: the dashboard's
@@ -46,7 +47,7 @@ function Celebration({ title, body, onDismiss }: { title: string; body: string; 
       <div className="text-base font-semibold text-text-strong">{title}</div>
       <div className="text-[13px] text-muted">{body}</div>
       <span className="absolute right-2 top-2">
-        <IconButton aria-label={i18nT('privateCrews.common.dismiss')} onClick={onDismiss}><X size={14} /></IconButton>
+        <IconButton aria-label={i18nT('privateCrews.common.dismiss')} onClick={onDismiss} className="mc-touch-hit"><X size={14} /></IconButton>
       </span>
     </motion.div>
   )
@@ -249,7 +250,7 @@ export function CrewsPage({ member }: { member: Member }) {
           groups.map(g => (
             <section key={g.key} className="mb-6" data-testid={`crews-group-${g.key}`}>
               <PanelSectionHeader label={g.label} count={g.crews.length} />
-              <motion.div layout className={GRID}>
+              <motion.div layout className={CREW_GRID}>
                 {g.crews.map(c => (
                   <CrewCard
                     key={c.id}

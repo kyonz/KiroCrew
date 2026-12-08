@@ -9,7 +9,7 @@
  * an accent tile instead of a ghost, and the empty states fall back to the
  * dashboard's plain `EmptyState`.
  */
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import CrewAvatar from '../components/CrewAvatar'
 import { BRAND_PURPLE, TILES } from '../lib/kiroGhostAvatar'
@@ -88,10 +88,25 @@ export interface Stat { label: string; value: string | number | null | undefined
 
 const TONE: Record<NonNullable<Stat['tone']>, string> = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger-ink' }
 
+/**
+ * A two-column row on a 320px screen leaves a card about 105px for its label,
+ * and ADMINISTRATORS at the card's own size needs 114px: the smaller step keeps
+ * a one-word label on one line until the row has room for the full size.
+ */
+export const STAT_LABEL_NARROW = 'text-[11px] @[22rem]/stats:text-[13px]'
+
 /** A row of the dashboard's `StatCard`s, rising in one after another. */
 export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?: string }) {
   return (
-    <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]" data-testid={testId}>
+    // Two columns, or all of them in one row once the page has room: an
+    // auto-fit track count put three in a row and left the fourth alone under
+    // them on a tablet. Gated on the page column, not the screen.
+    <div className="@container/stats mb-5" data-testid={testId}>
+    <div
+      className="grid grid-cols-2 gap-2.5 @[36rem]/stats:[grid-template-columns:repeat(var(--stat-cols),minmax(0,1fr))]"
+      style={{ '--stat-cols': stats.length } as CSSProperties}
+      data-testid={`${testId}-grid`}
+    >
       {stats.map((s, i) => (
         <StatCard
           key={s.label}
@@ -101,8 +116,10 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
           colorClass={s.tone ? TONE[s.tone] : undefined}
           title={s.hint}
           delay={i * 60}
+          labelClassName={STAT_LABEL_NARROW}
         />
       ))}
+    </div>
     </div>
   )
 }

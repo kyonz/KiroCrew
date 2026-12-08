@@ -103,7 +103,7 @@ function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () => void }
           {i18nT('privateCrews.keys.token_meta', { created: ago(token.created_at), used: lastUsed })}
         </div>
       </div>
-      <IconButton aria-label={i18nT('privateCrews.keys.revoke_named', { name: token.name })} onClick={onRevoke}>
+      <IconButton aria-label={i18nT('privateCrews.keys.revoke_named', { name: token.name })} onClick={onRevoke} className="mc-touch-hit">
         <Trash2 size={14} />
       </IconButton>
     </div>

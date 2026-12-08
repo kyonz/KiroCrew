@@ -64,7 +64,7 @@ function RunnerRow({ runner, onRemove }: { runner: Runner; onRemove: () => void 
           <motion.div className="h-full rounded-full bg-accent" initial={{ width: 0 }} animate={{ width: `${Math.round(load * 100)}%` }} transition={{ duration: 0.5, ease: 'easeOut' }} />
         </div>
       </div>
-      <IconButton aria-label={i18nT('privateCrews.runners.remove_named', { name: runner.name })} onClick={onRemove}>
+      <IconButton aria-label={i18nT('privateCrews.runners.remove_named', { name: runner.name })} onClick={onRemove} className="mc-touch-hit">
         <Trash2 size={14} />
       </IconButton>
     </div>

@@ -12,7 +12,7 @@ import { SettingsCard, SettingsField, SettingsGroupHeader } from '../../componen
 import { Badge, Btn, Checkbox, EmptyState, IconButton, Input } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import type { StoredSecret } from '../types'
-import { Advanced, CardHead, ListField, NumberField, SecretDocField, SectionFrame, TextField } from './fields'
+import { Advanced, CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, NumberField, SecretDocField, SectionFrame, TextField } from './fields'
 import { type Doc, ID_PATTERN, clone, isStored, obj, secretValue, str, useSectionEditor } from './useSectionEditor'
 
 type Backend = 'runner' | 'kubernetes' | 'e2b'
@@ -72,7 +72,7 @@ export function EnvEditor({ env, secrets, onChange }: { env: Doc; secrets: Recor
               <Checkbox checked={r.secret} onChange={e => edit(i, { secret: e.target.checked })} />
               {i18nT('privateCrews.sandboxes.env_secret')}
             </label>
-            <IconButton aria-label={i18nT('privateCrews.sandboxes.env_remove')} onClick={() => commit(rows.filter((_, j) => j !== i))}><X size={14} /></IconButton>
+            <IconButton aria-label={i18nT('privateCrews.sandboxes.env_remove')} onClick={() => commit(rows.filter((_, j) => j !== i))} className="mc-touch-hit"><X size={14} /></IconButton>
           </div>
         )
       })}
@@ -227,15 +227,14 @@ export function SandboxesSection() {
   }
   return (
     <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.sandboxes')} description={i18nT('privateCrews.sandboxes.body')}>
-      <div className="flex items-end gap-3">
-        <SettingsGroupHeader title={i18nT('privateCrews.sandboxes.profiles')} />
-        <span className="flex-1" />
-        <div className="mb-2 pr-4">
-          <Btn primary className="shrink-0 whitespace-nowrap" onClick={() => setDialog({ initial: { id: '', backend: 'runner' }, index: null })} data-testid="add-profile">
+      <GroupHeaderRow
+        title={i18nT('privateCrews.sandboxes.profiles')}
+        action={(
+          <Btn primary onClick={() => setDialog({ initial: { id: '', backend: 'runner' }, index: null })} data-testid="add-profile">
             <Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.sandboxes.add')}
           </Btn>
-        </div>
-      </div>
+        )}
+      />
       {profiles.length === 0 ? (
         <EmptyState icon={<Boxes size={26} />} title={i18nT('privateCrews.sandboxes.empty_title')} subtitle={i18nT('privateCrews.sandboxes.empty_body')} />
       ) : profiles.map((p, i) => {
@@ -244,7 +243,7 @@ export function SandboxesSection() {
         return (
           <SettingsCard key={id || i} index={i}>
             <CardHead
-              title={<span className="flex items-center gap-2">{str(p.name) || id}<Badge variant="muted">{i18nT(BACKEND_LABEL[backendOf(p)])}</Badge>{id === def && <Badge variant="aim">{i18nT('privateCrews.sandboxes.is_default')}</Badge>}</span>}
+              title={<span className={CARD_TITLE_ROW}>{str(p.name) || id}<Badge variant="muted">{i18nT(BACKEND_LABEL[backendOf(p)])}</Badge>{id === def && <Badge variant="aim">{i18nT('privateCrews.sandboxes.is_default')}</Badge>}</span>}
               subtitle={[str(p.image), size].filter(Boolean).join(' · ') || id}
             >
               <IconButton aria-label={i18nT('privateCrews.settings.edit_named', { name: str(p.name) || id })} onClick={() => setDialog({ initial: p, index: i })}><Pencil size={14} /></IconButton>

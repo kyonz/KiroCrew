@@ -57,7 +57,7 @@ function MemberRow({ member, self, onChange }: { member: Member; self: boolean; 
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton aria-label={i18nT('privateCrews.members.actions', { name: member.name || member.email })} disabled={self}>
+          <IconButton aria-label={i18nT('privateCrews.members.actions', { name: member.name || member.email })} disabled={self} className="mc-touch-hit">
             <MoreHorizontal size={15} />
           </IconButton>
         </DropdownMenuTrigger>

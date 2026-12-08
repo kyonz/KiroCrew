@@ -86,7 +86,8 @@ function Fact({ icon, label, value, title }: { icon: React.ReactNode; label: str
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">{icon}{label}</div>
-      <div className="mt-0.5 truncate text-[13px] text-text" title={title ?? value}>{value}</div>
+      {/* Two lines before it is cut: a profile or account name is what the fact is for. */}
+      <div className="mt-0.5 line-clamp-2 break-words text-[13px] text-text" title={title ?? value}>{value}</div>
     </div>
   )
 }
@@ -163,7 +164,9 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
           <Fact icon={<Server className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.sandbox')} value={profileName || crew.profile_id} />
         )}
       </div>
-      <div className="mt-auto flex items-center gap-2 border-t border-border pt-3">
+      {/* Labels never break inside a button; on a phone the icon actions wrap
+          onto their own line, still at the end, instead of squeezing them. */}
+      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3 [&_button]:whitespace-nowrap" data-testid="crew-actions">
         <Btn primary disabled={!can.open || busy !== null} busy={busy === 'open'} onClick={() => onAction('open')} data-testid="crew-open" className={TAP}>
           <ExternalLink className="lucide-inline" aria-hidden="true" />
           {stopped ? i18nT('privateCrews.crew.start_and_open') : i18nT('privateCrews.crew.open')}
@@ -183,7 +186,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
             </Btn>
           )
         )}
-        <span className="flex-1" />
+        <span className="ml-auto flex items-center gap-2">
         {can.share && (
           <IconButton aria-label={i18nT('privateCrews.crew.share')} title={i18nT('privateCrews.crew.share')} onClick={() => onAction('share')} data-testid="crew-share" className={TAP_ICON}>
             <Share2 size={15} />
@@ -222,6 +225,7 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        </span>
       </div>
     </motion.article>
   )

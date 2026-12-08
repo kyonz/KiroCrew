@@ -98,11 +98,26 @@ function RailBody({ member, collapsed, onToggle, onNavigate, showAccount = true 
   )
 }
 
+/** Below this width the rail starts as icons, unless the person chose otherwise. */
+export const RAIL_EXPANDED_MIN_WIDTH = 1024
+
+/**
+ * Whether the rail starts collapsed: the person's own choice when they made
+ * one, else collapsed on a window narrower than {@link RAIL_EXPANDED_MIN_WIDTH}.
+ * An expanded rail on a 768px tablet, beside the settings sub-nav, left a
+ * page column as narrow as a phone's; the dashboard starts its rail collapsed.
+ */
+export function railStartsCollapsed(stored: string | null, width: number): boolean {
+  if (stored === '1') return true
+  if (stored === '0') return false
+  return width < RAIL_EXPANDED_MIN_WIDTH
+}
+
 export function PortalShell({ member, children }: { member: Member; children: ReactNode }) {
   const isMobile = useIsMobile()
   const { avatar } = useBranding()
   const { pathname } = useLocation()
-  const [collapsed, setCollapsed] = useState(() => safeGetItem(COLLAPSED_KEY) === '1')
+  const [collapsed, setCollapsed] = useState(() => railStartsCollapsed(safeGetItem(COLLAPSED_KEY), window.innerWidth))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const toggleRail = () => setCollapsed(c => {
     safeSetItem(COLLAPSED_KEY, c ? '0' : '1')

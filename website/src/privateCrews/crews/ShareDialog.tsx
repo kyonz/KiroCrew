@@ -48,11 +48,15 @@ function ShareRow({ share, onRemove, busy }: { share: Share; onRemove: () => voi
     <li className="flex items-center gap-3 py-2" data-testid="share-row" data-grantee-type={share.grantee_type}>
       {icon}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium text-text-strong">{shown.title}</div>
+        {/* The badge follows the name and wraps under it when both do not fit:
+            beside the row's button on a phone it cut an email to a few letters. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-testid="share-row-title">
+          <div className="min-w-0 max-w-full truncate text-[13px] font-medium text-text-strong">{shown.title}</div>
+          {share.grantee_type === 'email' && <Badge variant="warn" className="shrink-0">{i18nT('privateCrews.share.pending')}</Badge>}
+        </div>
         {shown.detail && <div className="truncate text-[12px] text-muted">{shown.detail}</div>}
       </div>
-      {share.grantee_type === 'email' && <Badge variant="warn" className="shrink-0">{i18nT('privateCrews.share.pending')}</Badge>}
-      <IconButton aria-label={i18nT('privateCrews.share.remove', { name: shown.title })} onClick={onRemove} disabled={busy}>
+      <IconButton aria-label={i18nT('privateCrews.share.remove', { name: shown.title })} onClick={onRemove} disabled={busy} className="mc-touch-hit">
         <X size={14} />
       </IconButton>
     </li>

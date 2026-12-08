@@ -108,7 +108,7 @@ function AccountRow({ account, onReset }: { account: LocalAccount; onReset: () =
           ? <Badge variant="ok">{i18nT('privateCrews.users.password_set')}</Badge>
           : <Badge variant="warn">{i18nT('privateCrews.users.password_pending')}</Badge>}
       </div>
-      <IconButton aria-label={i18nT('privateCrews.users.reset_named', { name: account.username })} onClick={onReset} data-testid="reset-account">
+      <IconButton aria-label={i18nT('privateCrews.users.reset_named', { name: account.username })} onClick={onReset} data-testid="reset-account" className="mc-touch-hit">
         <KeyRound size={14} />
       </IconButton>
     </div>
