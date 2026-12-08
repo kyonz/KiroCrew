@@ -1371,12 +1371,11 @@ Claude Code login"). The variable is in the forwarded `CLAUDE_CODE_*` namespace,
 Claude Code puts it below `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` and
 `apiKeyHelper`, above any stored `/login`; the launch never sets the two variables
 (`LimitedTokenSignIn.outranked_by`), and never passes `--bare`, which ignores it.
-Both `resolve_spawn`s also await `_refuse_unsigned_team_crew`: on a hosted team
-Crew with none of those credentials (no limited token, no service account key, no
-operator-set variable), the launch fails with
-`hosted_limited_token.TEAM_SPAWN_REFUSAL` rather than fall back to a full `/login`
-stored under the Crew's home, whose claude.ai connectors and Remote Control every
-teammate's chat would reach.
+With none of those credentials Claude Code starts on its own stored `/login`, which
+the owner can make in the Crew's Terminal. Once the Crew is shared every teammate's
+chat reaches that login too, so the Crew reports it (`harness_login:claude`) and
+sharing the Crew asks its owner to confirm first ([private-crews](private-crews.md),
+"Sharing a Crew that holds its owner's credentials").
 
 ### Native subagents (the Agent tool)
 

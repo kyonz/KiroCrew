@@ -637,7 +637,8 @@ An organization that runs its own Private Shared Crews server (`kirocrew
 private-crews serve`) keeps its people's Crews there, signed in with its own
 identity provider. Connect this Kiro Crew to that server and its Crews show
 beside your other remote Crews, labelled with the server's name: the Crews you
-own and the team Crews shared with you.
+own and the Crews shared with you. Every Crew there can be shared: it is yours
+alone until you share it from the server's portal.
 
 **Connect.** Settings → Remote Crew → Private servers → *Connect to a private
 server*. Type the server's address (`https://crews.example.com`); Kiro Crew
@@ -672,7 +673,11 @@ Crew. A stopped Crew starts when you open it.
 
 **Inside a Crew a server hosts**, the same pill names that Crew, its server and
 your role (Owner or Teammate), and lists your other Crews on that server.
-Choosing one moves this tab, or this window of the desktop app, into it.
+Choosing one moves this tab, or this window of the desktop app, into it. In your
+own Crew you are its owner: you sign its agent in, any way the agent offers, and
+have the Terminal when the server turns it on. Whatever you sign in with stays in
+the Crew, so when you share it the portal lists what the people you add could
+reach and asks you to confirm.
 
 **Connect again, disconnect.** When the server no longer accepts the token
 (you revoked it there, an admin disabled your account) the server's row says

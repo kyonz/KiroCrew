@@ -1881,8 +1881,10 @@ are both pinned.
 
 **The handover seam.** `RelayIngress` (one per dashboard app, at
 `app["kiro_relay_ingress"]`) is what the relay client calls: `bind_host` with a
-`HostBinding` once its host connection is up (the Crew's kind and, for a personal
-Crew, its owner's Kiro user ID), `stamp_headers` for every request it hands over,
+`HostBinding` once its host connection is up (the Crew's kind; for a personal
+Crew, its owner's Kiro user ID; for a team Crew a Private Shared Crews server
+launched, on a host connection whose token that same server issued, the launch's
+owner as `hosted_owner_user_id`, from `hosted_sign_in.hosted_relay_owner`), `stamp_headers` for every request it hands over,
 and `unbind_host` when the connection ends. `stamp_headers` drops every relay
 header the person's client sent, then adds `x-kiro-relay-user` from the relay's
 message and the handover credential. The credential is random, held only in this
@@ -1899,7 +1901,11 @@ CSRF branch, `is_direct_local_request`), and a `RelayCaller` at
 `remote`. `is_proxied_request` answers true for it. Each sign-in provider is a
 separate Kiro user, so a personal Crew honors only the same provider and the same
 user as its computer: the owner match is exact on the stable ID, never an email or
-display name. A team Crew makes the stamped person a teammate.
+display name. A team Crew makes the stamped person a teammate, except its hosted
+owner: on a Crew a Private Shared Crews server hosts, the person whose ID equals
+`hosted_owner_user_id` (exact, constant-time) is the owner, with the owner's
+subject. A team Crew on the Kiro relay has no hosted owner, so its binding is
+unchanged ([private-crews](private-crews.md#what-a-crew-trusts)).
 
 **The access token check.** The stamped ID is checked by the relay client, not
 taken on trust from the relay, whenever the relay's `request` or `ws-upgrade`

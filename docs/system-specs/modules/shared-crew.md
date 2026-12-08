@@ -120,7 +120,7 @@ Evidence, strongest first (`identity.derive_principal`):
 
 | Request | Principal | Provenance |
 |---|---|---|
-| A request the Crew's relay client handed over and the relay ingress verified (`kiro_relay.caller.published_relay_caller`), checked first in `identity._derive_actor` and never followed by a `whois` | a teammate: `human` under provider `kiro`, issuer `kiro-relay`, keyed by the exact Kiro user ID (no case folding), labelled with the relay's name, else its email (only the part before the `@` when the whole domain is listed in `tunnel.relay_handle_email_domains`), else `Kiro user ...` and the ID's last 6 characters; the relayed owner of a personal Crew: the local operator's own principal id for the admitted owner subject, so the machine tab and the relay tab are one person | `kiro_relay` |
+| A request the Crew's relay client handed over and the relay ingress verified (`kiro_relay.caller.published_relay_caller`), checked first in `identity._derive_actor` and never followed by a `whois` | a teammate: `human` under provider `kiro`, issuer `kiro-relay`, keyed by the exact Kiro user ID (no case folding), labelled with the relay's name, else its email (only the part before the `@` when the whole domain is listed in `tunnel.relay_handle_email_domains`), else `Kiro user ...` and the ID's last 6 characters; the relayed owner of a personal Crew: the local operator's own principal id for the admitted owner subject, so the machine tab and the relay tab are one person; the hosted owner of a Crew a Private Shared Crews server launched (`HostBinding.hosted_owner_user_id`, bound only on a host connection that server issued, [private-crews](private-crews.md#what-a-crew-trusts)): the same owner principal as a personal Crew's relayed owner, so it passes the owner gates and has the Terminal | `kiro_relay` |
 | An app identity (an app token, or an internal caller the middleware derived an app for) | `system`, component `app:<name>` | `internal` |
 | The internal loopback secret (kiro-cli, MCP, doctor) | `system`, component `internal` | `internal` |
 | Loopback peer forwarded by local `tailscale serve`, resolved and allowlisted by `tailnet.resolve_forwarded_peer` | `human` keyed by tailnet login; `machine` keyed by node for a tagged node | `tailscale_serve` |
@@ -684,6 +684,13 @@ agent's question cards included. `GET /api/terminal/sessions` answers a teammate
 `{"enabled": false}`, so their tab hides the Terminal, and every other Terminal
 route refuses them with `owner_only`. A test fails when a Terminal route is
 registered outside those prefixes.
+
+On a Crew a Private Shared Crews server hosts, every relayed person reaches it as a
+team Crew teammate except one: the person the launch names as the Crew's owner,
+whom the relay ingress binds as the owner (`HostBinding.hosted_owner_user_id`,
+[private-crews](private-crews.md#what-a-crew-trusts)). That person is no teammate,
+so they keep the Terminal and every owner surface above. A team Crew on the Kiro
+relay names no such owner, and there everyone relayed stays a teammate.
 
 `/api/managed-environments/*` is owner-only for teammates through
 `teammate_access.is_owner_only_for_teammates`; `/api/cloud/*` refuses a teammate on a
@@ -2425,9 +2432,10 @@ Crew's pane form and the tab strip above a relay Crew never draw it.
   `dashboard.instance_label` when set, else "This Crew", over "On this
   computer"; the group has no heading, since its row says it), then one group per
   server headed by its name: each Crew as a Remote Crews row
-  (`RemoteCrewMenuRow`), "<type> · <state>" plus "Shared by <owner>" on a Crew
-  a teammate shared or "Owner" on the person's own team Crew, and "Starts when
-  you open it" on a stopped one, the state in
+  (`RemoteCrewMenuRow`), "<role> · <state>", the role being "Owner" on the
+  person's own Crew or "Shared by <owner>" on one a teammate shared (a server's
+  Crews have one kind, so the row names no type), and "Starts when you open it"
+  on a stopped one, the state in
   the portal's words (`privateCrewState`), and "All Crews on <server>", the
   portal's Crews page in a new tab. Choosing a Crew opens it through the
   gateway's open as Settings does (`openPrivateCrew`): a new tab in a browser, a
@@ -2438,15 +2446,15 @@ Crew's pane form and the tab strip above a relay Crew never draw it.
 - **Inside a hosted Crew** (`hosted` on `GET /api/acp-backends`, not embedded)
   the pill defaults to that Crew from the relay's own list (`GET
   /_kiro/relay/crews`, [private-crews](private-crews.md#the-crew-switcher-inside-a-crew-relayviewer_crews)):
-  the type's mark (lucide `Lock` for a personal Crew, `Users` for a team Crew),
-  the Crew's name, the server's branded name and the role, "Owner" or "Teammate"
-  (`components.hostedCrews`). Its hint and accessible name say it as a sentence
-  ("You're in <name>, a <type> Crew on <server>." plus "You own it." or "<owner>
-  shared it with you."). The menu is "Your Crews on <server>"
+  a mark that says whether it is shared yet (lucide `Users` once it has a share,
+  `User` before; the list's `shared`), the Crew's name, the server's branded name
+  and the role, "Owner" or "Teammate" (`components.hostedCrews`). Its hint and
+  accessible name say it as a sentence ("You're in <name> on <server>." plus "You
+  own it." or "<owner> shared it with you."). The menu is "Your Crews on <server>"
   (`HostedCrewsGroup`): every Crew the person may open there, this one checked;
-  a row's second line is "<type> · <state>", then "Shared by <owner>" on a Crew
-  shared with them or "Owner" on their own team Crew, then "Starts when you open
-  it" on a stopped one. A stopping Crew's row is disabled. Choosing another row
+  a row's second line is "<role> · <state>", the role "Owner" on their own Crew or
+  "Shared by <owner>" on one shared with them, then "Starts when you open it" on
+  a stopped one. A stopping Crew's row is disabled. Choosing another row
   submits a top-level form to the relay's open, which starts it if needed and
   lands this tab (or this window of the desktop app) in it. The menu ends with
   "All Crews on <server>" when the server serves a portal. This switcher draws
