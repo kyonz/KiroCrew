@@ -199,7 +199,10 @@ function ServerCard({ server, crews, crewsLoading, onReconnect }: {
           <div className="text-[13px] text-muted py-1">{t('components.privateServers.loading_crews')}</div>
         )}
         {list.length > 0 && (
-          <ul aria-label={t('components.privateServers.crews_on', { name: server.name })} className="divide-y divide-border">
+          // -mx-2 cancels the rows' own px-2 (CrewOpenRow): their ghosts and Open
+          // labels line up with the server mark and Disconnect above, while the
+          // hover fill keeps its 8px inside the card.
+          <ul aria-label={t('components.privateServers.crews_on', { name: server.name })} className="-mx-2 divide-y divide-border">
             {list.map(c => <PrivateCrewRow key={c.id} server={crews!} crew={c} />)}
           </ul>
         )}

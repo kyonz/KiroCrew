@@ -164,13 +164,17 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
       // The address and the code are typed values; a stray click must not drop them.
       guardAccidentalDismiss={step !== 'done'}
       footer={(
-        <div className="flex w-full items-center justify-between gap-2">
+        // Three buttons do not fit a phone's dialog in one row: Back keeps its
+        // name for a screen reader but shows only its arrow there, the labels
+        // never break inside a button, and a row still too long (a longer
+        // language) wraps the actions under Back instead of running past the edge.
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 [&_button]:whitespace-nowrap" data-testid="private-server-connect-footer">
           {step === 'server' || step === 'waiting' ? (
             <Btn onClick={back} disabled={busy}>
-              <ArrowLeft className="lucide-inline" /> {t('app.nav_back')}
+              <ArrowLeft className="lucide-inline" aria-hidden /> <span className="sr-only sm:not-sr-only">{t('app.nav_back')}</span>
             </Btn>
           ) : <span />}
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             {step !== 'done' && <Btn onClick={onClose}>{t('components.privateServers.cancel')}</Btn>}
             {/* The step's one primary action sits on the right, as in every dashboard dialog. */}
             {step === 'address' && (

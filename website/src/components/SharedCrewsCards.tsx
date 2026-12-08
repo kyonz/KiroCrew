@@ -109,8 +109,11 @@ export function CrewOpenRow({ name, online, live = online, statusText, status, m
           </span>
         )}
         <span className="flex flex-col min-w-0 flex-1">
-          <span className="truncate text-sm font-medium text-text-strong">{name}</span>
-          <span className="flex items-center gap-1.5 min-w-0 text-[12px] text-muted">
+          {/* The name wraps rather than truncates, and the status line wraps its
+              parts: on a phone the Open label beside them leaves a narrow column,
+              and a line that cannot wrap runs under that label. */}
+          <span className="text-sm font-medium text-text-strong break-words" data-testid="crew-open-row-name">{name}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-[12px] text-muted" data-testid="crew-open-row-status">
             {status ?? (
               <>
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${live ? 'bg-[var(--ok)]' : 'bg-[var(--muted)]'}`} aria-hidden />

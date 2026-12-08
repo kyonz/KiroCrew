@@ -226,6 +226,12 @@ describe('PrivateServersSection: remote Crews', () => {
     fireEvent.click(await screen.findByTestId('private-server-reconnect'))
     expect(await screen.findByTestId('private-server-identity')).toHaveTextContent('B Crews')
     expect(screen.getByTestId('private-server-sign-in')).toBeVisible()
+    // A phone's dialog has no room for Back, Cancel and Sign in in words: Back
+    // shows only its arrow there and keeps its name, and the row may wrap.
+    const footer = screen.getByTestId('private-server-connect-footer')
+    expect(footer).toHaveClass('flex-wrap')
+    const back = within(footer).getByRole('button', { name: 'Back' })
+    expect(within(back).getByText('Back')).toHaveClass('sr-only', 'sm:not-sr-only')
   })
 
   it('keeps the server name whole and the account line readable beside the buttons', async () => {
@@ -240,6 +246,18 @@ describe('PrivateServersSection: remote Crews', () => {
     expect(name).toHaveTextContent(signedOut.name)
     expect(name.className).not.toMatch(/\btruncate\b/)
     expect(account).toHaveAttribute('title', account.textContent ?? '')
+  })
+
+  it('lines the Crew rows up with the server above and lets a narrow row wrap', async () => {
+    listServers([serverA], crews.slice(0, 1))
+    renderWithProviders(<PrivateServersSection />)
+    const row = await screen.findByRole('button', { name: 'Open Platform team' })
+    // One number written twice: the list's pull-back cancels the row's own inset.
+    expect(row).toHaveClass('px-2')
+    expect(row.closest('ul')).toHaveClass('-mx-2')
+    // A phone leaves the text a narrow column beside Open: it wraps, never runs under it.
+    expect(within(row).getByTestId('crew-open-row-name').className).not.toMatch(/\btruncate\b/)
+    expect(within(row).getByTestId('crew-open-row-status')).toHaveClass('flex-wrap')
   })
 
   it('disconnects after a confirm and reads the list again', async () => {
