@@ -305,6 +305,12 @@ describe('forms and placement', () => {
     expect(lead.indexOf('<CrewPill ctx={crewContext} form="phone" />')).toBeLessThan(lead.indexOf('getTopBarWidgets()'))
     // A relay Crew's pane and the tab strip above it never draw it.
     expect(src).toMatch(/const crewContext = paneForm \|\| tabStripOnly \? null : crewContextRead/)
+    // Inside a hosted Crew the pill is the one indicator: the Crew switcher is
+    // drawn in neither the desktop bar nor the phone's leading cell.
+    expect(src).toMatch(/const hostedPill = crewContext\?\.kind === 'hosted'/)
+    expect(src.match(/<CrewSwitcher[ />]/g)?.length).toBe(2)
+    expect(src).toContain('{!paneForm && !hostedPill && <CrewSwitcher />}')
+    expect(src).toContain('{!paneForm && !hostedPill && <CrewSwitcher compact={membersRoute} />}')
   })
 })
 

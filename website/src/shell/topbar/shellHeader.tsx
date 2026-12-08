@@ -238,6 +238,9 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
   // tab strip's form, whose Crew is the window's tab strip's to name.
   const crewContextRead = useCrewContext()
   const crewContext = paneForm || tabStripOnly ? null : crewContextRead
+  // Inside a hosted Crew the pill names the Crew and is its switcher, and the
+  // Crew has no tabs of its own, so the Crew switcher is not drawn beside it.
+  const hostedPill = crewContext?.kind === 'hosted'
   // The search trigger, one element whether or not the Crew pill lies over its
   // left end (below). The trigger IS a Liquid Glass pane (components/Glass.tsx,
   // chip recipe) rendered as the button, the same material as the sidebar's
@@ -428,7 +431,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
           )}
           {/* Desktop app only: the same switcher, plus Team Crews while the relay
               viewer is on. Until its code loads, the plain switcher stands in. */}
-          {!paneForm && <CrewSwitcher />}
+          {!paneForm && !hostedPill && <CrewSwitcher />}
           {/* A phone has no search field in its bar, so the pill sits here. */}
           {isMobile && crewContext && <CrewPill ctx={crewContext} form="phone" />}
           </div>
@@ -451,7 +454,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
                 (`?relay_crew=`) is read at every width. On the Bots page its chips
                 are icon-only: that bar also holds the Bot's centred identity stack,
                 and a named chip pushes the drawer toggle under it. */}
-            {!paneForm && <CrewSwitcher compact={membersRoute} />}
+            {!paneForm && !hostedPill && <CrewSwitcher compact={membersRoute} />}
             {/* The phone form of the top bar's Crew pill: no search field here. */}
             {crewContext && <CrewPill ctx={crewContext} form="phone" />}
             {!tabStripOnly && getTopBarWidgets().map(w => (

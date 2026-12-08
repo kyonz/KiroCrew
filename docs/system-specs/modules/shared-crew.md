@@ -2448,8 +2448,9 @@ Crew's pane form and the tab strip above a relay Crew never draw it.
   submits a top-level form to the relay's open, which starts it if needed and
   lands this tab (or this window of the desktop app) in it. The menu ends with
   "All Crews on <server>" when the server serves a portal. This switcher draws
-  nothing there: a hosted Crew has no tabs of its own, so the pill is its one
-  indicator.
+  nothing there (`ShellHeader` leaves it out while the pill is the hosted one,
+  in the desktop bar and the phone's leading cell alike): a hosted Crew has no
+  tabs of its own, so the pill is its one indicator.
 
 In the desktop field the pill adds the role once the field is 300px wide and
 the server's name from 440px (container queries on `tb-search-group`), so a
