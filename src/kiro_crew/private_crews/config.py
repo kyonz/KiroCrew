@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Protocol, Union
 from urllib.parse import urlsplit
 
+from kiro_crew.agent_sdk.host_auth_remote import server_credential_env_names
 from kiro_crew.config.sections_white_label import (
     WhiteLabelFieldError,
     validate_white_label_patch,
@@ -74,10 +75,13 @@ _SECRET_REF_RE = re.compile(
 VAULT_PREFIX = "vault:"
 #: Environment names a profile may not set: the launch contract owns them.
 RESERVED_ENV_PREFIXES = ("KIROCREW_PRIVATE_CREWS_", "KIROCREW_RELAY_", "KIROCREW_HOME")
-#: The identity a Crew runs on. It comes from the Crew's ``run_as`` choice (its
-#: owner's own key, or a service account's environment), never from a profile,
-#: which every Crew on it would share whoever it belongs to.
-IDENTITY_ENV_NAMES = ("KIRO_API_KEY",)
+#: The identity a Crew runs on: every model credential a harness declares a host
+#: may deliver (``AgentAuthDeclaration.server_credential_env``: ``KIRO_API_KEY``,
+#: ``ANTHROPIC_API_KEY``). It comes from the Crew's ``run_as`` choice (its owner's
+#: own Kiro key, or a service account's environment), never from a profile, which
+#: every Crew on it would share whoever it belongs to, an owner-run team Crew
+#: included.
+IDENTITY_ENV_NAMES: tuple[str, ...] = server_credential_env_names()
 CREW_KINDS = ("personal", "team")
 #: Joins a provider id and a group name into the key a group share and a service
 #: account's ``groups`` name: two identity providers can each send a group with
@@ -659,8 +663,8 @@ def _env(raw: object, name: str) -> dict[str, str]:
             raise ConfigError(f"{name}.{key} is set by the server and cannot be overridden")
         if key in IDENTITY_ENV_NAMES:
             raise ConfigError(
-                f"{name}.{key} is the identity a Crew runs on: set it on a service account"
-                " under run_as.service_accounts, or let each owner store their own key"
+                f"{name}.{key} is an agent harness credential, part of the identity a Crew"
+                " runs on: set it on a service account under run_as.service_accounts"
             )
         if not isinstance(value, str) or len(value) > 4096 or "\x00" in value:
             raise ConfigError(f"{name}.{key} must be a string")

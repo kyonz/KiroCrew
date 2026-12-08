@@ -4,7 +4,10 @@ The server decides it per Crew (:mod:`~kiro_crew.private_crews.run_as`) and the
 launch carries it in two parts: ``KIROCREW_PRIVATE_CREWS_RUN_AS`` (public,
 ``owner:<member id>`` or ``service:<id>``) and, in the secret half, the
 environment that signs in (``KIRO_API_KEY``: the owner's stored key or the
-service account's). Two Crew rules turn that into the identity the agent uses:
+service account's; a service account may also carry another harness's key, such
+as ``ANTHROPIC_API_KEY`` for Claude Code, which that harness reads from the
+environment itself and needs nothing here). Two Crew rules turn that into the
+Kiro identity the agent uses:
 
 * The default engine (KAS) signs in with ``KIRO_API_KEY`` only when
   ``agent.kas_api_key_sign_in`` is on, so :func:`apply_api_key_flag` turns it on

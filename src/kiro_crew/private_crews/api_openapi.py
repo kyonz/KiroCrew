@@ -202,6 +202,12 @@ RUN_AS_CHOICE = _obj(
         "mode": {"type": "string", "enum": ["owner", "service"]},
         "name": _STR,
         "description": _STR,
+        "harnesses": {
+            "type": "array",
+            "items": _STR,
+            "description": "The agent harnesses (config ids) a service account's env signs"
+            " in; empty for owner.",
+        },
     },
     ("value", "mode", "name"),
 )

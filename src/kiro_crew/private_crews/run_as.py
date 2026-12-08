@@ -15,7 +15,14 @@ A Crew's ``run_as`` is one of:
   the organization owns; the launch delivers its environment, every value a
   secret reference resolved at that moment. Everyone who can work in a Crew on
   it can read that environment through the agent: ``groups`` limits who may
-  choose the account, not who reads it.
+  choose the account, not who reads it. Its environment may carry any agent
+  harness's model credential, each harness declaring the variables it signs in
+  with (``AgentAuthDeclaration.server_credential_env``: ``KIRO_API_KEY`` for Kiro,
+  ``ANTHROPIC_API_KEY`` for Claude Code), so a service account is also how a
+  harness that otherwise signs in from a terminal reaches a team Crew
+  (:func:`harnesses_of`). A person's own sign-in of such a harness never does: a
+  team Crew has no Terminal over the relay, and the owner stores no key but
+  Kiro's, which a team Crew never gets.
 
 Who may choose (:func:`check_choice`): the creator at creation, later the
 Crew's owner or an admin. ``owner`` only by the owner themselves, so an admin
@@ -36,6 +43,8 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from kiro_crew.agent_sdk.backends import backend_to_stored
+from kiro_crew.agent_sdk.host_auth_remote import backends_signed_in_by, credentials_by_env
 from kiro_crew.private_crews.config import (
     RUN_AS_OWNER,
     RUN_AS_SERVICE_PREFIX,
@@ -89,6 +98,21 @@ def mode_of(value: str) -> str:
     return MODE_OWNER if value == RUN_AS_OWNER else MODE_SERVICE
 
 
+def harnesses_of(account: ServiceAccount) -> tuple[str, ...]:
+    """The agent harnesses (config ids, ``kiro`` for Kiro CLI) whose own credential
+    ``account``'s environment carries, so a Crew on it runs them with no sign-in."""
+    return tuple(backend_to_stored(b) for b in backends_signed_in_by(account.env))
+
+
+def harness_credentials() -> list[dict[str, Any]]:
+    """Each variable a service account may carry to sign a harness in, with the
+    harnesses (config ids) it signs in, in the harness table's order."""
+    return [
+        {"env": name, "harnesses": [backend_to_stored(b) for b in backends]}
+        for name, backends in credentials_by_env()
+    ]
+
+
 # -- choosing -------------------------------------------------------------------------
 
 
@@ -136,6 +160,9 @@ class Choice:
     mode: str
     name: str
     description: str = ""
+    #: The harnesses a service account signs in (:func:`harnesses_of`); empty for
+    #: ``owner``, whose harness is signed in inside the Crew.
+    harnesses: tuple[str, ...] = ()
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -143,6 +170,7 @@ class Choice:
             "mode": self.mode,
             "name": self.name,
             "description": self.description,
+            "harnesses": list(self.harnesses),
         }
 
 
@@ -159,6 +187,7 @@ def choices_for(config: RunAsConfig, member: Member, kind: str) -> list[Choice]:
                     MODE_SERVICE,
                     account.name,
                     account.description,
+                    harnesses_of(account),
                 )
             )
     return out

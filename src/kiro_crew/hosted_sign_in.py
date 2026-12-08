@@ -17,7 +17,9 @@ questions for such a Crew, and nothing for any other:
   ============== =============================================================
   ``kiro_device`` the Crew does not run on a service account (the server owns
                  that identity, :func:`sign_in_refusal`)
-  ``server_key`` the launch delivered ``KIRO_API_KEY``
+  ``server_key`` the launch delivered one of the harness's own
+                 ``server_credential_env`` variables (``KIRO_API_KEY`` for
+                 Kiro, ``ANTHROPIC_API_KEY`` for Claude Code)
   ``harness_key`` always: the harness's own card stores the key
                  (``dashboard.handlers.harness_keys``)
   ``terminal``   a personal Crew whose dashboard Terminal is on. A team Crew
@@ -28,7 +30,12 @@ questions for such a Crew, and nothing for any other:
 
   A harness none of whose methods is offered is **not available** on this Crew:
   ``GET /api/acp-backends`` says so on its row and the config PATCH refuses to
-  select it (:func:`selection_refusal`).
+  select it (:func:`selection_refusal`). An owner's own sign-in of a harness that
+  signs in from a terminal is never offered on a team Crew: the Terminal stays
+  the machine owner's there, and a credential in the Crew's environment would be
+  readable by every teammate's agent. Such a harness reaches a team Crew only
+  through a key the server delivers, which only a service account carries
+  (``private_crews.run_as``).
 * **Who may sign it in** (:func:`sign_in_refusal`). The Crew's owner, and only
   them: on a personal Crew the relay admits nobody else, and on a team Crew the
   owner is told apart from the teammates by the relay user ID the launch names
@@ -47,7 +54,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Any, Dict, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Mapping, NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
 from kiro_crew.agent_sdk.host_auth import (
@@ -57,6 +64,7 @@ from kiro_crew.agent_sdk.host_auth import (
     REMOTE_SIGN_IN_TERMINAL,
     declaration_for,
 )
+from kiro_crew.agent_sdk.host_auth_remote import server_credential_env_names
 
 #: The launch contract's names (``private_crews.sandboxes.base``), repeated rather
 #: than imported so a gateway that is not hosted imports nothing of the server.
@@ -64,7 +72,6 @@ ENV_SERVER_URL = "KIROCREW_PRIVATE_CREWS_URL"
 ENV_KIND = "KIROCREW_PRIVATE_CREWS_KIND"
 ENV_RUN_AS = "KIROCREW_PRIVATE_CREWS_RUN_AS"
 ENV_OWNER = "KIROCREW_PRIVATE_CREWS_OWNER"
-ENV_KIRO_API_KEY = "KIRO_API_KEY"
 
 KIND_PERSONAL = "personal"
 KIND_TEAM = "team"
@@ -79,6 +86,13 @@ REASON_NO_TERMINAL = "no_terminal"
 #: It signs in to Kiro, and the server owns this Crew's Kiro identity without
 #: delivering one this harness can use.
 REASON_SERVER_MANAGED = "server_managed"
+#: A team Crew on its owner: the harness needs a key the server delivers, which
+#: only a service account carries; an admin can add one and the owner can move
+#: the Crew onto it.
+REASON_NEEDS_SERVICE_ACCOUNT = "needs_service_account"
+#: The service account this Crew runs on carries none of the harness's keys; an
+#: admin can add one to it.
+REASON_SERVICE_ACCOUNT_LACKS_KEY = "service_account_lacks_key"
 
 #: The config paths that pick the harness a session runs on.
 HARNESS_PICK_PATHS = frozenset(
@@ -100,8 +114,9 @@ class Hosting:
     run_as: str = ""
     #: The owner's relay user ID, or ``""`` when the launch did not name one.
     owner_user_id: str = ""
-    #: ``KIRO_API_KEY`` reached the gateway with the launch.
-    server_key: bool = False
+    #: The harness credentials (``AgentAuthDeclaration.server_credential_env``) that
+    #: reached the gateway with the launch.
+    server_credentials: FrozenSet[str] = frozenset()
 
     @property
     def server_host(self) -> str:
@@ -134,35 +149,66 @@ def hosting(environ: Optional[Mapping[str, str]] = None) -> Optional[Hosting]:
         kind=KIND_PERSONAL if kind == KIND_PERSONAL else KIND_TEAM,
         run_as=run_as,
         owner_user_id=_value(env, ENV_OWNER),
-        server_key=bool(_value(env, ENV_KIRO_API_KEY)),
+        server_credentials=frozenset(
+            name for name in server_credential_env_names() if _value(env, name)
+        ),
     )
 
 
 def offered_methods(backend: str, host: Hosting, *, terminal_on: bool) -> Tuple[str, ...]:
     """The remote sign-ins of *backend* that this hosted Crew offers, in declared order."""
+    declaration = declaration_for(backend)
     offered = {
         REMOTE_SIGN_IN_KIRO_DEVICE: not host.service_account,
-        REMOTE_SIGN_IN_SERVER_KEY: host.server_key,
+        REMOTE_SIGN_IN_SERVER_KEY: any(
+            name in host.server_credentials for name in declaration.server_credential_env
+        ),
         REMOTE_SIGN_IN_HARNESS_KEY: True,
         REMOTE_SIGN_IN_TERMINAL: host.personal and terminal_on,
     }
-    return tuple(m for m in declaration_for(backend).remote_sign_in if offered.get(m, False))
+    return tuple(m for m in declaration.remote_sign_in if offered.get(m, False))
 
 
 def remote_sign_in(backend: str, host: Hosting, *, terminal_on: bool) -> Dict[str, Any]:
-    """*backend*'s row field on a hosted Crew: ``supported``, the offered ``methods``
-    and, when it is not supported, the ``reason`` code."""
+    """*backend*'s row field on a hosted Crew: ``supported``, the offered ``methods``,
+    the ``server_credential`` the server could deliver for it (``""`` when none) and,
+    when it is not supported, the ``reason`` code."""
+    declaration = declaration_for(backend)
+    credential = declaration.server_credential_env[0] if declaration.server_credential_env else ""
     methods = offered_methods(backend, host, terminal_on=terminal_on)
     if methods:
-        return {"supported": True, "methods": list(methods), "reason": ""}
-    declared = declaration_for(backend).remote_sign_in
+        return {
+            "supported": True,
+            "methods": list(methods),
+            "reason": "",
+            "server_credential": credential,
+        }
+    return {
+        "supported": False,
+        "methods": [],
+        "reason": _unavailable_reason(declaration.remote_sign_in, host),
+        "server_credential": credential,
+    }
+
+
+def _unavailable_reason(declared: Tuple[str, ...], host: Hosting) -> str:
+    """Why none of *declared* is offered on *host*, as the remedy a person can take.
+
+    A personal Crew's way in is its Terminal. Elsewhere a harness that takes a
+    delivered key is pointed at the service account that would carry it, before
+    the Terminal a team Crew never has.
+    """
     if not declared:
-        reason = REASON_LOCAL_BROWSER_ONLY
-    elif REMOTE_SIGN_IN_TERMINAL in declared:
-        reason = REASON_NO_TERMINAL
-    else:
-        reason = REASON_SERVER_MANAGED
-    return {"supported": False, "methods": [], "reason": reason}
+        return REASON_LOCAL_BROWSER_ONLY
+    if REMOTE_SIGN_IN_TERMINAL in declared and host.personal:
+        return REASON_NO_TERMINAL
+    if REMOTE_SIGN_IN_SERVER_KEY in declared:
+        if host.service_account:
+            return REASON_SERVICE_ACCOUNT_LACKS_KEY
+        return REASON_NEEDS_SERVICE_ACCOUNT
+    if REMOTE_SIGN_IN_TERMINAL in declared:
+        return REASON_NO_TERMINAL
+    return REASON_SERVER_MANAGED
 
 
 def terminal_on() -> bool:

@@ -118,7 +118,7 @@ person's Kiro account:
 | `run_as` | What the launch delivers | Who may choose it |
 |---|---|---|
 | `owner` | On a personal Crew, the owner's own Kiro API key as `KIRO_API_KEY`, when they stored one (`PUT /api/v1/me/kiro-key`). On a team Crew never the key (`run_as.delivers_owner_key`), see below. Otherwise nothing: the owner signs in inside the Crew's dashboard the first time, and that sign-in stays on the Crew's volume. On a team Crew every teammate's work then runs on the owner's account. | The Crew's owner only, for the kinds in `run_as.owner.kinds`. An admin cannot put a Crew onto someone else's credential. |
-| `service:<id>` | The service account's `env`, every value a secret reference resolved at that moment. | The creator, the owner or an admin, for the kinds the account lists; when it names `groups`, only a member of one of them (admins always may). |
+| `service:<id>` | The service account's `env`, every value a secret reference resolved at that moment: `KIRO_API_KEY`, and any other agent harness's model credential the account carries (`ANTHROPIC_API_KEY` for Claude Code, below). | The creator, the owner or an admin, for the kinds the account lists; when it names `groups`, only a member of one of them (admins always may). |
 
 The creator chooses at `POST /api/v1/crews` (`run_as`, else the server's
 default for the kind); later the owner or an admin changes it with
@@ -137,7 +137,8 @@ section):
   "defaults": {"personal": "owner", "team": "service:eng-bot"},
   "service_accounts": [
     {"id": "eng-bot", "name": "Engineering bot", "description": "...",
-     "env": {"KIRO_API_KEY": "vault:run_as.service_accounts.eng-bot.env.KIRO_API_KEY"},
+     "env": {"KIRO_API_KEY": "vault:run_as.service_accounts.eng-bot.env.KIRO_API_KEY",
+             "ANTHROPIC_API_KEY": "vault:run_as.service_accounts.eng-bot.env.ANTHROPIC_API_KEY"},
      "kinds": ["team"], "groups": ["corp:engineering"]}
   ]
 }
@@ -148,9 +149,37 @@ Every key is optional; with none every Crew runs on its owner. An account's
 reference (never the secret) and no name the launch contract owns. A default
 must be allowed for its kind and, for a service account, carry no `groups`, so
 the default works for whoever creates a Crew; a kind its owner may not run on
-needs an explicit default. A profile's `env` may not set `KIRO_API_KEY`: the
-reader refuses it with a message pointing here, because a profile is shared by
-every Crew on it whoever it belongs to.
+needs an explicit default. A profile's `env` may not set any agent harness
+credential (`config.IDENTITY_ENV_NAMES`: every `server_credential_env` variable a
+harness declares, so `KIRO_API_KEY` and `ANTHROPIC_API_KEY`): the reader refuses it
+with a message pointing here, because a profile is shared by every Crew on it
+whoever it belongs to, owner-run team Crews included.
+
+**Harness credentials on a service account.** Which variables sign which agent
+harness in is the harness's own declaration
+(`AgentAuthDeclaration.server_credential_env` in `agent_sdk/host_auth.py`), not a
+list of this server's (read through `agent_sdk/host_auth_remote.py`): `KIRO_API_KEY` signs in Kiro CLI and KAS,
+`ANTHROPIC_API_KEY` signs in Claude Code. `run_as.harnesses_of` reads an account's
+`env` against it, `GET /api/v1/run-as` names the harnesses on each service-account
+choice (`harnesses`, config ids) and lists every such variable with the harnesses it
+signs in (`harness_credentials`). An account's `env` stays a general map: a
+variable no harness declares is delivered as before and signs nothing in. An
+account may carry only `ANTHROPIC_API_KEY`; a Crew on it then has no Kiro identity
+(nobody signs in to Kiro on a service account), so it runs Claude Code.
+
+**Claude Code on a team Crew.** Claude Code signs in through its own login
+(`/login`), which on a hosted Crew finishes only in the Crew's Terminal, and a team
+Crew has none over the relay. The owner's personal Claude login is never offered on
+a team Crew, and the server never delivers one: a login made there would sit in the
+Crew's home, and Claude Code's credential reaches every agent process a teammate's
+chat starts, so every teammate would work on, and could copy, a credential that is
+the owner's own and outlives their access. That is the reason team Crews stopped
+getting the owner's Kiro key, and the same reason holds here. The way in is an
+organization key: an admin adds an Anthropic API key to a service account, the
+launch delivers it as `ANTHROPIC_API_KEY` in the secret half of a Crew that runs
+on that account (never an owner-run one, and never from a profile), and Claude Code
+run through its Agent SDK uses it with no sign-in and no approval prompt, ahead of
+any stored login.
 
 A member's own key is write-only: sealed (`secret_box`, context
 `member-kiro-key:<member id>`, so a copy moved to another member's row does not
@@ -159,7 +188,8 @@ and removed only from a browser session (an API token cannot point the person's
 Crews at another account), each an audit row without the value.
 
 **What a Crew's agent can read.** `KIRO_API_KEY` and a service account's
-`env` reach the Crew gateway's environment, and the Kiro harness keeps them for
+`env` (an `ANTHROPIC_API_KEY` included, which the gateway forwards to Claude Code
+with the rest of the `ANTHROPIC_*` namespace) reach the Crew gateway's environment, and the Kiro harness keeps them for
 the agent's own process (`client_start._resolve_spawn_env(kiro_api_key=True)`),
 whose commands can then print them: the engine signs in from its environment,
 and no host-auth path yet hands it a key the agent's commands cannot see. So:
@@ -204,7 +234,7 @@ its hosting allows. A Crew knows it is hosted from its launch contract
 | Method | What the person does | Offered when |
 |---|---|---|
 | `kiro_device` | Kiro sign-in card: opens the verification page on their own device and approves the code | the Crew does not run on a service account |
-| `server_key` | nothing: the launch delivers `KIRO_API_KEY` (`run_as`) | the launch carried the key |
+| `server_key` | nothing: the launch delivers the harness's own credential (`run_as`), one of its `server_credential_env` variables: `KIRO_API_KEY`, or `ANTHROPIC_API_KEY` for Claude Code | the launch carried one of that harness's variables |
 | `harness_key` | types the provider key into the harness's card in Settings > Agent Harness | always |
 | `terminal` | runs the harness's own command-line sign-in in the dashboard's Terminal, ending on a device code, a pasted code or a key prompt | a personal Crew whose Terminal is on (a team Crew has no Terminal over the relay: every relayed person is a teammate) |
 
@@ -213,7 +243,8 @@ its hosting allows. A Crew knows it is hosted from its launch contract
 | KAS (Kiro Crew's engine) | `kiro_device` (Builder ID, company SSO, Google, GitHub), `server_key` | supported; on a service-account Crew only with the server's key |
 | Kiro CLI | `server_key`, `terminal` (`kiro-cli login --use-device-flow`) | with the server's key, or on a personal Crew with the Terminal |
 | Strands, DeepSeek Harness | `harness_key` | supported |
-| Claude Code, Codex, OpenCode, MiMo Code, pi, goose, GitHub Copilot CLI | `terminal` (`claude` `/login` with a pasted code; `codex login --device-auth`; `opencode auth login`; `mimo providers login`; pi's `/login`; `goose configure`; `copilot login` / `gh auth login`) | personal Crew with the Terminal on; not available on a team Crew |
+| Claude Code | `server_key` (`ANTHROPIC_API_KEY` from a service account), `terminal` (`claude` `/login` with a pasted code) | personal Crew with the Terminal on; any Crew, team Crews included, that runs on a service account carrying an Anthropic API key. Never the owner's own login on a team Crew (above) |
+| Codex, OpenCode, MiMo Code, pi, goose, GitHub Copilot CLI | `terminal` (`codex login --device-auth`; `opencode auth login`; `mimo providers login`; pi's `/login`; `goose configure`; `copilot login` / `gh auth login`) | personal Crew with the Terminal on; not available on a team Crew |
 | Google Antigravity | none: its Google sign-in returns to a loopback callback on the Crew's machine | not available |
 
 What makes each one work through the relay:
@@ -255,9 +286,9 @@ any choice; Bring your harness stays), and the chat composer's
 "your organization's server" rather than this machine.
 
 **What is refused.** `GET /api/acp-backends` carries `remote_sign_in`
-(`supported`, the offered `methods`, a `reason`: `local_browser_only`,
-`no_terminal` or `server_managed`, and the row's `server_name`, the same name as
-below) on every row of a hosted Crew, and a top-level
+(`supported`, the offered `methods`, the `server_credential` a service account
+could carry for it, `""` when none, a `reason`, and the row's `server_name`, the
+same name as below) on every row of a hosted Crew, and a top-level
 `hosted` (`server_name`: the Crew's branded product name, else the server's host
 name; `kind`; `service_account`; `may_sign_in` for this caller). The dashboard's
 harness picker shows an unsupported harness as "Not available on this hosted
@@ -266,6 +297,17 @@ Crew" with the reason and no Use button, and the config PATCH refuses to pick it
 (409 `harness_unavailable_hosted`, whose message names the server's host name:
 "This agent harness can't be signed in on a Crew hosted by <host>."). A Crew no
 server hosts sees none of this.
+
+The `reason` is the remedy a person can take (`hosted_sign_in._unavailable_reason`),
+and the harness picker words each one:
+
+| `reason` | When | What the picker says |
+|---|---|---|
+| `local_browser_only` | the harness declares no remote sign-in | it signs in only through a browser on the Crew's own machine |
+| `no_terminal` | a personal Crew whose Terminal is off, for a harness that signs in from a terminal; or a team Crew, for one with no server-delivered credential | it signs in from a terminal, which this Crew does not offer |
+| `needs_service_account` | an owner-run team Crew, for a harness that takes a server-delivered credential | an admin can add that credential (named by `server_credential`) to a service account, and the owner can then move the Crew onto it |
+| `service_account_lacks_key` | a Crew on a service account that carries none of the harness's credentials | an admin can add that credential to the service account the Crew runs on |
+| `server_managed` | a service-account Crew, for a harness whose only remote sign-in is Kiro's (none today) | the server manages the Crew's Kiro account |
 
 ### Shares
 

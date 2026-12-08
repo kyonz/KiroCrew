@@ -4,7 +4,11 @@
 a Crew of their own, the server's default and whether a Crew of that kind on its
 owner gets the owner's stored key (``owner_key_delivered``: never on a team Crew,
 where teammates could read it), plus whether the caller has stored a Kiro API
-key, so the New Crew dialog can say what ``owner`` will mean.
+key, so the New Crew dialog can say what ``owner`` will mean. Each service
+account choice names the agent harnesses its environment signs in
+(``harnesses``), and ``harness_credentials`` lists every variable a service
+account may carry for a harness, so the portal can say which harnesses a choice
+enables.
 A Crew's ``run_as`` itself is set through ``POST``/``PATCH /api/v1/crews``
 (:mod:`.api_crews`) under the rules of :mod:`.run_as`.
 
@@ -60,7 +64,9 @@ async def run_as_choices(request: web.Request) -> web.Response:
         for kind in CREW_KINDS
     }
     key = await call(ctx, run_as_rules.member_key_view, ctx.store, member.id)
-    return json_ok({"kinds": kinds, "kiro_key": key})
+    return json_ok(
+        {"kinds": kinds, "kiro_key": key, "harness_credentials": run_as_rules.harness_credentials()}
+    )
 
 
 async def get_kiro_key(request: web.Request) -> web.Response:
@@ -122,6 +128,18 @@ ROUTES: list[Route] = [
                     },
                 },
                 "kiro_key": _KEY_VIEW,
+                "harness_credentials": {
+                    "type": "array",
+                    "description": "Each variable a service account's env may carry to sign"
+                    " an agent harness in, and the harnesses (config ids) it signs in.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "env": {"type": "string"},
+                            "harnesses": {"type": "array", "items": {"type": "string"}},
+                        },
+                    },
+                },
             },
         },
     ),

@@ -266,8 +266,10 @@ async def test_choices_list_what_the_caller_may_pick_per_kind(tmp_path: Path) ->
         "mode": "owner",
         "name": "Ada",
         "description": "",
+        "harnesses": [],
     }
     assert team["choices"][1]["description"] == "For the platform team"
+    assert team["choices"][1]["harnesses"] == ["kiro", "kas"]
     assert [c["value"] for c in body["kinds"]["personal"]["choices"]] == ["owner"]
     assert body["kinds"]["personal"]["owner_key_delivered"] is True
     assert team["owner_key_delivered"] is False

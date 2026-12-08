@@ -40,6 +40,8 @@ from kiro_crew.agent_sdk.backends import (
     ACP_BACKENDS_KNOWN,
 )
 from kiro_crew.agent_sdk.host_auth import (
+    ANTHROPIC_API_KEY_ENV,
+    KIRO_API_KEY_ENV,
     REMOTE_SIGN_IN_METHODS,
     AgentAuthDeclaration,
     declaration_for,
@@ -50,8 +52,8 @@ OWNER = "m-" + "a" * 26
 TEAMMATE = "m-" + "b" * 26
 SERVER = "https://crews.example.com"
 
+#: Harnesses whose only remote sign-in is the Terminal.
 TERMINAL_HARNESSES = (
-    ACP_BACKEND_CLAUDE,
     ACP_BACKEND_CODEX,
     ACP_BACKEND_COPILOT,
     ACP_BACKEND_GOOSE,
@@ -61,7 +63,9 @@ TERMINAL_HARNESSES = (
 )
 
 
-def _env(kind: str = "team", run_as: str = f"owner:{OWNER}", key: bool = False) -> dict:
+def _env(
+    kind: str = "team", run_as: str = f"owner:{OWNER}", key: bool = False, anthropic: bool = False
+) -> dict:
     env = {
         hosted_sign_in.ENV_SERVER_URL: SERVER,
         hosted_sign_in.ENV_KIND: kind,
@@ -69,7 +73,9 @@ def _env(kind: str = "team", run_as: str = f"owner:{OWNER}", key: bool = False) 
         hosted_sign_in.ENV_OWNER: OWNER,
     }
     if key:
-        env[hosted_sign_in.ENV_KIRO_API_KEY] = "test-key-not-real"
+        env[KIRO_API_KEY_ENV] = "test-key-not-real"
+    if anthropic:
+        env[ANTHROPIC_API_KEY_ENV] = "test-anthropic-key-not-real"
     return env
 
 
@@ -114,7 +120,12 @@ def test_an_unknown_method_is_refused_at_declaration() -> None:
 
 def test_kas_signs_in_with_the_device_code_on_an_owner_crew() -> None:
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_KAS, _host(), terminal_on=False)
-    assert row == {"supported": True, "methods": ["kiro_device"], "reason": ""}
+    assert row == {
+        "supported": True,
+        "methods": ["kiro_device"],
+        "reason": "",
+        "server_credential": KIRO_API_KEY_ENV,
+    }
 
 
 def test_kas_on_a_service_account_needs_the_server_key() -> None:
@@ -122,8 +133,14 @@ def test_kas_on_a_service_account_needs_the_server_key() -> None:
     assert hosted_sign_in.remote_sign_in(ACP_BACKEND_KAS, without, terminal_on=True) == {
         "supported": False,
         "methods": [],
-        "reason": hosted_sign_in.REASON_SERVER_MANAGED,
+        "reason": hosted_sign_in.REASON_SERVICE_ACCOUNT_LACKS_KEY,
+        "server_credential": KIRO_API_KEY_ENV,
     }
+    # Another harness's key signs no Kiro harness in.
+    anthropic_only = _host(run_as="service:eng-bot", anthropic=True)
+    assert not hosted_sign_in.remote_sign_in(ACP_BACKEND_KAS, anthropic_only, terminal_on=True)[
+        "supported"
+    ]
     with_key = _host(run_as="service:eng-bot", key=True)
     row = hosted_sign_in.remote_sign_in(ACP_BACKEND_KAS, with_key, terminal_on=True)
     assert row["supported"] and row["methods"] == ["server_key"]
@@ -132,7 +149,7 @@ def test_kas_on_a_service_account_needs_the_server_key() -> None:
 def test_kiro_cli_runs_on_the_server_key_or_the_personal_terminal() -> None:
     team = _host()
     assert hosted_sign_in.remote_sign_in(ACP_BACKEND_KIRO, team, terminal_on=True)["reason"] == (
-        hosted_sign_in.REASON_NO_TERMINAL
+        hosted_sign_in.REASON_NEEDS_SERVICE_ACCOUNT
     )
     keyed = hosted_sign_in.remote_sign_in(ACP_BACKEND_KIRO, _host(key=True), terminal_on=False)
     assert keyed["methods"] == ["server_key"]
@@ -154,9 +171,85 @@ def test_a_terminal_sign_in_needs_a_personal_crew_with_the_terminal_on(backend: 
     personal = _host(kind="personal")
     assert hosted_sign_in.remote_sign_in(backend, personal, terminal_on=True)["supported"]
     off = hosted_sign_in.remote_sign_in(backend, personal, terminal_on=False)
-    assert off == {"supported": False, "methods": [], "reason": hosted_sign_in.REASON_NO_TERMINAL}
+    assert off == {
+        "supported": False,
+        "methods": [],
+        "reason": hosted_sign_in.REASON_NO_TERMINAL,
+        "server_credential": "",
+    }
     team = hosted_sign_in.remote_sign_in(backend, _host(), terminal_on=True)
     assert team["reason"] == hosted_sign_in.REASON_NO_TERMINAL
+    # A key some other harness reads signs this one in nowhere.
+    keyed = _host(run_as="service:eng-bot", key=True, anthropic=True)
+    assert not hosted_sign_in.remote_sign_in(backend, keyed, terminal_on=True)["supported"]
+
+
+# -- Claude Code on each kind of hosted Crew -----------------------------------------
+
+
+def test_claude_code_on_a_personal_crew_signs_in_from_the_terminal() -> None:
+    personal = _host(kind="personal")
+    on = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, personal, terminal_on=True)
+    assert on["supported"] and on["methods"] == ["terminal"]
+    off = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, personal, terminal_on=False)
+    assert off["reason"] == hosted_sign_in.REASON_NO_TERMINAL
+    assert off["server_credential"] == ANTHROPIC_API_KEY_ENV
+
+
+def test_claude_code_on_an_owner_run_team_crew_points_at_a_service_account() -> None:
+    # The owner's own login is never offered on a team Crew: no Terminal, no key.
+    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, _host(), terminal_on=True)
+    assert row == {
+        "supported": False,
+        "methods": [],
+        "reason": hosted_sign_in.REASON_NEEDS_SERVICE_ACCOUNT,
+        "server_credential": ANTHROPIC_API_KEY_ENV,
+    }
+    refusal = hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, _host(), terminal_on=True)
+    assert refusal is not None and refusal.code == hosted_sign_in.CODE_HARNESS_UNAVAILABLE
+
+
+def test_claude_code_on_a_service_account_crew_runs_on_its_anthropic_key() -> None:
+    keyed = _host(run_as="service:eng-bot", anthropic=True)
+    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, keyed, terminal_on=False)
+    assert row["supported"] and row["methods"] == ["server_key"]
+    assert hosted_sign_in.selection_refusal(ACP_BACKEND_CLAUDE, keyed, terminal_on=False) is None
+    # A Kiro key alone is not Claude Code's.
+    kiro_only = _host(run_as="service:eng-bot", key=True)
+    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, kiro_only, terminal_on=True)
+    assert row["reason"] == hosted_sign_in.REASON_SERVICE_ACCOUNT_LACKS_KEY
+
+
+def test_claude_code_on_a_personal_service_account_crew_takes_either_way_in() -> None:
+    host = _host(kind="personal", run_as="service:eng-bot", anthropic=True)
+    row = hosted_sign_in.remote_sign_in(ACP_BACKEND_CLAUDE, host, terminal_on=True)
+    assert row["methods"] == ["server_key", "terminal"]
+
+
+def test_only_declared_credentials_are_read_from_the_launch() -> None:
+    env = _env(run_as="service:eng-bot", anthropic=True)
+    env["OPENAI_API_KEY"] = "not-a-declared-credential"
+    host = hosted_sign_in.hosting(env)
+    assert host is not None and host.server_credentials == frozenset({ANTHROPIC_API_KEY_ENV})
+
+
+def test_a_server_key_sign_in_needs_its_credential_variable_and_back() -> None:
+    base: dict[str, Any] = dict(
+        backend="x",
+        credential_leaves=(),
+        home_override_env_vars=(),
+        adapter_own_leaves=(),
+        sign_in_remedy="Sign in.",
+        signed_out_message="Signed out.",
+        host_logout_retires_children=False,
+        entitlement_source="own_credential_file",
+    )
+    with pytest.raises(ValueError, match="server_credential_env"):
+        AgentAuthDeclaration(**base, remote_sign_in=("server_key",))
+    with pytest.raises(ValueError, match="server_credential_env"):
+        AgentAuthDeclaration(**base, server_credential_env=("X_KEY",))
+    with pytest.raises(ValueError, match="invalid server credential"):
+        AgentAuthDeclaration(**base, remote_sign_in=("server_key",), server_credential_env=("1X",))
 
 
 def test_antigravity_is_never_available_on_a_hosted_crew() -> None:
@@ -505,6 +598,7 @@ async def test_the_backend_rows_say_which_harnesses_a_hosted_crew_can_sign_in(
         "supported": False,
         "methods": [],
         "reason": hosted_sign_in.REASON_NO_TERMINAL,
+        "server_credential": "",
         "server_name": "Acme Crews",
     }
     assert "remote_sign_in" not in local
