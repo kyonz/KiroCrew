@@ -286,7 +286,8 @@ describe('forms and placement', () => {
     expect(css).toMatch(/\.tb-crew-pill\[data-form="phone"\] \.tb-crew-pill-name\{max-width:min\(128px,calc\(100vw - 250px\)\)\}/)
     // The server and the role show only in the desktop field, and only with room.
     expect(css).toMatch(/\.tb-crew-pill \.tb-crew-pill-server,\.tb-crew-pill \.tb-crew-pill-role\{display:none\}/)
-    expect(css).toMatch(/@container tb-search \(min-width: 360px\)\{\s*\.tb-crew-pill\[data-form="bar"\]/)
+    expect(css).toMatch(/@container tb-search \(min-width: 300px\)\{\s*\.tb-crew-pill\[data-form="bar"\] \.tb-crew-pill-role\{display:inline\}/)
+    expect(css).toMatch(/@container tb-search \(min-width: 440px\)\{\s*\.tb-crew-pill\[data-form="bar"\] \.tb-crew-pill-server\{display:inline\}/)
   })
 
   it('sits at the top left of the search field on a desktop bar and in the leading cell on a phone', () => {

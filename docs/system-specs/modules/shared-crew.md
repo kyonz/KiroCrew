@@ -2451,8 +2451,8 @@ Crew's pane form and the tab strip above a relay Crew never draw it.
   nothing there: a hosted Crew has no tabs of its own, so the pill is its one
   indicator.
 
-In the desktop field the pill names the server and the role only while the
-field is at least 360px wide (a container query on `tb-search-group`), so a
+In the desktop field the pill adds the role once the field is 300px wide and
+the server's name from 440px (container queries on `tb-search-group`), so a
 narrow window keeps "Run a command" readable; below that, and always on a phone,
 it keeps the mark and the name, capped at `min(128px, 100vw - 250px)` on a
 phone, and its hint and accessible name keep the whole sentence. The phone form
