@@ -147,17 +147,18 @@ function ServerCard({ server, crews, crewsLoading, onReconnect }: {
   const host = (() => {
     try { return new URL(server.url).host } catch { return server.url }
   })()
+  const account = server.member ? t('components.privateServers.signed_in_as', { who: server.member.name || server.member.email, host }) : host
   // The server's own portal, where a Crew is created; only an http(s) address is linked.
   const portal = safeHttpUrl(server.url)
   return (
     <Card data-testid="private-server-card" data-server={server.id}>
       <div className="flex flex-wrap items-center gap-3">
         <ServerMark name={server.name} />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-text-strong truncate">{server.name}</div>
-          <div className="text-[12px] text-muted truncate">
-            {server.member ? t('components.privateServers.signed_in_as', { who: server.member.name || server.member.email, host }) : host}
-          </div>
+        {/* A floor under the name block, so on a phone the buttons wrap below
+            it rather than squeezing it to a letter. */}
+        <div className="min-w-0 flex-1 basis-[12rem]" data-testid="private-server-who">
+          <div className="text-sm font-medium text-text-strong break-words">{server.name}</div>
+          <div className="text-[12px] text-muted truncate" title={account}>{account}</div>
         </div>
         <div className="flex items-center gap-2 ml-auto">
           {status === 'SIGNED_OUT' && (

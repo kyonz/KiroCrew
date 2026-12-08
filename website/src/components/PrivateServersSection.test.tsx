@@ -228,6 +228,20 @@ describe('PrivateServersSection: remote Crews', () => {
     expect(screen.getByTestId('private-server-sign-in')).toBeVisible()
   })
 
+  it('keeps the server name whole and the account line readable beside the buttons', async () => {
+    listServers([signedOut], crews.slice(1, 2))
+    renderWithProviders(<PrivateServersSection />)
+    await screen.findByTestId('private-server-reconnect')
+    const who = screen.getByTestId('private-server-who')
+    // A flex floor under the name block wraps the buttons below it on a phone;
+    // with none it shrank to one truncated letter.
+    expect(who.className).toMatch(/\bbasis-\[12rem\]/)
+    const [name, account] = Array.from(who.children) as HTMLElement[]
+    expect(name).toHaveTextContent(signedOut.name)
+    expect(name.className).not.toMatch(/\btruncate\b/)
+    expect(account).toHaveAttribute('title', account.textContent ?? '')
+  })
+
   it('disconnects after a confirm and reads the list again', async () => {
     let servers = [serverA]
     server.use(
