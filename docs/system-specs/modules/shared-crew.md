@@ -2425,7 +2425,8 @@ Crew's pane form and the tab strip above a relay Crew never draw it.
   `dashboard.instance_label` when set, "On this computer"), then one group per
   server headed by its name: each Crew as a Remote Crews row
   (`RemoteCrewMenuRow`), "<type> · <state>" plus "Shared by <owner>" on a Crew
-  a teammate shared and "Starts when you open it" on a stopped one, the state in
+  a teammate shared or "Owner" on the person's own team Crew, and "Starts when
+  you open it" on a stopped one, the state in
   the portal's words (`privateCrewState`), and "All Crews on <server>", the
   portal's Crews page in a new tab. Choosing a Crew opens it through the
   gateway's open as Settings does (`openPrivateCrew`): a new tab in a browser, a

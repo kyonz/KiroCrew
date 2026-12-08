@@ -229,6 +229,7 @@ describe("on this computer's Crew with private servers", () => {
     expect(rows.map(r => r.getAttribute('data-crew'))).toEqual(['c-1', 'c-3'])
     expect(rows[0].textContent).toContain('Shared · Running · Shared by Ada Lovelace')
     expect(rows[1].textContent).toContain('Private · Stopped · Starts when you open it')
+    expect(rows[1].textContent).not.toContain('Owner')
     expect(within(groups[1]).getByText('You have no Crews on Lab Crews yet.')).toBeTruthy()
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     await u.click(within(groups[0]).getByTestId('private-server-pill-all'))
@@ -335,5 +336,20 @@ describe('openHostedCrew', () => {
     expect(form.style.display).toBe('none')
     expect([...new FormData(form).entries()]).toEqual([['crew', 'c-9']])
     expect(submit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("a person's own team Crew on a private server", () => {
+  it('reads Owner after its state, as the hosted menu does', async () => {
+    mount({
+      hosted: false,
+      servers: [server({ crews: [
+        { id: 'c-5', endpointId: 'e-5', name: 'Docs team', kind: 'team', access: 'owner', ownerName: 'Grace Hopper', state: 'running', connected: true, lastActivityAt: null },
+      ] })],
+    })
+    const u = userEvent.setup()
+    await u.click(await pill())
+    const menu = await screen.findByTestId('crew-pill-menu')
+    expect(within(menu).getByTestId('private-crew-pill-row').textContent).toContain('Shared · Running · Owner')
   })
 })

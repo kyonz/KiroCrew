@@ -5,7 +5,8 @@
  * for the person (theirs and the ones shared with them) and "All Crews on
  * <server>", the server portal's Crews page. Each row is the Remote Crews row
  * (`RemoteCrewMenuRow`): "<type> · <state>", then "Shared by <owner>" on a
- * Crew a teammate shared and "Starts when you open it" on a stopped one, the
+ * Crew a teammate shared or "Owner" on the person's own team Crew, and "Starts
+ * when you open it" on a stopped one, the
  * state in the server portal's words. Choosing one opens it as Settings does
  * (`openPrivateCrew` over the gateway's `open`): a new tab in a browser, a
  * window of the app in the desktop app. A refusal stays under the row with the
@@ -41,6 +42,8 @@ function PrivateCrewItem({ server, crew, close }: { server: PrivateServer; crew:
   const stopping = crew.state === 'stopping'
   const status = [privateCrewState(crew).label]
   if (crew.access === 'teammate' && crew.ownerName) status.push(t('components.privateServers.shared_by', { name: crew.ownerName }))
+  // A personal Crew is only ever its owner's, so only a team Crew says whose it is.
+  else if (crew.access === 'owner' && crew.kind === 'team') status.push(t('components.hostedCrews.role_owner'))
   if (crew.state === 'stopped' || !crew.state) status.push(t('components.privateServers.starts_when_opened'))
   const refusalId = `private-crew-refusal-${server.id}-${crew.id}`
   // Where it opens: a window of the app in the desktop app, a new tab in a browser.
