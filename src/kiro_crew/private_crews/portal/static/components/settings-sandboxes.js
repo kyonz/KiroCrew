@@ -108,6 +108,7 @@ export class KcSettingsSandboxes extends SettingsSection {
             field(t('settings.sandboxes.context'), textInput(settings, 'context')),
             field(t('settings.sandboxes.storage_class'), textInput(settings, 'storage_class')),
             field(t('settings.sandboxes.image_pull_secret'), textInput(settings, 'image_pull_secret')),
+            field(t('settings.sandboxes.max_run'), numberInput(settings, 'max_run_seconds', { min: 0, max: 2592000, placeholder: '0' }), { hint: t('settings.sandboxes.max_run_hint') }),
           ),
         );
       } else {

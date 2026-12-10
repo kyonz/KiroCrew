@@ -1,5 +1,7 @@
 # kubectl apply -k deploy/private-crews/kubernetes
-# Replace crews.example.com and the image names first (or patch them here).
+# Replace crews.example.com and the image names first (or patch them here), and
+# create the server's Secret (server.yaml says how). migrate-job.yaml is applied
+# on its own, per upgrade.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

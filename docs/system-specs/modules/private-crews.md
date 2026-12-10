@@ -620,7 +620,9 @@ reaches a connected Crew.
 profile with `isolation: process` needs none, since its runner runs `join` itself), resources,
 `env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
 references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
-`run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
+`run_as`), `idle_stop_minutes`, and the backend's own section (`kubernetes`:
+`namespace`, `api_url`, `kubeconfig`, `context`, `storage_class`,
+`service_account`, `node_selector`, `image_pull_secret`, `max_run_seconds`). `sandboxes.default_profile` names the one
 a new Crew takes.
 
 ### The launch contract (`private_crews.sandboxes.base`)
@@ -713,7 +715,7 @@ hosted Crew at its next restart, and neither stops a Crew from starting.
 | Backend | Module | How a Crew runs |
 |---|---|---|
 | Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. The agent reports every item of a poll before it polls again, so work a runner still holds claimed when its next poll begins was lost with its poll answer: it goes back to the queue (a `start` then gets a freshly minted key), and after three claims fails with `lost` (audit `runner.work_lost`). Work an offline runner holds reads as that runner being offline. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
-| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod with the Pod's own `terminationGracePeriodSeconds` (the drain bound plus `STOP_MARGIN_SECONDS`) and keeps the claim; delete removes all three, at once. |
+| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One on-demand `batch/v1` Job while the Crew runs, and one PersistentVolumeClaim per Crew, in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. Nothing of a stopped Crew runs: start creates the Job, stop and idle stop delete it, and the claim keeps the Crew's data home between runs. The Job runs one Pod with `restartPolicy: OnFailure` and `backoffLimit` `BACKOFF_LIMIT` (3), so a crashed gateway restarts in place; `ttlSecondsAfterFinished` (`FINISHED_TTL_SECONDS`, 300) lets the cluster remove an ended Job, and the profile's `kubernetes.max_run_seconds` (0, the default, is none) becomes `activeDeadlineSeconds`. The launch environment is a Secret owned by the Job and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token, and carries `kirocrew.dev/job` naming its Job. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Job's `Failed` and `Complete` conditions and its newest Pod's phase and waiting reasons, so `BackoffLimitExceeded`, `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a container the Job is about to restart reads as `starting`, and a failed or finished Job is replaced on the next start. A Crew started as a bare Pod by an earlier server has that Pod deleted first on its next start, stop or delete (it holds the `ReadWriteOnce` claim the Job's Pod needs), and reads as that Pod until then. Stop deletes the Job with the Pod's own `terminationGracePeriodSeconds` (the drain bound plus `STOP_MARGIN_SECONDS`) and keeps the claim; delete removes all three, at once. |
 | E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
 
 ### A process runner serves one Crew
@@ -781,13 +783,15 @@ loop between them. A full pass runs every 30 s and on `wake()`; `wake(crew_id)`
 reconciles that Crew alone at once (start, stop, restart and a runner's report
 wake their own Crew), so a busy server does not re-read every sandbox per click.
 A full pass reads each profile's sandboxes in one paged list call when the
-backend offers `BatchStatusBackend.statuses` (Kubernetes lists the Pods carrying
+backend offers `BatchStatusBackend.statuses` (Kubernetes lists the Jobs and the Pods carrying
 `managed-by`, E2B lists sandboxes by metadata, runners read their own state
 table) and asks `status` only for a Crew the list did not answer, whose row
 changed since the list, or that the pass already acted on. Only the holder of the
 store's `sandbox-reconciler` leader lease (90 s, renewed each pass, released on
 close) reconciles, so two server processes on one database never act on one
-sandbox twice. Its clock and the sleeper between passes are injected. A Crew is `running` only while it holds a host connection
+sandbox twice; in a cluster (section 9) a replica hands start, stop, restart and
+delete to the holder (`sandboxes.cluster_routing.LeaderRoutedOrchestrator`) and
+wakes it. Its clock and the sleeper between passes are injected. A Crew is `running` only while it holds a host connection
 (`hub.is_connected`, which the relay hub decides); a sandbox up without one is
 `provisioning` or `starting`. A connected Crew with no relayed request (and no
 new connection) for `idle_stop_minutes` is stopped and its `desired` set to
@@ -803,6 +807,27 @@ to now. Delete removes the
 sandbox and its storage, closes the host connection, revokes the crew key and
 drops the record; a backend that fails keeps the record, `failed` with the reason,
 so nothing the server created is forgotten. Every lifecycle step is an audit row.
+
+### Schedules (`sandboxes.orchestrator`, `lease_service`, `kiro_crew.hosted_schedule`)
+
+An idle stop leaves nothing of a Kubernetes Crew running, so nothing in the Crew
+is left to fire its cron jobs; the Crew therefore tells the server when the next
+one is due. Its gateway reads `CronService.next_wake_at` every 60 s
+(`hosted_schedule.ScheduleReporter`) and, when the value changed and hourly,
+posts it to `/cps` as `ReportCrewSchedule` (`{"nextWakeAt": <UNIX time> | null}`,
+the crew key as bearer, the Crew's own server only). The server keeps it as the
+Crew's `next_wake_at`, refusing a value that is not a number or `null`, negative,
+or more than a year ahead (`MAX_SCHEDULE_AHEAD_SECONDS`).
+
+The reconciler uses it two ways. A Crew it stopped for idleness
+(`idle_stopped`) is started again `SCHEDULE_LEAD_SECONDS` (120 s) before its
+next run, once per run (`woken_for`), with the audit row `crew.schedule_start`;
+its idle clock then runs again, so after the run it stops as before. And an idle
+Crew whose next run comes before it could be started again for it is kept
+running instead of stopped. A Crew a person stopped is never woken by its
+schedule: `stop` clears `idle_stopped`. The time is a hint that starts the
+Crew's own sandbox; it grants nothing, so a wrong one only starts a Crew early
+or misses its own run.
 
 ### Draining before a stop (`sandboxes.orchestrator`, `relay.restarts`, `kiro_crew.hosted_drain`)
 
@@ -1383,7 +1408,8 @@ the launch contract, so a hosted Crew allows exactly these origins.
 
 ### Assembly (`private_crews.server`)
 
-`build_context(config)` opens the records and the signing key; `build_app(ctx)`
+`build_context(config)` opens the records (`Store.for_config`: `state.db`, or the
+cluster's database) and the signing key (the shared one in a cluster); `build_app(ctx)`
 assembles the parts; `serve(config)` runs it (TLS from `tls_cert`/`tls_key`, a
 listen backlog of `LISTEN_BACKLOG` so every Crew redialling after a restart is
 queued, the collector tuned by `tune_gc`, an access log that never carries a
@@ -1391,7 +1417,11 @@ query). `build_app`'s upkeep starts the store's checkpointer and a `store.prune`
 loop that deletes expired rows in bounded batches, yielding between them. The order is the
 seam each part codes against:
 
-1. The front middleware answers `/healthz`, reads `X-Forwarded-For` and
+0. In a cluster, `cluster.start` (first in `cleanup_ctx`, so the replica is a
+   member before any part starts and leaves last).
+1. The front middleware answers `/healthz`, then `cluster.internal_request`
+   (another replica's signed call, or a viewer request it handed over, which
+   keeps the person's address and scheme as that replica read them), reads `X-Forwarded-For` and
    `X-Forwarded-Proto` only from a peer in `trusted_proxies`, refuses a `Host`
    that is neither the public host nor `<endpoint id>.<crew_domain>` with 421, and
    marks the request with its host kind.
@@ -1451,11 +1481,19 @@ provider (`--issuer` with `--client-id`) and/or a SAML one
 has no administrator; `kirocrew private-crews admin setup-code` prints it again; TLS is terminated by the server
 (`tls_cert`, `tls_key`) or by a proxy in front of it (`trusted_proxies`). The
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
-certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
-the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), a
+certificate. `kirocrew private-crews migrate` brings the records to this
+version's schema and, in a cluster, creates the shared signing key, ahead of a
+rollout; the `admin` commands open the records `server.json` names, the
+cluster's database included, and `admin rotate-keys` in a cluster rotates the
+shared key and bumps the settings signal so every replica signs with it within a
+heartbeat. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
+the Kiro Crew image running `join`) and the server image (`Dockerfile.server`,
+with the `private-crews-cluster` extra), a
 Compose file with the server and a process-isolated runner for one Crew, Kubernetes manifests
-(namespaces, the server's least-privilege RBAC on Crew Pods, Secrets and claims,
-the Crews' network policy, the server, and an ingress for the portal and the wildcard Crew names) and an E2B
+(namespaces, the server's least-privilege RBAC on Crew Jobs, their Pods, Secrets and claims,
+the Crews' network policy, the server as a Deployment of stateless replicas on a
+shared PostgreSQL database with an autoscaler and a disruption budget, an
+optional `migrate-job.yaml`, and an ingress for the portal and the wildcard Crew names) and an E2B
 template example.
 
 Tests: `test/test_private_crews_*.py`.
@@ -1598,7 +1636,13 @@ records (members, Crews with their `run_as`, shares, keys, leases, tokens,
 sessions, tickets, runners and their work, audit, each member's `email_verified`, `leader_leases`, and the
 indexes the hot lookups need), then the tables of `store_settings` (`settings`,
 `vault`), `store_accounts` (`local_accounts`, `password_links`) and
-`store_credentials` (`member_credentials`). A new table or column is a new step
+`store_credentials` (`member_credentials`). Step 2 adds the cluster's tables
+(`store_cluster.CLUSTER_SCHEMA`: `replicas`, `host_routes`, `restart_holds`,
+`ephemeral`, `rate_events`, `signals`); step 3 adds the Crew's schedule columns
+(`next_wake_at`, `woken_for`, `idle_stopped`). On PostgreSQL
+(`store_engine.PostgresEngine`) the same steps run with SQLite's types widened
+(`postgres_ddl`) under a migration advisory lock, so replicas starting together
+take each step once. A new table or column is a new step
 at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.
 
@@ -1710,9 +1754,72 @@ open-file limit of at least 65536 (a Crew holds one socket, each viewer stream
 one more), and the store on a local SSD. Past about 5000 Crews or 3000 active
 people the loop's core is the ceiling.
 
-### One node per database
+### Many replicas on one database (`private_crews.cluster`)
 
-The store is one SQLite file, which serves one node. What one process keeps in
+The `cluster` section of `server.json` (`config_cluster`) runs the server as any
+number of identical replicas behind one load balancer:
+
+```json
+"cluster": {
+  "database_url": "env:KIROCREW_PRIVATE_CREWS_DATABASE_URL",
+  "database_schema": "private_crews",
+  "secret": "env:KIROCREW_PRIVATE_CREWS_CLUSTER_SECRET",
+  "replica_url": "env:KIROCREW_PRIVATE_CREWS_REPLICA_URL"
+}
+```
+
+`database_url` (a `postgresql://` URL, as a reference) and `secret` (at least
+32 characters every replica shares) are `env:` or `file:` references;
+`replica_url` is how the other replicas reach this one (`http://<pod
+address>:<port>`). A replica also refuses to start without
+`KIROCREW_PRIVATE_CREWS_SECRET_KEY`, since every replica must seal and open the
+portal's secrets with one key. Nothing a replica keeps outlives it, so it runs
+with no volume.
+
+**The store engine** (`store_engine`). The store's SQL is written once for
+SQLite and runs on PostgreSQL through `PostgresEngine`: a connection per thread
+(at most `POSTGRES_POOL_SIZE`, 16) and every store call off the event loop on
+that pool; `?` becomes `%s`, a literal `%` is doubled, `LIKE` becomes `ILIKE`,
+JSON fields are read through `Store._json_text`, and `INSERT OR ...` is written
+as `ON CONFLICT`. Every write transaction takes one transaction-scoped advisory
+lock (`TX_LOCK_KEY`), the same serialization SQLite's `BEGIN IMMEDIATE` gives,
+with a `POSTGRES_LOCK_TIMEOUT_MS` (5 s) wait before it answers busy. Without a
+`cluster` section nothing changes: one process on `state.db`, inline on the loop.
+
+**What was per process, and where it lives now.**
+
+| State | In a cluster |
+|---|---|
+| Host connections | still the WebSocket on one replica; `host_routes` records which replica holds each endpoint (claimed at attach, released only by the connection that still owns it), read by every replica each heartbeat and at once on a miss. A Crew that redials another replica takes the route, and the old replica closes its connection as replaced (4409) at its next heartbeat, never waiting on it there |
+| Viewer requests and streams | a request landing on a replica that does not hold its Crew is authenticated there, then handed to the holder over HTTP or WebSocket (`Cluster.forward`), signed, with the person's address and scheme; the holder relays it as its own |
+| Close, drain, re-check viewers, end a viewer | asked of the holder (`hub.disconnect`, `hub.drain`) or of every replica (`hub.end_viewer`, `hub.recheck_viewers`) |
+| Restart holds | `restart_holds`, so a request on any replica waits for the new connection wherever it comes up |
+| Reconciler | the `sandbox-reconciler` leader lease; other replicas hand lifecycle calls to the holder |
+| Runner long-poll wakes | a `runners.notify` broadcast, and a store probe (`has_queued_work`) every 2 s |
+| Pending sign-ins, SAML replays, connect codes | `ephemeral` (`cluster_state.SharedPending`, `SharedReplays`), taken once from any replica |
+| Sign-in and setup rate limits, the mint limit | `rate_events` (`cluster_state.SharedLimiter`) |
+| Settings saved in the portal | a `settings.reload` broadcast and the `signals` table read each heartbeat |
+| The signing key | sealed in `meta` (`Signer.load_or_create_shared`), created once by whichever replica comes first |
+| Pruning | one replica at a time, under the `store-prune` leader lease |
+
+**Calls between replicas** go to `POST /_cluster/v1/<operation>` on the target's
+`replica_url`, signed with an HMAC of the replica id, a timestamp, the method,
+host, path and body digest, and the client and scheme it carries
+(`X-PCS-Cluster-Auth: v1.<replica>.<time>.<mac>`, at most 60 s old). An unsigned
+or wrongly signed call, or a request claiming to be handed over that no replica
+signed, is refused with 403 before anything else reads it; on a server without a
+`cluster` section `/_cluster/` is a 404.
+
+**Replicas** record themselves in `replicas` every `HEARTBEAT_SECONDS` (5 s);
+one unseen for `REPLICA_TTL_SECONDS` (30 s) is gone, its routes ignored until its
+Crews redial elsewhere, and a stopping replica removes its row and routes at
+once. Tests: `test/test_private_crews_cluster.py` runs two replicas on one
+database on loopback; `test/test_private_crews_store_postgres.py` runs the
+records on PostgreSQL when `KIROCREW_TEST_POSTGRES_URL` is set.
+
+### One node without a cluster
+
+Without a `cluster` section the store is one SQLite file, which serves one node. What one process keeps in
 memory, so a second process would not see it:
 
 | In memory | Why it is per process |

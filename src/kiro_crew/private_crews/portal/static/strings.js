@@ -449,6 +449,8 @@ const catalog = {
   'settings.sandboxes.context': 'Context',
   'settings.sandboxes.storage_class': 'Storage class',
   'settings.sandboxes.image_pull_secret': 'Image pull secret',
+  'settings.sandboxes.max_run': 'Longest run (seconds)',
+  'settings.sandboxes.max_run_hint': "0 lets a Crew's job run until it stops.",
   'settings.sandboxes.template': 'Template',
   'settings.sandboxes.timeout': 'Timeout (seconds)',
   'settings.sandboxes.domain': 'Sandbox domain',

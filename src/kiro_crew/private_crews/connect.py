@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from kiro_crew.private_crews import ids
+from kiro_crew.private_crews import cluster_state, ids
 from kiro_crew.private_crews.api_common import (
     ACCESS_PUBLIC,
     ApiError,
@@ -233,9 +233,35 @@ def normalize_code(code: str) -> str:
 
 def codes_of(ctx: ServerContext) -> ConnectCodes:
     codes = ctx.extras.get(EXTRA_KEY)
-    if not isinstance(codes, ConnectCodes):
-        codes = ctx.extras[EXTRA_KEY] = ConnectCodes(ctx.clock)
-    return codes
+    if not isinstance(codes, (ConnectCodes, SharedConnectCodes)):
+        shared = cluster_state.shared_store(ctx)
+        codes = ctx.extras[EXTRA_KEY] = (
+            SharedConnectCodes(shared) if shared is not None else ConnectCodes(ctx.clock)
+        )
+    return codes  # type: ignore[return-value]
+
+
+class SharedConnectCodes(ConnectCodes):
+    """:class:`ConnectCodes` in the shared records: the exchange may reach any replica."""
+
+    def __init__(self, store: Any) -> None:
+        super().__init__(store.clock)
+        self._shared = cluster_state.SharedPending(
+            store, "connect-code", _Grant, limit=MAX_PENDING_CODES
+        )
+
+    def __len__(self) -> int:
+        return len(self._shared)
+
+    def issue(self, member_id: str, request: ConnectRequest) -> str:
+        code = super().issue(member_id, request)
+        digest = ids.secret_digest(normalize_code(code))
+        grant = self._grants.pop(digest)
+        self._shared.put(digest, grant)
+        return code
+
+    def spend(self, code: str) -> Optional[_Grant]:
+        return self._shared.take(ids.secret_digest(normalize_code(code)))
 
 
 # -- the exchange ----------------------------------------------------------------------

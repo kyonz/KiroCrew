@@ -168,6 +168,47 @@ async def test_a_report_needs_the_crews_own_key(server: RelayServer) -> None:
     assert held is not None and held.credentials == ()
 
 
+async def test_a_crew_reports_when_its_next_cron_job_runs(
+    server: RelayServer, clock: Clock
+) -> None:
+    store = server.ctx.store
+    crew = running_crew(store, add_member(store, "owner"))
+    key = store.rotate_crew_key(crew.id)
+    run_at = int(clock.now) + 3600
+
+    status, body, _ = await server.cps(
+        "ReportCrewSchedule", {"nextWakeAt": run_at}, bearer=key, token_type="API_KEY"
+    )
+    assert (status, body) == (200, {})
+    held = store.crew(crew.id)
+    assert held is not None and held.next_wake_at == run_at
+
+    # No job left: null clears it.
+    status, _, _ = await server.cps(
+        "ReportCrewSchedule", {"nextWakeAt": None}, bearer=key, token_type="API_KEY"
+    )
+    assert status == 200
+    held = store.crew(crew.id)
+    assert held is not None and held.next_wake_at == 0
+
+
+@pytest.mark.parametrize("value", ["soon", True, -1, 10**12])
+async def test_a_schedule_report_out_of_range_is_refused(
+    server: RelayServer, value: object
+) -> None:
+    store = server.ctx.store
+    crew = running_crew(store, add_member(store, "owner"))
+    key = store.rotate_crew_key(crew.id)
+
+    status, body, _ = await server.cps(
+        "ReportCrewSchedule", {"nextWakeAt": value}, bearer=key, token_type="API_KEY"
+    )
+
+    assert status == 400 and body["__type"] == "ValidationException"
+    held = store.crew(crew.id)
+    assert held is not None and held.next_wake_at == 0
+
+
 async def test_a_renewal_mints_again_only_near_the_tokens_end(
     server: RelayServer, clock: Clock
 ) -> None:

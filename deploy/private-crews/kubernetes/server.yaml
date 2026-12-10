@@ -1,23 +1,49 @@
-# The server: one replica (its database is a local SQLite file on the claim),
-# its state on a PersistentVolumeClaim, plain HTTP inside the cluster behind the
-# ingress, which terminates TLS. server.json must then name the ingress
-# controller's addresses in trusted_proxies and listen on 0.0.0.0.
+# The server: stateless replicas behind the ingress, sharing one PostgreSQL
+# database. Any replica answers any request: a viewer's request that lands on a
+# replica not holding its Crew's connection is handed to the one that does, and
+# one replica at a time (a lease in the database) runs the sandbox reconciler, so
+# the Deployment scales out and rolls without downtime and nothing is on a volume.
+# Plain HTTP inside the cluster behind the ingress, which terminates TLS:
+# trusted_proxies must name the ingress controller's addresses.
 #
-# First start: the init container creates server.json and the signing keys when
-# the volume is empty. Then add the sign-in provider and the sandbox profiles:
+# Before the first apply, create the database (PostgreSQL 14 or later, any
+# managed one) and the Secret the replicas read:
+#
+#   kubectl -n kirocrew-crews-server create secret generic kirocrew-crews-server \
+#       --from-literal=database-url='postgresql://crews:<password>@<host>:5432/crews' \
+#       --from-literal=cluster-secret="$(openssl rand -hex 32)" \
+#       --from-literal=secret-key="$(openssl rand -base64 32)"
+#
+# secret-key seals the secrets the portal stores; keep a copy, since without it
+# they cannot be opened again. Then apply, and read the setup code that creates
+# the first administrator:
+#
 #   kubectl -n kirocrew-crews-server exec deploy/kirocrew-crews-server -- \
-#       vi /home/kirocrew/.kiro/private-crews/server.json
-# (or copy an edited file in with kubectl cp) and restart the Deployment.
+#       kirocrew private-crews admin setup-code
+#
+# Sign-in providers and sandbox profiles are set in the portal and kept in the
+# database; server.json below holds only what a replica needs before it can
+# read the database. Upgrading runs the schema migration as each replica starts
+# (one at a time, under a database lock); migrate-job.yaml runs it ahead of the
+# rollout instead.
 apiVersion: v1
-kind: PersistentVolumeClaim
+kind: ConfigMap
 metadata:
   name: kirocrew-crews-server
   namespace: kirocrew-crews-server
-spec:
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 5Gi
+data:
+  server.json: |
+    {
+      "version": 1,
+      "public_url": "https://crews.example.com",
+      "listen": {"host": "0.0.0.0", "port": 8443},
+      "trusted_proxies": ["10.0.0.0/8"],
+      "cluster": {
+        "database_url": "env:KIROCREW_PRIVATE_CREWS_DATABASE_URL",
+        "secret": "env:KIROCREW_PRIVATE_CREWS_CLUSTER_SECRET",
+        "replica_url": "env:KIROCREW_PRIVATE_CREWS_REPLICA_URL"
+      }
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -27,10 +53,12 @@ metadata:
   labels:
     app.kubernetes.io/name: kirocrew-crews-server
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
-    # One writer of the database at a time.
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: kirocrew-crews-server
@@ -40,6 +68,9 @@ spec:
         app.kubernetes.io/name: kirocrew-crews-server
     spec:
       serviceAccountName: kirocrew-crews-server
+      # Crews reconnect to another replica when theirs stops; a replica's own
+      # stop hands its routes over at once.
+      terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -47,32 +78,48 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        - name: init
-          image: ghcr.io/example/kirocrew-crews-server:latest  # Dockerfile.server
-          env:
-            - name: PUBLIC_URL
-              value: https://crews.example.com
-          command:
-            - sh
-            - -c
-            - >-
-              test -f "$KIROCREW_PRIVATE_CREWS_HOME/server.json" ||
-              kirocrew private-crews init --public-url "$PUBLIC_URL"
-          volumeMounts:
-            - name: home
-              mountPath: /home/kirocrew
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kirocrew-crews-server
       containers:
         - name: server
           image: ghcr.io/example/kirocrew-crews-server:latest  # Dockerfile.server
           ports:
             - name: http
               containerPort: 8443
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            # How the other replicas reach this one.
+            - name: KIROCREW_PRIVATE_CREWS_REPLICA_URL
+              value: http://$(POD_IP):8443
+            - name: KIROCREW_PRIVATE_CREWS_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: kirocrew-crews-server, key: database-url}
+            - name: KIROCREW_PRIVATE_CREWS_CLUSTER_SECRET
+              valueFrom:
+                secretKeyRef: {name: kirocrew-crews-server, key: cluster-secret}
+            - name: KIROCREW_PRIVATE_CREWS_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: kirocrew-crews-server, key: secret-key}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+            failureThreshold: 3
           volumeMounts:
+            - name: config
+              mountPath: /home/kirocrew/.kiro/private-crews/server.json
+              subPath: server.json
+              readOnly: true
             - name: home
               mountPath: /home/kirocrew
           resources:
@@ -86,9 +133,12 @@ spec:
             capabilities:
               drop: ["ALL"]
       volumes:
+        - name: config
+          configMap:
+            name: kirocrew-crews-server
+        # Scratch only: nothing a replica keeps outlives it.
         - name: home
-          persistentVolumeClaim:
-            claimName: kirocrew-crews-server
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -102,3 +152,35 @@ spec:
     - name: http
       port: 80
       targetPort: http
+---
+# More replicas under load; each holds its share of Crews' connections.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: kirocrew-crews-server
+  namespace: kirocrew-crews-server
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: kirocrew-crews-server
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kirocrew-crews-server
+  namespace: kirocrew-crews-server
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kirocrew-crews-server

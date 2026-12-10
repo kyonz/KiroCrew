@@ -77,8 +77,9 @@ class CredentialRecords:
     ) -> MemberCredential:
         now = self.clock()
         self._run(
-            "INSERT OR REPLACE INTO member_credentials (member_id, kind, sealed, hint, updated_at)"
-            " VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO member_credentials (member_id, kind, sealed, hint, updated_at)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (member_id, kind) DO UPDATE SET"
+            " sealed = excluded.sealed, hint = excluded.hint, updated_at = excluded.updated_at",
             (member_id, kind, sealed, hint, now),
         )
         return MemberCredential(member_id, kind, sealed, hint, now)

@@ -56,6 +56,9 @@ CLOCK_SKEW_SECONDS = 30
 KEY_DIR = "keys"
 KEY_FILE = "signing-key.pem"
 RETIRED_KEY_FILE = "retired-key.pem"
+#: Where a cluster keeps its signing keys, sealed, in the shared database's ``meta``.
+SHARED_KEY_NAME = "signing-key"
+SHARED_RETIRED_KEY_NAME = "signing-key-retired"
 #: The relay protocol's Crew kind on every token this server mints and accepts.
 RELAY_CREW_KIND = "team"
 MAX_TOKEN_CHARS = 4096
@@ -108,9 +111,13 @@ def _load_key(path: Path) -> Optional[ec.EllipticCurvePrivateKey]:
         data = path.read_bytes()
     except FileNotFoundError:
         return None
+    return _key_from_pem(data, str(path))
+
+
+def _key_from_pem(data: bytes, where: str) -> ec.EllipticCurvePrivateKey:
     key = serialization.load_pem_private_key(data, password=None)
     if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
-        raise ValueError(f"{path} is not a P-256 private key")
+        raise ValueError(f"{where} is not a P-256 private key")
     return key
 
 
@@ -177,6 +184,47 @@ class Signer:
             write_text_owner_only(directory / KEY_FILE, _pem(key))
         retired = _load_key(directory / RETIRED_KEY_FILE)
         return cls(issuer, region, key, retired=retired, clock=clock)
+
+    @classmethod
+    def load_or_create_shared(
+        cls,
+        store: Any,
+        box: Any,
+        issuer: str,
+        region: str,
+        *,
+        clock: Callable[[], float] = time.time,
+    ) -> "Signer":
+        """The cluster's key, sealed in the shared database (``meta``) under ``box``.
+
+        Every replica of a cluster signs with the same key; the first replica (or
+        ``kirocrew private-crews migrate``) to find none creates it, and the
+        insert-if-absent makes replicas starting together agree on one.
+        """
+        fresh = box.seal(_pem(ec.generate_private_key(ec.SECP256R1())), SHARED_KEY_NAME)
+        sealed = store.keep_meta(SHARED_KEY_NAME, fresh)
+        key = _key_from_pem(box.open(sealed, SHARED_KEY_NAME).encode("ascii"), SHARED_KEY_NAME)
+        retired_sealed = store.meta_value(SHARED_RETIRED_KEY_NAME)
+        retired = (
+            _key_from_pem(
+                box.open(retired_sealed, SHARED_RETIRED_KEY_NAME).encode("ascii"),
+                SHARED_RETIRED_KEY_NAME,
+            )
+            if retired_sealed
+            else None
+        )
+        return cls(issuer, region, key, retired=retired, clock=clock)
+
+    @staticmethod
+    def rotate_shared(store: Any, box: Any) -> None:
+        """:meth:`rotate` for a cluster's key in the shared database."""
+        current = store.meta_value(SHARED_KEY_NAME)
+        fresh = box.seal(_pem(ec.generate_private_key(ec.SECP256R1())), SHARED_KEY_NAME)
+        changes: dict[str, str] = {SHARED_KEY_NAME: fresh}
+        if current:
+            plain = box.open(current, SHARED_KEY_NAME)
+            changes[SHARED_RETIRED_KEY_NAME] = box.seal(plain, SHARED_RETIRED_KEY_NAME)
+        store.set_meta(changes)
 
     @staticmethod
     def rotate(home: Path) -> None:

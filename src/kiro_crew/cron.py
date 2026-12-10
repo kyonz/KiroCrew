@@ -808,6 +808,7 @@ class CronService:
     _run_claimed_manual = _run_registry._run_claimed_manual
     # When the scheduler wakes: ``kiro_crew.cron_service.service.wake_timer``.
     _next_wake_secs = _wake_timer._next_wake_secs
+    next_wake_at = _wake_timer.next_wake_at
     _effective_delay = _wake_timer._effective_delay
     _arm_timer = _wake_timer._arm_timer
     _tick_scan_locked = _wake_timer._tick_scan_locked

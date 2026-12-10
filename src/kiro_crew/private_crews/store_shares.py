@@ -83,9 +83,9 @@ class ShareRecords:
             for row in rows:
                 if row["owner_id"] != member_id:
                     db.execute(
-                        "INSERT OR IGNORE INTO shares"
+                        "INSERT INTO shares"
                         " (id, crew_id, grantee_type, grantee, granted_by, created_at)"
-                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                         (
                             ids.new_share_id(),
                             row["crew_id"],

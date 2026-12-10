@@ -42,20 +42,36 @@ def build_backends(ctx: ServerContext, queue: RunnerQueue) -> dict[str, SandboxB
 
 def install(app: web.Application, ctx: ServerContext) -> None:
     """Build the backends and the reconciler, register the runner API, run the loop."""
-    queue = RunnerQueue()
+    queue: RunnerQueue
+    if ctx.cluster is not None:
+        from kiro_crew.private_crews.sandboxes.cluster_routing import ClusterRunnerQueue
+
+        queue = ClusterRunnerQueue(ctx, ctx.cluster)
+    else:
+        queue = RunnerQueue()
     backends = build_backends(ctx, queue)
     # Leader-leased, so server processes sharing one database reconcile once.
     orchestrator = SandboxOrchestrator(ctx, backends, leader=True)
     # A context that already names an orchestrator (a test's fake) keeps it; the
     # runner API still serves, so runners can register against it.
     if ctx.orchestrator is None:
-        ctx.orchestrator = orchestrator
+        if ctx.cluster is not None:
+            from kiro_crew.private_crews.sandboxes.cluster_routing import (
+                LeaderRoutedOrchestrator,
+            )
+
+            # Lifecycle calls run on the leader, wherever the request landed.
+            ctx.orchestrator = LeaderRoutedOrchestrator(ctx, orchestrator, ctx.cluster)
+        else:
+            ctx.orchestrator = orchestrator
     ctx.extras[__name__] = {"queue": queue, "backends": backends}
     app[ORCHESTRATOR_KEY] = orchestrator
     RunnerApi(ctx, queue).install(app)
 
     async def on_startup(_app: web.Application) -> None:
-        if ctx.orchestrator is orchestrator:
+        if ctx.orchestrator is orchestrator or getattr(ctx.orchestrator, "local", None) is (
+            orchestrator
+        ):
             orchestrator.begin()
 
     async def on_cleanup(_app: web.Application) -> None:

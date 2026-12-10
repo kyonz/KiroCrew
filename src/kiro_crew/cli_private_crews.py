@@ -8,9 +8,13 @@
   after first boot, and the identity provider flags remain for a scripted setup.
 * ``serve`` runs the server in the foreground, printing the setup code while the
   server has no administrator.
+* ``migrate`` brings the server's records to this version's schema and, for a
+  cluster, creates the signing key the replicas share; run it once, as a Job,
+  before rolling replicas onto a new version.
 * ``admin setup-code``, ``admin registration-token``, ``admin promote`` and
-  ``admin rotate-keys`` work on the server's own files, for the first admin and
-  for recovery when nobody can sign in.
+  ``admin rotate-keys`` work on the server's own records (``state.db``, or the
+  cluster's shared database), for the first admin and for recovery when nobody
+  can sign in.
 * ``runner`` and ``join`` hand the rest of the line to the sandboxes part
   (``private_crews.sandboxes.runner_agent`` and ``.join``).
 
@@ -24,6 +28,7 @@ import argparse
 import importlib
 import json
 import logging
+import os
 import re
 import sys
 from typing import Any, Sequence
@@ -157,6 +162,41 @@ def _load(home_arg: str | None) -> Any:
         return None
 
 
+def _open_store(config: Any) -> Any:
+    """The records ``config`` names, or ``None`` after saying why they cannot be opened."""
+    from kiro_crew.private_crews.config import ConfigError
+    from kiro_crew.private_crews.store import Store, StoreError
+
+    try:
+        return Store.for_config(config)
+    except (ConfigError, StoreError) as exc:
+        _err(str(exc))
+        return None
+
+
+def cmd_migrate(args: argparse.Namespace) -> int:
+    config = _load(args.home)
+    if config is None:
+        return 2
+    store = _open_store(config)
+    if store is None:
+        return 2
+    try:
+        if config.cluster.enabled:
+            from kiro_crew.private_crews.secret_box import KEY_ENV, SecretBox
+            from kiro_crew.private_crews.tokens import Signer
+
+            if not os.environ.get(KEY_ENV, "").strip():
+                _err(f"a cluster needs {KEY_ENV}: every replica must share one secret key")
+                return 2
+            box = SecretBox.for_home(config.home)
+            Signer.load_or_create_shared(store, box, config.public_url, config.region)
+    finally:
+        store.close()
+    print("The server's records are up to date.")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     config = _load(args.home)
     if config is None:
@@ -180,9 +220,10 @@ def cmd_registration_token(args: argparse.Namespace) -> int:
         _err(f"--hours must be from 1 to {_MAX_REGISTRATION_HOURS}")
         return 2
     from kiro_crew.private_crews.api_admin import runner_command
-    from kiro_crew.private_crews.store import Store
 
-    store = Store.open(config.home)
+    store = _open_store(config)
+    if store is None:
+        return 2
     try:
         token = store.create_registration_token("cli", labels, args.hours * 3600)
         store.audit("cli", "runner.registration_token", "", labels=list(labels))
@@ -202,9 +243,10 @@ def cmd_setup_code(args: argparse.Namespace) -> int:
     from kiro_crew.private_crews.secret_box import SecretBox
     from kiro_crew.private_crews.settings import Settings
     from kiro_crew.private_crews.setup import ensure_code, setup_needed
-    from kiro_crew.private_crews.store import Store
 
-    store = Store.open(config.home)
+    store = _open_store(config)
+    if store is None:
+        return 2
     try:
         box = SecretBox.for_home(config.home)
         try:
@@ -227,9 +269,11 @@ def cmd_promote(args: argparse.Namespace) -> int:
     config = _load(args.home)
     if config is None:
         return 2
-    from kiro_crew.private_crews.store import ROLE_ADMIN, Store
+    from kiro_crew.private_crews.store import ROLE_ADMIN
 
-    store = Store.open(config.home)
+    store = _open_store(config)
+    if store is None:
+        return 2
     try:
         matches = store.members_by_email(args.email)
         if not matches:
@@ -258,6 +302,22 @@ def cmd_rotate_keys(args: argparse.Namespace) -> int:
         return 2
     from kiro_crew.private_crews.tokens import Signer
 
+    if config.cluster.enabled:
+        from kiro_crew.private_crews.cluster import SETTINGS_SIGNAL
+        from kiro_crew.private_crews.secret_box import SecretBox
+
+        store = _open_store(config)
+        if store is None:
+            return 2
+        try:
+            Signer.rotate_shared(store, SecretBox.for_home(config.home))
+            # Every replica reloads its signer when the settings signal moves.
+            store.bump_signal(SETTINGS_SIGNAL)
+        finally:
+            store.close()
+        print("Made a new signing key; the previous one stays published until the next rotation.")
+        print("Every replica starts signing with it within a few seconds.")
+        return 0
     Signer.rotate(config.home)
     print("Made a new signing key; the previous one stays published until the next rotation.")
     print("Restart the server to start signing with it.")
@@ -286,6 +346,8 @@ def run(args: argparse.Namespace) -> int:
         return cmd_init(args)
     if command == "serve":
         return cmd_serve(args)
+    if command == "migrate":
+        return cmd_migrate(args)
     if command == "runner":
         return delegate(RUNNER_MODULE, args.pc_args)
     if command == "join":

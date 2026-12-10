@@ -175,6 +175,7 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
             <TextField doc={settings} field="context" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.context')} />
             <TextField doc={settings} field="storage_class" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.storage_class')} />
             <TextField doc={settings} field="image_pull_secret" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.image_pull_secret')} />
+            <NumberField doc={settings} field="max_run_seconds" onEdit={editSettings} min={0} max={2592000} label={i18nT('privateCrews.sandboxes.max_run')} description={i18nT('privateCrews.sandboxes.max_run_hint')} />
           </div>
         )}
         {backend === 'e2b' && (

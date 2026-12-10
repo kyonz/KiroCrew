@@ -108,15 +108,19 @@ class SettingsRecords:
         with self._tx() as db:
             for name, (sealed, hint) in (secrets or {}).items():
                 db.execute(
-                    "INSERT OR REPLACE INTO vault (name, sealed, hint, updated_at, updated_by)"
-                    " VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO vault (name, sealed, hint, updated_at, updated_by)"
+                    " VALUES (?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET"
+                    " sealed = excluded.sealed, hint = excluded.hint,"
+                    " updated_at = excluded.updated_at, updated_by = excluded.updated_by",
                     (name, sealed, hint, now, actor),
                 )
             for name in drop_secrets:
                 db.execute("DELETE FROM vault WHERE name = ?", (name,))
             db.execute(
-                "INSERT OR REPLACE INTO settings (section, doc_json, updated_at, updated_by)"
-                " VALUES (?, ?, ?, ?)",
+                "INSERT INTO settings (section, doc_json, updated_at, updated_by)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT (section) DO UPDATE SET"
+                " doc_json = excluded.doc_json, updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
                 (section, json.dumps(doc, sort_keys=True), now, actor),
             )
 
@@ -148,7 +152,8 @@ class SettingsRecords:
         """Store ``sealed`` unless a code is stored already; the one stored."""
         with self._tx() as db:
             db.execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (SETUP_CODE_KEY, sealed)
+                "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
+                (SETUP_CODE_KEY, sealed),
             )
             row = db.execute("SELECT value FROM meta WHERE key = ?", (SETUP_CODE_KEY,)).fetchone()
         return str(row["value"])

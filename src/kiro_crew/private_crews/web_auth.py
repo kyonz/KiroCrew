@@ -57,7 +57,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from kiro_crew.private_crews import ids
+from kiro_crew.private_crews import cluster_state, ids
 from kiro_crew.private_crews.api_common import (
     API_PREFIX,
     ApiError,
@@ -321,7 +321,17 @@ class WebAuth:
     def __init__(self, ctx: ServerContext, fetcher: Optional[HttpFetcher] = None) -> None:
         self.ctx = ctx
         self.fetcher = fetcher or HttpFetcher()
-        self.pending: PendingLogins[PendingLogin] = PendingLogins(ctx.clock)
+        self.pending: Any = PendingLogins(ctx.clock)
+        shared = cluster_state.shared_store(ctx)
+        if shared is not None:
+            # A sign-in may return to another replica than the one it began on.
+            self.pending = cluster_state.SharedPending(
+                shared,
+                "oidc-login",
+                PendingLogin,
+                limit=MAX_PENDING_LOGINS,
+                per_owner=MAX_PENDING_PER_ADDRESS,
+            )
         self.clients: dict[str, OidcClient] = {}
         #: The SAML half (``web_auth_saml.SamlState``), once a SAML provider exists.
         self.saml: Any = None

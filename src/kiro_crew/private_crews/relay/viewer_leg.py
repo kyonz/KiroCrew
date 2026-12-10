@@ -53,6 +53,7 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.cluster import FORWARDED_KEY
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext
 from kiro_crew.private_crews.relay.host_leg import HostConnection
@@ -548,16 +549,26 @@ async def serve_crew_host(
     hub = ctx.hub
     assert isinstance(hub, RelayHubImpl), "relay.install sets the hub"
     conn = hub.connection(endpoint_id)
-    if conn is None and hub.restarting(endpoint_id):
+    # A request another replica handed over is never handed on again.
+    handed_over = request.get(FORWARDED_KEY) is not None
+    if conn is None and not handed_over:
+        route = await hub.remote_route(endpoint_id)
+        if route is not None and ctx.cluster is not None:
+            # Another replica holds the Crew's connection: it serves the request.
+            return await ctx.cluster.forward(request, route.replica_url)
+    if conn is None and await hub.restarting_now(endpoint_id):
         if websocket:
             return await _restarting_websocket(request)
         try:
-            conn = await hub.restarts.wait_for_host(endpoint_id)
+            conn, moved = await hub.wait_for_host(endpoint_id)
         except HoldRefused:
             return _restarting(request, ctx, viewer.embed)
         if request.transport is None or request.transport.is_closing():
             # The viewer gave up while it waited: nothing reaches the new Crew.
             return _restarting(request, ctx, viewer.embed)
+        if moved is not None and ctx.cluster is not None and not handed_over:
+            # The new Crew connected to another replica, which checks access again.
+            return await ctx.cluster.forward(request, moved.replica_url)
         # Access is decided when the request is relayed, not when it began to wait.
         viewer = await authenticate(request, ctx, endpoint_id)
         if isinstance(viewer, web.Response):

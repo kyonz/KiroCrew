@@ -33,6 +33,7 @@ from typing import Any
 
 from aiohttp import web
 
+from kiro_crew.private_crews import cluster_state
 from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext, context_of
 from kiro_crew.private_crews.passwords import (
@@ -66,12 +67,27 @@ class LocalLogin:
     """The failure limits of password sign-in; one per server."""
 
     def __init__(self, ctx: ServerContext) -> None:
-        self.accounts = FailureLimiter(
+        self.accounts: Any = FailureLimiter(
             ctx.clock, limit=ACCOUNT_FAILURES, window_seconds=FAILURE_WINDOW_SECONDS
         )
-        self.addresses = FailureLimiter(
+        self.addresses: Any = FailureLimiter(
             ctx.clock, limit=ADDRESS_FAILURES, window_seconds=FAILURE_WINDOW_SECONDS
         )
+        shared = cluster_state.shared_store(ctx)
+        if shared is not None:
+            # Guesses spread over replicas still count against one limit.
+            self.accounts = cluster_state.SharedLimiter(
+                shared,
+                "password-account",
+                limit=ACCOUNT_FAILURES,
+                window_seconds=FAILURE_WINDOW_SECONDS,
+            )
+            self.addresses = cluster_state.SharedLimiter(
+                shared,
+                "password-address",
+                limit=ADDRESS_FAILURES,
+                window_seconds=FAILURE_WINDOW_SECONDS,
+            )
 
 
 def _refusal(request: web.Request, status: int, code: str, message: str) -> web.Response:

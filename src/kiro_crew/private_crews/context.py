@@ -112,6 +112,9 @@ class ServerContext:
     signer: Signer
     hub: Optional[RelayHub] = None
     orchestrator: Optional[Orchestrator] = None
+    #: This replica's :class:`~kiro_crew.private_crews.cluster.Cluster` on a clustered
+    #: server; ``None`` on a single node.
+    cluster: Optional[Any] = None
     clock: Callable[[], float] = time.time
     #: Free slots a part may hang its own state on, keyed by module name.
     extras: dict[str, Any] = field(default_factory=dict)
