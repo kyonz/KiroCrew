@@ -32,6 +32,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.private_crews import cluster_state
 from kiro_crew.private_crews.api_common import (
     API_PREFIX,
     ApiError,
@@ -142,9 +143,17 @@ class SetupState:
 
     def __init__(self, ctx: ServerContext) -> None:
         self._done = False
-        self.failures = FailureLimiter(
+        self.failures: Any = FailureLimiter(
             ctx.clock, limit=CODE_FAILURES_PER_WINDOW, window_seconds=CODE_WINDOW_SECONDS
         )
+        shared = cluster_state.shared_store(ctx)
+        if shared is not None:
+            self.failures = cluster_state.SharedLimiter(
+                shared,
+                "setup-code",
+                limit=CODE_FAILURES_PER_WINDOW,
+                window_seconds=CODE_WINDOW_SECONDS,
+            )
 
     def mark_done(self) -> None:
         self._done = True

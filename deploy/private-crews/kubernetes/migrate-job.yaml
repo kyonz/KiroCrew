@@ -1,0 +1,58 @@
+# Optional: bring the shared database to a new version's schema before the
+# Deployment rolls onto it, so the first new replica does not do it while
+# serving. Not part of kustomization.yaml, because a Job cannot be changed in
+# place; run it per upgrade with the new image:
+#
+#   kubectl -n kirocrew-crews-server delete job kirocrew-crews-migrate --ignore-not-found
+#   kubectl apply -f deploy/private-crews/kubernetes/migrate-job.yaml
+#   kubectl -n kirocrew-crews-server wait --for=condition=complete job/kirocrew-crews-migrate
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kirocrew-crews-migrate
+  namespace: kirocrew-crews-server
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/example/kirocrew-crews-server:latest  # the version rolling out
+          args: ["migrate"]
+          env:
+            - name: KIROCREW_PRIVATE_CREWS_REPLICA_URL
+              value: http://127.0.0.1:8443
+            - name: KIROCREW_PRIVATE_CREWS_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: kirocrew-crews-server, key: database-url}
+            - name: KIROCREW_PRIVATE_CREWS_CLUSTER_SECRET
+              valueFrom:
+                secretKeyRef: {name: kirocrew-crews-server, key: cluster-secret}
+            - name: KIROCREW_PRIVATE_CREWS_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: kirocrew-crews-server, key: secret-key}
+          volumeMounts:
+            - name: config
+              mountPath: /home/kirocrew/.kiro/private-crews/server.json
+              subPath: server.json
+              readOnly: true
+            - name: home
+              mountPath: /home/kirocrew
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: config
+          configMap:
+            name: kirocrew-crews-server
+        - name: home
+          emptyDir: {}

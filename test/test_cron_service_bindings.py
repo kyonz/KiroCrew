@@ -184,6 +184,8 @@ _MEMBERS: dict[str, tuple[str, object, str, str]] = {
     "get_job_async": ("function", True, "04e3cc96a38d", "store_sync"),
     "is_running": ("function", False, "3da177de389d", "run_registry"),
     "list_jobs": ("function", False, "767f787d6393", "store_sync"),
+    # A hosted Crew's next scheduled run, reported to its server (hosted_schedule).
+    "next_wake_at": ("function", False, "c2eec8a41739", "wake_timer"),
     "list_jobs_async": ("function", True, "767f787d6393", "store_sync"),
     "owner_keys_async": ("function", True, "67a56d539800", "job_ownership"),
     "raise_if_store_unreadable": ("function", False, "b60c5fea256e", "store_sync"),

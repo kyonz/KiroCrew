@@ -35,6 +35,7 @@ from urllib.parse import urlsplit, urlunsplit
 from aiohttp import web
 
 from kiro_crew.hosted_credentials import REPORT_TARGET as HOSTED_REPORT_TARGET
+from kiro_crew.hosted_schedule import REPORT_TARGET as HOSTED_SCHEDULE_TARGET
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext, context_of
 from kiro_crew.private_crews.store import (
@@ -62,6 +63,10 @@ MINT_TARGET = f"{SERVICE_NAME}.CreateCrewAccessToken"
 #: This server's own operation, never Kiro's: a hosted Crew names the credentials
 #: it holds (``kiro_crew.hosted_credentials``), by label, for the share warning.
 REPORT_TARGET = HOSTED_REPORT_TARGET
+#: Also this server's own: when the Crew's next cron job runs (``kiro_crew.hosted_schedule``).
+SCHEDULE_TARGET = HOSTED_SCHEDULE_TARGET
+#: The furthest ahead a reported run is kept (a year): anything later is a bad clock.
+MAX_SCHEDULE_AHEAD_SECONDS = 366 * 86400
 
 #: How long one renewal holds the lease (contract section 11.1).
 LEASE_SECONDS = 300
@@ -185,6 +190,7 @@ class LeaseService:
             LIST_TARGET: self._list,
             MINT_TARGET: self._mint,
             REPORT_TARGET: self._report,
+            SCHEDULE_TARGET: self._report_schedule,
         }
         operation = operations.get(target)
         try:
@@ -332,6 +338,22 @@ class LeaseService:
             )
         return {}
 
+    async def _report_schedule(self, request: web.Request, ctx: ServerContext) -> dict[str, Any]:
+        """``ReportCrewSchedule``: when the Crew's next cron job runs (``hosted_schedule``)."""
+        crew = await self._crew_for_key(request, ctx)
+        value = (await self._body(request)).get("nextWakeAt")
+        if value is None:
+            at = 0.0
+        elif isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise _invalid("nextWakeAt must be a UNIX time or null.")
+        else:
+            at = float(value)
+            if not math.isfinite(at) or at < 0 or at > ctx.clock() + MAX_SCHEDULE_AHEAD_SECONDS:
+                raise _invalid("nextWakeAt is out of range.")
+        if at != crew.next_wake_at:
+            await ctx.store.call(ctx.store.update_crew, crew.id, next_wake_at=at)
+        return {}
+
     # -- a viewer's calls ---------------------------------------------------------------
     async def _member(self, request: web.Request, ctx: ServerContext) -> Member:
         # A person's API token is never a crew key, so a TokenType is refused here.
@@ -389,7 +411,10 @@ class LeaseService:
             raise _not_granted()
         if ctx.hub is None or not ctx.hub.is_connected(crew.endpoint_id):
             raise Refusal(409, CREW_OFFLINE, "The Crew is offline.")
-        self._charge_mint(member.id, ctx.clock())
+        if ctx.cluster is not None:
+            await self._charge_mint_shared(ctx, member.id)
+        else:
+            self._charge_mint(member.id, ctx.clock())
         token, expires_at = ctx.signer.mint_access_token(
             user=ids.relay_user_id(member.id), endpoint_id=crew.endpoint_id
         )
@@ -399,6 +424,17 @@ class LeaseService:
             "renewInSeconds": ACCESS_RENEW_SECONDS
             - self._rng.randint(0, ACCESS_RENEW_SPREAD_SECONDS),
         }
+
+    @staticmethod
+    async def _charge_mint_shared(ctx: ServerContext, member_id: str) -> None:
+        """:meth:`_charge_mint` across every replica of a cluster."""
+        store = ctx.store
+        counted, oldest = await store.call(
+            store.rate_add, "access-mint", member_id, MINT_LIMIT, MINT_WINDOW_SECONDS
+        )
+        if not counted:
+            wait = max(1, math.ceil(MINT_WINDOW_SECONDS - (ctx.clock() - oldest)))
+            raise Refusal(429, THROTTLED, "Rate exceeded.", headers={"Retry-After": str(wait)})
 
     def _charge_mint(self, member_id: str, now: float) -> None:
         window = self._mints.pop(member_id, None) or deque()

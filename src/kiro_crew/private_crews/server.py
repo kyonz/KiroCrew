@@ -45,6 +45,7 @@ import contextlib
 import gc
 import ipaddress
 import logging
+import os
 import ssl
 import time
 from typing import AsyncIterator, Callable, Optional
@@ -54,6 +55,7 @@ from aiohttp.abc import AbstractAccessLogger
 
 from kiro_crew.private_crews import api, settings, setup, web_auth
 from kiro_crew.private_crews.api_common import Handler
+from kiro_crew.private_crews.cluster import FORWARDED_KEY, Cluster, internal_request
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext, context_of
 from kiro_crew.private_crews.oidc import HttpFetcher
@@ -74,6 +76,8 @@ HEALTH_PATH = "/healthz"
 #: The largest body any part reads whole; the relay streams what it forwards.
 MAX_REQUEST_BYTES = 1024 * 1024
 PRUNE_INTERVAL_SECONDS = 300
+#: The leader lease one replica of a cluster holds while it prunes.
+PRUNE_LEADER = "store-prune"
 SHUTDOWN_TIMEOUT_SECONDS = 10
 HSTS_MAX_AGE_SECONDS = 365 * 86400
 #: Connections the kernel queues before the server accepts them. aiohttp's 128
@@ -190,7 +194,12 @@ async def _security_headers(request: web.Request, response: web.StreamResponse) 
 async def front_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
     if request.path == HEALTH_PATH and request.method in ("GET", "HEAD"):
         return web.Response(text="ok", headers={"Cache-Control": "no-store"})
-    config = context_of(request.app).config
+    ctx = context_of(request.app)
+    # Another replica's call, or a viewer's request it handed over (cluster.py).
+    answered, request = await internal_request(request, ctx)
+    if answered is not None:
+        return answered
+    config = ctx.config
     kind, endpoint = classify_host(config, request.host)
     if kind is None:
         return web.Response(status=421, text="Unknown host.")
@@ -199,7 +208,9 @@ async def front_middleware(request: web.Request, handler: Handler) -> web.Stream
         request[CREW_ENDPOINT_KEY] = endpoint
     networks = _networks(config)
     peer = request.remote or ""
-    if networks and _is_trusted(peer, networks):
+    if request.get(FORWARDED_KEY):
+        pass  # the replica that handed it over already resolved the person's address
+    elif networks and _is_trusted(peer, networks):
         client = forwarded_client(peer, request.headers.getall("X-Forwarded-For", []), networks)
         proto = request.headers.get("X-Forwarded-Proto", "").rpartition(",")[2].strip().lower()
         if proto in ("http", "https"):
@@ -228,14 +239,42 @@ def build_context(config: ServerConfig, *, clock: Callable[[], float] = time.tim
     :class:`~kiro_crew.private_crews.config.ConfigError` when the two do not
     agree.
     """
-    store = Store.open(config.home, clock=clock, busy_timeout=SERVING_BUSY_SECONDS)
-    signer = Signer.load_or_create(config.home, config.public_url, config.region, clock=clock)
-    ctx = ServerContext(config=config, store=store, signer=signer, clock=clock)
+    store = Store.for_config(config, clock=clock, busy_timeout=SERVING_BUSY_SECONDS)
     try:
+        if config.cluster.enabled:
+            ctx = _cluster_context(config, store, clock)
+        else:
+            signer = Signer.load_or_create(
+                config.home, config.public_url, config.region, clock=clock
+            )
+            ctx = ServerContext(config=config, store=store, signer=signer, clock=clock)
         ctx.config = settings.build(ctx, config)
     except BaseException:
         store.close()
         raise
+    return ctx
+
+
+def _cluster_context(
+    config: ServerConfig, store: Store, clock: Callable[[], float]
+) -> ServerContext:
+    """A replica's context: the shared signing key, and this replica's :class:`Cluster`.
+
+    Every replica must seal and open secrets with the same key, so a cluster
+    refuses to start unless the key comes from the environment rather than a
+    file each replica would create for itself.
+    """
+    from kiro_crew.private_crews.config import ConfigError
+    from kiro_crew.private_crews.config_cluster import resolved
+    from kiro_crew.private_crews.secret_box import KEY_ENV, SecretBox
+
+    if not os.environ.get(KEY_ENV, "").strip():
+        raise ConfigError(f"a cluster needs {KEY_ENV}: every replica must share one secret key")
+    _database_url, secret, replica_url = resolved(config.cluster)
+    box = SecretBox.for_home(config.home)
+    signer = Signer.load_or_create_shared(store, box, config.public_url, config.region, clock=clock)
+    ctx = ServerContext(config=config, store=store, signer=signer, clock=clock)
+    ctx.cluster = Cluster(ctx, replica_url=replica_url, secret=secret)
     return ctx
 
 
@@ -254,11 +293,34 @@ async def _prune_forever(ctx: ServerContext, interval: float) -> None:
     while True:
         try:
             # One batch per call, so a large backlog never holds the event loop.
-            while await ctx.store.call(ctx.store.prune):
+            while await _may_prune(ctx) and await ctx.store.call(ctx.store.prune):
                 await asyncio.sleep(0)
         except Exception:  # noqa: BLE001 - upkeep must outlive one failed pass
             logger.exception("private crews: pruning expired records failed")
         await asyncio.sleep(interval)
+
+
+async def _may_prune(ctx: ServerContext) -> bool:
+    """On a cluster, one replica prunes at a time: the holder of :data:`PRUNE_LEADER`."""
+    if ctx.cluster is None:
+        return True
+    store = ctx.store
+    return bool(
+        await store.call(
+            store.hold_leader, PRUNE_LEADER, ctx.cluster.replica_id, PRUNE_INTERVAL_SECONDS * 2
+        )
+    )
+
+
+def _cluster_lifecycle(ctx: ServerContext) -> Callable[[web.Application], AsyncIterator[None]]:
+    async def lifecycle(_app: web.Application) -> AsyncIterator[None]:
+        cluster = ctx.cluster
+        assert cluster is not None
+        await cluster.start()
+        yield
+        await cluster.stop()
+
+    return lifecycle
 
 
 def _upkeep(
@@ -287,6 +349,9 @@ def build_app(
 
     app = web.Application(client_max_size=MAX_REQUEST_BYTES, middlewares=[front_middleware])
     app[CONTEXT_KEY] = ctx
+    if ctx.cluster is not None:
+        # First, so this replica is a member before any part starts, and leaves last.
+        app.cleanup_ctx.append(_cluster_lifecycle(ctx))
     relay.install(app, ctx)
     app.middlewares.append(public_host_only)
     app.middlewares.append(api.api_errors)

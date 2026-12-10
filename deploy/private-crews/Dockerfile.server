@@ -12,9 +12,15 @@
 #
 # then add the sign-in provider and the sandbox profiles to server.json
 # (docs/system-specs/modules/private-crews.md section 7).
+#
+# Run as several replicas (kubernetes/server.yaml), the records live in a shared
+# PostgreSQL database instead, and nothing of the server's is on a volume; the
+# image carries the private-crews-cluster extra for that.
 ARG KIROCREW_IMAGE=ghcr.io/kirodotdev/kirocrew:stable
 FROM ${KIROCREW_IMAGE}
 
+USER root
+RUN pip install --no-cache-dir --prefix /usr 'psycopg[binary]>=3.2,<4'
 USER kirocrew
 WORKDIR /home/kirocrew
 ENV KIROCREW_PRIVATE_CREWS_HOME=/home/kirocrew/.kiro/private-crews

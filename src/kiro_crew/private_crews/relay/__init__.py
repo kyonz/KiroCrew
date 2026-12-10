@@ -59,7 +59,13 @@ def install(
     """
     if CONTEXT_KEY not in app:
         app[CONTEXT_KEY] = ctx
-    hub = RelayHubImpl(ctx, timings=timings)
+    hub: RelayHubImpl
+    if ctx.cluster is not None:
+        from kiro_crew.private_crews.relay.cluster_hub import ClusterRelayHub
+
+        hub = ClusterRelayHub(ctx, ctx.cluster, timings=timings)
+    else:
+        hub = RelayHubImpl(ctx, timings=timings)
     ctx.hub = hub
     app[HUB_KEY] = hub
     app[VIEWER_STATE_KEY] = ViewerState()

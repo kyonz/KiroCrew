@@ -96,6 +96,9 @@ DEFAULT_KEEPALIVE_SECONDS = 300.0
 CONCURRENCY = 8
 #: Close code for the host connection of a Crew that is stopped or deleted.
 CLOSE_STOPPED = 4000
+#: A Crew stopped while idle is started this long before its next cron job runs
+#: (a launch, its join and the gateway's start fit in it).
+SCHEDULE_LEAD_SECONDS = 120.0
 #: The reconciler's leader lease: its name, and how long one pass holds it.
 LEADER_NAME = "sandbox-reconciler"
 LEADER_TTL_SECONDS = 90.0
@@ -154,7 +157,11 @@ class SandboxOrchestrator:
     async def start(self, crew: Crew, *, actor: str) -> Crew:
         store = self.ctx.store
         async with self._lock(crew.id):
-            fields: dict[str, object] = {"desired": DESIRED_RUNNING, "failures": 0}
+            fields: dict[str, object] = {
+                "desired": DESIRED_RUNNING,
+                "failures": 0,
+                "idle_stopped": False,
+            }
             current = await store.call(store.crew, crew.id)
             if current is None:
                 raise StoreError("not_found", "no such Crew")
@@ -273,7 +280,10 @@ class SandboxOrchestrator:
     async def stop(self, crew: Crew, *, actor: str) -> Crew:
         store = self.ctx.store
         async with self._lock(crew.id):
-            updated = await store.call(store.update_crew, crew.id, desired=DESIRED_STOPPED)
+            # A person's stop: no schedule starts the Crew again until someone does.
+            updated = await store.call(
+                store.update_crew, crew.id, desired=DESIRED_STOPPED, idle_stopped=False
+            )
         if updated is None:
             raise StoreError("not_found", "no such Crew")
         self.ctx.audit(actor, "crew.stop", crew.id)
@@ -455,6 +465,8 @@ class SandboxOrchestrator:
             crew = await store.call(store.crew, crew_id)
             if crew is None:
                 return
+            if crew.desired != DESIRED_RUNNING and self._schedule_due(crew):
+                crew = await self._wake_for_schedule(crew)
             if crew.desired == DESIRED_RUNNING:
                 await self._toward_running(crew)
             else:
@@ -622,6 +634,39 @@ class SandboxOrchestrator:
         except Exception as exc:  # noqa: BLE001 - best effort; the Crew is failed already
             logger.warning("private crews: stopping failed %s: %s", crew.id, _failure_text(exc))
 
+    # -- schedules ---------------------------------------------------------------------
+    def _schedule_due(self, crew: Crew) -> bool:
+        """Whether a Crew stopped while idle has a cron job due within the lead time."""
+        return (
+            crew.idle_stopped
+            and crew.next_wake_at > 0
+            and crew.woken_for != crew.next_wake_at
+            and self.clock() >= crew.next_wake_at - SCHEDULE_LEAD_SECONDS
+        )
+
+    async def _wake_for_schedule(self, crew: Crew) -> Crew:
+        store = self.ctx.store
+        updated = await store.call(
+            store.update_crew,
+            crew.id,
+            desired=DESIRED_RUNNING,
+            failures=0,
+            woken_for=crew.next_wake_at,
+            idle_stopped=False,
+        )
+        self.ctx.audit(ACTOR, "crew.schedule_start", crew.id, run_at=int(crew.next_wake_at))
+        return updated or crew
+
+    def _schedule_soon(self, crew: Crew, idle_seconds: float) -> bool:
+        """Whether a cron job runs before the Crew could be started again for it."""
+        if crew.next_wake_at <= 0:
+            return False
+        now = self.clock()
+        # Due within the lead time, or overdue by less than an idle window (still running).
+        return crew.next_wake_at - SCHEDULE_LEAD_SECONDS <= now + idle_seconds and (
+            crew.next_wake_at + idle_seconds > now
+        )
+
     async def _idle(self, crew: Crew, profile: SandboxProfile) -> bool:
         minutes = profile.idle_stop_minutes
         if minutes <= 0:
@@ -629,8 +674,11 @@ class SandboxOrchestrator:
         since = max(crew.last_activity_at, crew.connected_at)
         if not since or self.clock() - since < minutes * 60:
             return False
+        if self._schedule_soon(crew, minutes * 60):
+            # Stopping now would only start it again for the run; keep it up.
+            return False
         store = self.ctx.store
-        await store.call(store.update_crew, crew.id, desired=DESIRED_STOPPED)
+        await store.call(store.update_crew, crew.id, desired=DESIRED_STOPPED, idle_stopped=True)
         self.ctx.audit(ACTOR, "crew.idle_stop", crew.id, idle_minutes=minutes)
         refreshed = await store.call(store.crew, crew.id)
         if refreshed is not None:

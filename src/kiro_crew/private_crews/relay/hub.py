@@ -23,6 +23,7 @@ from kiro_crew.private_crews.store import DESIRED_RUNNING, Store
 
 if TYPE_CHECKING:
     from kiro_crew.private_crews.relay.host_leg import HostConnection, HostLegTimings
+    from kiro_crew.private_crews.store_cluster import HostRoute
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,24 @@ class RelayHubImpl:
 
     def restarting(self, endpoint_id: str) -> bool:
         return self.restarts.holding(endpoint_id)
+
+    async def restarting_now(self, endpoint_id: str) -> bool:
+        """:meth:`restarting`, read where it is decided (a cluster's records)."""
+        return self.restarting(endpoint_id)
+
+    async def remote_route(self, endpoint_id: str) -> Optional["HostRoute"]:
+        """The endpoint's route on another replica; a single node has none."""
+        return None
+
+    async def wait_for_host(
+        self, endpoint_id: str
+    ) -> tuple[Optional["HostConnection"], Optional["HostRoute"]]:
+        """Wait out a restart hold: the new connection here, or its route elsewhere.
+
+        :class:`~kiro_crew.private_crews.relay.restarts.HoldRefused` when the
+        request is not kept.
+        """
+        return await self.restarts.wait_for_host(endpoint_id), None
 
     # -- the host leg -----------------------------------------------------------------
     def connection(self, endpoint_id: str) -> Optional["HostConnection"]:

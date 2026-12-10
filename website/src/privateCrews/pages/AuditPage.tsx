@@ -50,6 +50,7 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'crew.restart': 'privateCrews.auditAction.crew_restart',
   'crew.restarting': 'privateCrews.auditAction.crew_restarting',
   'crew.run_as': 'privateCrews.auditAction.crew_run_as',
+  'crew.schedule_start': 'privateCrews.auditAction.crew_schedule_start',
   'crew.start': 'privateCrews.auditAction.crew_start',
   'crew.start_failed': 'privateCrews.auditAction.crew_start_failed',
   'crew.stop': 'privateCrews.auditAction.crew_stop',

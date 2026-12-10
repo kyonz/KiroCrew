@@ -543,3 +543,71 @@ async def test_a_pass_lets_the_event_loop_run_between_crews(world) -> None:
     assert sorted(done) == sorted(ids)
     # Another task ran at least once for every gate-full of Crews.
     assert ticks >= 20
+
+
+async def _idle_stopped(world, clock: Clock) -> Crew:
+    ctx, orch, backend, _keep, hub, owner = world
+    crew = await orch.start(_crew(ctx, owner), actor=owner.id)
+    await orch.reconcile_once()
+    backend.state = base.SANDBOX_RUNNING
+    hub.connected.add(crew.endpoint_id)
+    ctx.store.update_crew(crew.id, connected_at=clock.now)
+    clock.now += 61 * 60
+    await orch.reconcile_once()
+    hub.connected.discard(crew.endpoint_id)
+    backend.state = base.SANDBOX_STOPPED
+    await orch.reconcile_once()
+    stopped = ctx.store.crew(crew.id)
+    assert stopped.desired == "stopped" and stopped.idle_stopped
+    return stopped
+
+
+async def test_a_crew_stopped_while_idle_is_started_before_its_next_cron_run(
+    world, clock: Clock
+) -> None:
+    ctx, orch, backend, _keep, _hub, _owner = world
+    crew = await _idle_stopped(world, clock)
+    run_at = clock.now + 3600
+    ctx.store.update_crew(crew.id, next_wake_at=run_at)
+    starts = backend.calls.count("start")
+
+    clock.now = run_at - orchestrator.SCHEDULE_LEAD_SECONDS - 1
+    await orch.reconcile_once()
+    assert ctx.store.crew(crew.id).desired == "stopped"
+
+    clock.now = run_at - orchestrator.SCHEDULE_LEAD_SECONDS
+    await orch.reconcile_once()
+    woken = ctx.store.crew(crew.id)
+    assert woken.desired == "running" and woken.woken_for == run_at
+    assert backend.calls.count("start") == starts + 1
+    assert "crew.schedule_start" in _actions(ctx, crew.id)
+
+
+async def test_a_crew_a_person_stopped_is_not_woken_by_its_schedule(world, clock: Clock) -> None:
+    ctx, orch, _backend, _keep, _hub, owner = world
+    crew = await orch.start(_crew(ctx, owner), actor=owner.id)
+    await orch.reconcile_once()
+    await orch.stop(ctx.store.crew(crew.id), actor=owner.id)
+    ctx.store.update_crew(crew.id, next_wake_at=clock.now + 60)
+    clock.now += 60
+    await orch.reconcile_once()
+    assert ctx.store.crew(crew.id).desired == "stopped"
+    assert "crew.schedule_start" not in _actions(ctx, crew.id)
+
+
+async def test_an_idle_crew_with_a_run_coming_up_is_kept_running(world, clock: Clock) -> None:
+    ctx, orch, backend, _keep, hub, owner = world
+    crew = await orch.start(_crew(ctx, owner), actor=owner.id)
+    await orch.reconcile_once()
+    backend.state = base.SANDBOX_RUNNING
+    hub.connected.add(crew.endpoint_id)
+    ctx.store.update_crew(crew.id, connected_at=clock.now)
+    # Due 30 minutes after the idle window ends: stopping would only start it again.
+    ctx.store.update_crew(crew.id, next_wake_at=clock.now + 61 * 60 + 30 * 60)
+    clock.now += 61 * 60
+    await orch.reconcile_once()
+    assert ctx.store.crew(crew.id).desired == "running"
+    # With the next run a day away, the idle stop happens.
+    ctx.store.update_crew(crew.id, next_wake_at=clock.now + 86400)
+    await orch.reconcile_once()
+    assert ctx.store.crew(crew.id).desired == "stopped"

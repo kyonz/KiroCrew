@@ -45,6 +45,18 @@ def _next_wake_secs(self: CronService) -> float | None:
     return next_wake_secs(self._jobs, self._claims, seams.time.time())
 
 
+def next_wake_at(self: CronService) -> float | None:
+    """The UTC epoch the next enabled job fires at, or ``None`` when none will.
+
+    Read by a hosted Crew's schedule report (``kiro_crew.hosted_schedule``), so
+    its server can start the Crew again in time for a run while it is stopped.
+    """
+    from kiro_crew import cron as seams
+
+    delay = self._next_wake_secs()
+    return None if delay is None else seams.time.time() + delay
+
+
 def _effective_delay(self: CronService) -> float:
     """Compute the actual timer delay, capped at poll interval.
 

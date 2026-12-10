@@ -269,3 +269,38 @@ def test_init_can_add_a_saml_provider_by_metadata_url(tmp_path: Path) -> None:
     assert provider.type == "saml" and provider.id == "okta"
     assert getattr(provider, "metadata_url") == "https://idp.example.com/app/metadata"
     assert provider.allowed_domains == ("example.com",)
+
+
+def test_migrate_brings_a_servers_records_up_to_date(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "server"
+    run("init", "--dev", "--home", str(home))
+    assert run("migrate", "--home", str(home)) == 0
+    assert "up to date" in capsys.readouterr().out
+    store = Store.open(home)
+    try:
+        assert store.live_replicas() == []
+    finally:
+        store.close()
+
+
+def test_a_cluster_needs_a_postgresql_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "server"
+    run("init", "--dev", "--home", str(home))
+    path = home / CONFIG_FILE
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["cluster"] = {
+        "database_url": "env:PC_TEST_DATABASE_URL",
+        "secret": "env:PC_TEST_CLUSTER_SECRET",
+        "replica_url": "http://127.0.0.1:9000",
+    }
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setenv("PC_TEST_DATABASE_URL", "sqlite:///nope")
+    monkeypatch.setenv("PC_TEST_CLUSTER_SECRET", "c" * 40)
+    monkeypatch.delenv("KIROCREW_PRIVATE_CREWS_SECRET_KEY", raising=False)
+    # Not a PostgreSQL URL: the records cannot be opened.
+    assert run("migrate", "--home", str(home)) == 2
+    assert "postgresql://" in capsys.readouterr().err

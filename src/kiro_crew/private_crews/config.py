@@ -360,6 +360,24 @@ class ConnectSettings:
 
 
 @dataclass(frozen=True)
+class ClusterSettings:
+    """``cluster`` (:mod:`.config_cluster`): replicas sharing one database.
+
+    Empty (the default) is a single-node server on ``state.db``. Each value but
+    the schema is an ``env:``/``file:`` reference, resolved at start.
+    """
+
+    database_url: str = ""
+    database_schema: str = ""
+    secret: str = ""
+    replica_url: str = ""
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.database_url)
+
+
+@dataclass(frozen=True)
 class ServerConfig:
     home: Path
     public_url: str
@@ -381,6 +399,7 @@ class ServerConfig:
     crews_per_member: int = DEFAULT_CREWS_PER_MEMBER
     run_as: RunAsConfig = RunAsConfig()
     connect: ConnectSettings = ConnectSettings()
+    cluster: ClusterSettings = ClusterSettings()
     #: The decoded document this config was read from, for merging saved settings.
     source: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -675,6 +694,7 @@ _BACKEND_KEYS: dict[str, tuple[str, ...]] = {
         "service_account",
         "node_selector",
         "image_pull_secret",
+        "max_run_seconds",
     ),
     "e2b": ("api_url", "api_key", "template", "timeout_seconds", "domain"),
 }
@@ -711,6 +731,7 @@ def _backend_settings(backend: str, raw: object, name: str) -> dict[str, Any]:
             "image_pull_secret",
         ):
             data[key] = _text(data, key, section, limit=1024)
+        data["max_run_seconds"] = _int(data, "max_run_seconds", section, 0, 0, 2592000)
     else:
         data["api_url"] = _https_url(
             _text(data, "api_url", section, default="https://api.e2b.dev"),
@@ -854,6 +875,7 @@ _TOP_KEYS = (
     "limits",
     "run_as",
     "connect",
+    "cluster",
 )
 
 
@@ -923,6 +945,9 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     from kiro_crew.private_crews.config_connect import connect_settings
 
     connect = connect_settings(data.get("connect"))
+    from kiro_crew.private_crews.config_cluster import cluster_settings
+
+    cluster = cluster_settings(data.get("cluster"))
     return ServerConfig(
         home=home,
         public_url=public_url,
@@ -955,6 +980,7 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         ),
         run_as=run_as,
         connect=connect,
+        cluster=cluster,
         source=copy.deepcopy(data),
     )
 

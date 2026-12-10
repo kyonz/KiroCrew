@@ -86,6 +86,11 @@ def register_private_crews_parser(sub: _Commands) -> None:
     serve = verbs.add_parser("serve", help="Run the server in the foreground")
     _home(serve)
 
+    migrate = verbs.add_parser(
+        "migrate", help="Bring the server's records up to date (run once before new replicas)"
+    )
+    _home(migrate)
+
     admin = verbs.add_parser("admin", help="Administer the server from its own host")
     admin_verbs = admin.add_subparsers(dest="pc_admin_command", metavar="<command>")
     admin_verbs.required = True

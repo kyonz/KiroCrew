@@ -108,6 +108,10 @@ class RunnerRecords:
 
         def _tx(self) -> _Transaction: ...
 
+        def _insert_id(self, db: Any, sql: str, args: tuple[Any, ...]) -> int: ...
+
+        def _json_text(self, column: str, key: str) -> str: ...
+
         def _run(self, sql: str, args: tuple[Any, ...] = ()) -> int: ...
 
         def _one(self, sql: str, args: tuple[Any, ...] = ()) -> Optional[sqlite3.Row]: ...
@@ -206,36 +210,41 @@ class RunnerRecords:
         """
         if info is None:
             self._run("UPDATE runners SET last_seen_at = ? WHERE id = ?", (self.clock(), runner_id))
-        else:
-            body = json.dumps(
-                {k: v for k, v in info.items() if k != RUNNER_PROCESS_CREW}, sort_keys=True
-            )
-            path = f"$.{RUNNER_PROCESS_CREW}"
-            self._run(
-                "UPDATE runners SET last_seen_at = ?, info_json = CASE"
-                " WHEN json_type(info_json, ?) = 'text'"
-                " THEN json_set(?, ?, json_extract(info_json, ?)) ELSE ? END WHERE id = ?",
-                (self.clock(), path, body, path, path, body, runner_id),
+            return
+        body = {k: v for k, v in info.items() if k != RUNNER_PROCESS_CREW}
+        with self._tx() as db:
+            row = db.execute("SELECT info_json FROM runners WHERE id = ?", (runner_id,)).fetchone()
+            if row is None:
+                return
+            dedicated = _loads(row["info_json"], {}).get(RUNNER_PROCESS_CREW)
+            if isinstance(dedicated, str):
+                body[RUNNER_PROCESS_CREW] = dedicated
+            db.execute(
+                "UPDATE runners SET last_seen_at = ?, info_json = ? WHERE id = ?",
+                (self.clock(), json.dumps(body, sort_keys=True), runner_id),
             )
 
     def dedicate_runner(self, runner_id: str, crew_id: str) -> bool:
         """Reserve the runner for ``crew_id`` for good; False when it serves another Crew."""
-        path = f"$.{RUNNER_PROCESS_CREW}"
-        return (
-            self._run(
-                "UPDATE runners SET info_json = json_set(info_json, ?, ?) WHERE id = ?"
-                " AND (json_type(info_json, ?) IS NULL OR json_extract(info_json, ?) = ?)",
-                (path, crew_id, runner_id, path, path, crew_id),
+        with self._tx() as db:
+            row = db.execute("SELECT info_json FROM runners WHERE id = ?", (runner_id,)).fetchone()
+            if row is None:
+                return False
+            info = _loads(row["info_json"], {})
+            held = info.get(RUNNER_PROCESS_CREW)
+            if held is not None and held != crew_id:
+                return False
+            info[RUNNER_PROCESS_CREW] = crew_id
+            db.execute(
+                "UPDATE runners SET info_json = ? WHERE id = ?",
+                (json.dumps(info, sort_keys=True), runner_id),
             )
-            > 0
-        )
+        return True
 
     def runner_crews(self) -> dict[str, set[str]]:
         """The Crews placed on each runner, in any state: a stopped one keeps its data there."""
-        rows = self._all(
-            "SELECT json_extract(sandbox_json, '$.runner_id') AS runner_id, id FROM crews"
-            " WHERE json_type(sandbox_json, '$.runner_id') = 'text'"
-        )
+        runner = self._json_text("sandbox_json", "runner_id")
+        rows = self._all(f"SELECT {runner} AS runner_id, id FROM crews WHERE {runner} IS NOT NULL")
         out: dict[str, set[str]] = {}
         for row in rows:
             out.setdefault(str(row["runner_id"]), set()).add(str(row["id"]))
@@ -246,10 +255,10 @@ class RunnerRecords:
 
     def runner_load(self) -> dict[str, int]:
         """Crews each runner holds now: placed there and not stopped."""
+        runner = self._json_text("sandbox_json", "runner_id")
         rows = self._all(
-            "SELECT json_extract(sandbox_json, '$.runner_id') AS runner_id, COUNT(*) AS n"
-            " FROM crews WHERE state != 'stopped'"
-            " AND json_type(sandbox_json, '$.runner_id') = 'text' GROUP BY 1"
+            f"SELECT {runner} AS runner_id, COUNT(*) AS n FROM crews WHERE state != 'stopped'"
+            f" AND {runner} IS NOT NULL GROUP BY 1"
         )
         return {str(r["runner_id"]): int(r["n"]) for r in rows}
 
@@ -263,13 +272,23 @@ class RunnerRecords:
                 " WHERE crew_id = ? AND state = 'queued'",
                 (crew_id,),
             )
-            cursor = db.execute(
+            work_id = self._insert_id(
+                db,
                 "INSERT INTO runner_work (runner_id, crew_id, action, payload_json, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
                 (runner_id, crew_id, action, json.dumps(payload, sort_keys=True), self.clock()),
             )
-            work_id = int(cursor.lastrowid or 0)
         return work_id
+
+    def has_queued_work(self, runner_id: str) -> bool:
+        """Whether work waits for ``runner_id`` (an indexed probe, for a long poll)."""
+        return (
+            self._one(
+                "SELECT 1 FROM runner_work WHERE runner_id = ? AND state = 'queued' LIMIT 1",
+                (runner_id,),
+            )
+            is not None
+        )
 
     def claim_work(self, runner_id: str, limit: int = 10) -> list[RunnerWork]:
         now = self.clock()

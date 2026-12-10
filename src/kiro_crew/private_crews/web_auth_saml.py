@@ -36,12 +36,12 @@ from __future__ import annotations
 import logging
 import secrets
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import quote
 
 from aiohttp import web
 
-from kiro_crew.private_crews import ids
+from kiro_crew.private_crews import cluster_state, ids
 from kiro_crew.private_crews.config import SamlProvider, ServerConfig
 from kiro_crew.private_crews.context import ServerContext, context_of
 from kiro_crew.private_crews.oidc import (
@@ -53,6 +53,7 @@ from kiro_crew.private_crews.oidc import (
 )
 from kiro_crew.private_crews.passwords import address_key
 from kiro_crew.private_crews.saml import (
+    MAX_REPLAY_SECONDS,
     Expected,
     ReplayCache,
     authn_request_url,
@@ -68,6 +69,8 @@ from kiro_crew.private_crews.saml_metadata import (
 )
 from kiro_crew.private_crews.web_auth import (
     LOGIN_TTL_SECONDS,
+    MAX_PENDING_LOGINS,
+    MAX_PENDING_PER_ADDRESS,
     PendingLogins,
     WebAuth,
     _audit,
@@ -161,9 +164,27 @@ class SamlState:
         self._ctx = ctx
         self._fetcher = auth.fetcher
         self.clients: dict[str, SamlClient] = {}
-        self.pending: PendingLogins[SamlPending] = PendingLogins(ctx.clock)
-        self.done: PendingLogins[SamlDone] = PendingLogins(ctx.clock)
-        self.replays = ReplayCache(ctx.clock)
+        self.pending: Any = PendingLogins(ctx.clock)
+        self.done: Any = PendingLogins(ctx.clock)
+        self.replays: Any = ReplayCache(ctx.clock)
+        shared = cluster_state.shared_store(ctx)
+        if shared is not None:
+            # The IdP may post to any replica, and an assertion is spent once cluster-wide.
+            self.pending = cluster_state.SharedPending(
+                shared,
+                "saml-login",
+                SamlPending,
+                limit=MAX_PENDING_LOGINS,
+                per_owner=MAX_PENDING_PER_ADDRESS,
+            )
+            self.done = cluster_state.SharedPending(
+                shared,
+                "saml-done",
+                SamlDone,
+                limit=MAX_PENDING_LOGINS,
+                per_owner=MAX_PENDING_PER_ADDRESS,
+            )
+            self.replays = cluster_state.SharedReplays(shared, max_seconds=MAX_REPLAY_SECONDS)
 
     def reconfigure(self, config: ServerConfig) -> None:
         """Match the clients to ``config``; an unchanged provider keeps its cached metadata."""

@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     import sqlite3
 
     from kiro_crew.private_crews.store import Member, _Transaction
+    from kiro_crew.private_crews.store_engine import Connection
 
 ACCOUNTS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS local_accounts (
@@ -115,7 +116,7 @@ class AccountRecords:
 
     def _insert_local(
         self,
-        db: sqlite3.Connection,
+        db: "Connection",
         *,
         username: str,
         email: str,
@@ -263,13 +264,13 @@ class AccountRecords:
         return True
 
     @staticmethod
-    def _end_other_access(db: sqlite3.Connection, member_id: str) -> None:
+    def _end_other_access(db: "Connection", member_id: str) -> None:
         db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (member_id,))
         db.execute("DELETE FROM tickets WHERE member_id = ?", (member_id,))
         db.execute("DELETE FROM api_tokens WHERE member_id = ?", (member_id,))
 
     # -- one-time password links ------------------------------------------------------
-    def _new_link(self, db: sqlite3.Connection, member_id: str) -> str:
+    def _new_link(self, db: "Connection", member_id: str) -> str:
         token = ids.new_secret("")
         now = self.clock()
         db.execute("DELETE FROM password_links WHERE member_id = ?", (member_id,))

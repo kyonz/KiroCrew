@@ -1,9 +1,11 @@
 """The Kubernetes sandbox backend against a fake Kubernetes API on loopback port 0.
 
-The fake keeps Pods, Secrets and PersistentVolumeClaims in memory, answers the
-way the API server does for the calls the backend makes (404 for a missing
-object, 409 for a duplicate or a failed UID precondition), and records every
-request, so the backend's real wire traffic is what is checked.
+The fake keeps Jobs, Pods, Secrets and PersistentVolumeClaims in memory, answers
+the way the API server does for the calls the backend makes (404 for a missing
+object, 409 for a duplicate or a failed UID precondition), plays the Job
+controller (a created Job gets one Pod from its template; a deleted Job takes its
+Pods with it), and records every request, so the backend's real wire traffic is
+what is checked.
 """
 
 from __future__ import annotations
@@ -30,7 +32,12 @@ ISSUER = "https://crews.example.com"
 TOKEN = "kube-bearer-token-123"
 CREW_KEY = "pck_" + "k" * 43
 MODEL_SECRET = "model-secret-value-789"
-KINDS = {"pods": "Pod", "secrets": "Secret", "persistentvolumeclaims": "PersistentVolumeClaim"}
+KINDS = {
+    "pods": "Pod",
+    "jobs": "Job",
+    "secrets": "Secret",
+    "persistentvolumeclaims": "PersistentVolumeClaim",
+}
 
 
 class FakeKube:
@@ -50,6 +57,8 @@ class FakeKube:
         app = web.Application()
         app.router.add_route("*", "/api/v1/namespaces/{ns}/{kind}", self.collection)
         app.router.add_route("*", "/api/v1/namespaces/{ns}/{kind}/{name}", self.item)
+        app.router.add_route("*", "/apis/batch/v1/namespaces/{ns}/{kind}", self.collection)
+        app.router.add_route("*", "/apis/batch/v1/namespaces/{ns}/{kind}/{name}", self.item)
         self.server = TestServer(app, host="127.0.0.1", port=0)
         await self.server.start_server()
         return self
@@ -96,8 +105,24 @@ class FakeKube:
         obj["metadata"]["uid"] = f"uid-{self._uid}"
         if kind == "pods":
             obj["status"] = {"phase": "Pending"}
+        if kind == "jobs":
+            obj["status"] = {}
         self.objects[(kind, name)] = obj
+        if kind == "jobs":
+            self.run_job(name)
         return web.json_response(obj, status=201)
+
+    def run_job(self, job: str) -> dict[str, Any]:
+        """What the Job controller does: a new Pod from the Job's template."""
+        template = self.objects[("jobs", job)]["spec"]["template"]
+        self._uid += 1
+        pod = json.loads(json.dumps(template))
+        pod["metadata"]["name"] = f"{job}-{self._uid:05d}"
+        pod["metadata"]["uid"] = f"uid-{self._uid}"
+        pod["metadata"]["creationTimestamp"] = f"2026-01-01T00:00:{self._uid:02d}Z"
+        pod["status"] = {"phase": "Pending"}
+        self.objects[("pods", pod["metadata"]["name"])] = pod
+        return pod
 
     async def item(self, request: web.Request) -> web.Response:
         body = await self._record(request)
@@ -115,6 +140,9 @@ class FakeKube:
             if want and want != obj["metadata"]["uid"]:
                 return web.json_response({"reason": "Conflict"}, status=409)
             del self.objects[key]
+            if key[0] == "jobs":
+                for pod_key in [k for k in self.objects if self._of_job(k, key[1])]:
+                    del self.objects[pod_key]
             return web.json_response({"kind": "Status", "status": "Success"})
         if request.method == "PATCH":
             obj["metadata"].update(body.get("metadata") or {})
@@ -136,8 +164,17 @@ class FakeKube:
         meta = {"continue": str(start + limit)} if start + limit < len(items) else {}
         return web.json_response({"items": items[start : start + limit], "metadata": meta})
 
-    def pod(self, name: str) -> Optional[dict[str, Any]]:
-        return self.objects.get(("pods", name))
+    def _of_job(self, key: tuple[str, str], job: str) -> bool:
+        labels = self.objects[key]["metadata"].get("labels") or {}
+        return key[0] == "pods" and labels.get(kubernetes.JOB_LABEL) == job
+
+    def pod(self, job: str) -> Optional[dict[str, Any]]:
+        """The newest Pod of the Job ``job``."""
+        pods = [k for k in self.objects if self._of_job(k, job)]
+        return self.objects[max(pods)] if pods else None
+
+    def job(self, name: str) -> Optional[dict[str, Any]]:
+        return self.objects.get(("jobs", name))
 
 
 def _config(tmp_path: Path, api_url: str) -> Any:
@@ -216,7 +253,7 @@ async def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.mark.asyncio
-async def test_start_creates_claim_secret_and_a_locked_down_pod(world) -> None:
+async def test_start_creates_claim_secret_and_a_locked_down_job(world) -> None:
     kube, backend, config, profile = world
     crew = _crew()
     name = base.sandbox_name(crew.id)
@@ -234,15 +271,24 @@ async def test_start_creates_claim_secret_and_a_locked_down_pod(world) -> None:
     env = secret["stringData"]
     assert env[base.ENV_KEY] == CREW_KEY and env["MODEL_KEY"] == MODEL_SECRET
     assert env[base.ENV_URL] == ISSUER and env[base.ENV_SHARED_CREW_PREVIEW] == "1"
+    job = kube.job(name)
     pod = kube.pod(name)
-    assert pod is not None
+    assert job is not None and pod is not None
     [owner] = secret["metadata"]["ownerReferences"]
-    assert owner["kind"] == "Pod" and owner["uid"] == pod["metadata"]["uid"]
+    assert owner["kind"] == "Job" and owner["uid"] == job["metadata"]["uid"]
+    assert owner["apiVersion"] == "batch/v1"
+    # An on-demand Job: a crash restarts in place a bounded number of times, and
+    # an ended Job is removed by the cluster.
+    assert job["spec"]["backoffLimit"] == kubernetes.BACKOFF_LIMIT
+    assert job["spec"]["ttlSecondsAfterFinished"] == kubernetes.FINISHED_TTL_SECONDS
+    assert "activeDeadlineSeconds" not in job["spec"]
+    assert job["spec"]["template"]["spec"]["restartPolicy"] == "OnFailure"
+    assert pod["metadata"]["labels"][kubernetes.JOB_LABEL] == name
     patch = next(r for r in kube.requests if r["method"] == "PATCH")
     assert patch["content_type"] == "application/merge-patch+json"
 
     # The Pod reads the secret by reference; no secret value is in its spec.
-    pod_text = json.dumps(pod)
+    pod_text = json.dumps(job)
     assert CREW_KEY not in pod_text and MODEL_SECRET not in pod_text
     spec = pod["spec"]
     assert spec["securityContext"]["runAsNonRoot"] is True
@@ -258,7 +304,7 @@ async def test_start_creates_claim_secret_and_a_locked_down_pod(world) -> None:
         assert labels[base.MANAGED_BY_LABEL] == base.MANAGED_BY
         assert labels[base.CREW_LABEL] == crew.id
 
-    # A second start while the pod exists creates nothing.
+    # A second start while the job exists creates nothing.
     before = len(kube.objects)
     again = await backend.ensure_running(
         crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
@@ -268,7 +314,7 @@ async def test_start_creates_claim_secret_and_a_locked_down_pod(world) -> None:
 
 
 @pytest.mark.asyncio
-async def test_status_reads_the_pod_and_a_failed_pod_is_replaced(world) -> None:
+async def test_status_reads_the_job_and_a_failed_job_is_replaced(world) -> None:
     kube, backend, config, profile = world
     crew = _crew()
     name = base.sandbox_name(crew.id)
@@ -324,14 +370,124 @@ async def test_status_reads_the_pod_and_a_failed_pod_is_replaced(world) -> None:
     )
     assert replaced.state == base.SANDBOX_PROVISIONING
     assert "ImagePullBackOff" in replaced.detail
-    assert kube.pod(name) is None
+    assert kube.pod(name) is None and kube.job(name) is None
     assert ("persistentvolumeclaims", f"{name}-data") in kube.objects
-    # The next pass creates a fresh pod.
+    # The next pass creates a fresh job.
     await backend.ensure_running(
         crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
     )
     fresh = kube.pod(name)
     assert fresh is not None and fresh["metadata"]["uid"] != old_uid
+
+
+@pytest.mark.asyncio
+async def test_an_ended_job_reads_as_its_condition_and_is_replaced(world) -> None:
+    kube, backend, config, profile = world
+    crew = _crew()
+    name = base.sandbox_name(crew.id)
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
+    job = kube.job(name)
+    pod = kube.pod(name)
+    assert job is not None and pod is not None
+
+    # A crashed container the Job is about to restart is not a failure yet.
+    pod["status"] = {
+        "phase": "Failed",
+        "containerStatuses": [{"state": {"terminated": {"reason": "Error", "exitCode": 1}}}],
+    }
+    assert (await backend.status(crew, profile)).state == base.SANDBOX_STARTING
+
+    job["status"] = {
+        "conditions": [
+            {
+                "type": "Failed",
+                "status": "True",
+                "reason": "BackoffLimitExceeded",
+                "message": "Job has reached the specified backoff limit",
+            }
+        ]
+    }
+    failed = await backend.status(crew, profile)
+    assert failed.state == base.SANDBOX_FAILED
+    assert failed.detail.startswith("BackoffLimitExceeded")
+
+    job["status"] = {"succeeded": 1, "conditions": [{"type": "Complete", "status": "True"}]}
+    assert (await backend.status(crew, profile)).state == base.SANDBOX_STOPPED
+    replaced = await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
+    assert replaced.state == base.SANDBOX_PROVISIONING and "finished" in replaced.detail
+    assert kube.job(name) is None
+
+
+@pytest.mark.asyncio
+async def test_max_run_seconds_bounds_the_job(tmp_path: Path, world) -> None:
+    kube, backend, _config_, _profile = world
+    raw_profile = {
+        "id": "k8s",
+        "backend": "kubernetes",
+        "image": "ghcr.io/example/crew:1",
+        "kubernetes": {"namespace": "crews", "api_url": kube.url, "max_run_seconds": 3600},
+    }
+    config = parse_config(
+        {
+            "public_url": ISSUER,
+            "auth": {
+                "providers": [
+                    {"id": "okta", "issuer": "https://example.okta.com", "client_id": "abc"}
+                ]
+            },
+            "sandboxes": {"profiles": [raw_profile]},
+        },
+        tmp_path,
+    )
+    profile = config.profile("k8s")
+    crew = _crew()
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
+    job = kube.job(base.sandbox_name(crew.id))
+    assert job is not None and job["spec"]["activeDeadlineSeconds"] == 3600
+
+
+@pytest.mark.asyncio
+async def test_a_crew_started_as_a_bare_pod_moves_to_a_job(world) -> None:
+    kube, backend, config, profile = world
+    crew = _crew()
+    name = base.sandbox_name(crew.id)
+    labels = {base.MANAGED_BY_LABEL: base.MANAGED_BY, base.CREW_LABEL: crew.id}
+    kube.objects[("pods", name)] = {
+        "metadata": {"name": name, "uid": "old-pod", "labels": labels},
+        "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}]},
+    }
+    # Until it is replaced, the bare Pod is what the Crew's status reads.
+    assert (await backend.status(crew, profile)).state == base.SANDBOX_RUNNING
+
+    moved = await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
+    assert moved.state == base.SANDBOX_PROVISIONING
+    assert ("pods", name) not in kube.objects and kube.job(name) is None
+    await backend.ensure_running(
+        crew, profile, LaunchSpec.build(config, crew, profile, _mint, _no_identity)
+    )
+    assert kube.job(name) is not None
+
+    # Stop and destroy clear a bare Pod as well.
+    other = _crew()
+    other_name = base.sandbox_name(other.id)
+    kube.objects[("pods", other_name)] = {
+        "metadata": {
+            "name": other_name,
+            "uid": "old-pod-2",
+            "labels": {**labels, base.CREW_LABEL: other.id},
+        },
+        "status": {"phase": "Running"},
+    }
+    assert (await backend.ensure_stopped(other, profile)).state == base.SANDBOX_STOPPING
+    assert ("pods", other_name) not in kube.objects
 
 
 @pytest.mark.asyncio
@@ -346,7 +502,7 @@ async def test_stop_keeps_the_claim_and_destroy_removes_everything(world) -> Non
     stopping = await backend.ensure_stopped(crew, profile)
     assert stopping.state == base.SANDBOX_STOPPING
     assert set(kube.objects) == {("persistentvolumeclaims", f"{name}-data")}
-    delete = next(r for r in kube.requests if r["method"] == "DELETE" and "/pods/" in r["path"])
+    delete = next(r for r in kube.requests if r["method"] == "DELETE" and "/jobs/" in r["path"])
     assert delete["body"]["preconditions"]["uid"]
     assert (await backend.ensure_stopped(crew, profile)).state == base.SANDBOX_STOPPED
     assert (await backend.status(crew, profile)).state == base.SANDBOX_STOPPED
@@ -365,9 +521,9 @@ async def test_an_object_this_server_did_not_create_is_never_touched(world) -> N
     kube, backend, config, profile = world
     crew = _crew()
     name = base.sandbox_name(crew.id)
-    kube.objects[("pods", name)] = {
+    kube.objects[("jobs", name)] = {
         "metadata": {"name": name, "uid": "someone-else", "labels": {"app": "other"}},
-        "status": {"phase": "Running"},
+        "status": {},
     }
     with pytest.raises(SandboxError, match="did not create"):
         await backend.ensure_running(
@@ -375,7 +531,7 @@ async def test_an_object_this_server_did_not_create_is_never_touched(world) -> N
         )
     with pytest.raises(SandboxError):
         await backend.destroy(crew, profile)
-    assert ("pods", name) in kube.objects
+    assert ("jobs", name) in kube.objects
     assert not any(r["method"] == "DELETE" for r in kube.requests)
 
 
@@ -493,7 +649,7 @@ def test_in_cluster_credentials_are_read_from_the_service_account(tmp_path: Path
 
 
 @pytest.mark.asyncio
-async def test_a_pass_reads_every_pod_from_paged_lists_not_one_get_each(
+async def test_a_pass_reads_every_job_from_paged_lists_not_one_get_each(
     world, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     kube, backend, config, profile = world
@@ -507,23 +663,27 @@ async def test_a_pass_reads_every_pod_from_paged_lists_not_one_get_each(
     assert running is not None
     running["status"] = {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}]}
     stopped = crews[1]
-    del kube.objects[("pods", base.sandbox_name(stopped.id))]
-    # Someone else's Pod under a Crew's name is never read as the Crew's.
+    stopped_name = base.sandbox_name(stopped.id)
+    del kube.objects[("jobs", stopped_name)]
+    for key in [k for k in kube.objects if kube._of_job(k, stopped_name)]:
+        del kube.objects[key]
+    # Someone else's Job under a Crew's name is never read as the Crew's.
     foreign = crews[2]
-    kube.objects[("pods", base.sandbox_name(foreign.id))]["metadata"]["labels"] = {}
+    kube.objects[("jobs", base.sandbox_name(foreign.id))]["metadata"]["labels"] = {}
     never = crews[3]
     kube.requests.clear()
 
     reports = await backend.statuses(crews, profile)
 
-    # Only Crews whose own Pod is up are answered; the rest are asked alone.
+    # Only Crews whose own Job is up are answered; the rest are asked alone.
     assert reports == {
         crews[0].id: SandboxReport(base.SANDBOX_RUNNING),
         crews[4].id: SandboxReport(base.SANDBOX_PROVISIONING, "the pod is starting"),
     }
+    # Two of this server's Jobs and three of its Pods, one per page.
     assert [(r["method"], r["path"]) for r in kube.requests] == [
-        ("GET", "/api/v1/namespaces/crews/pods")
-    ] * 2
+        ("GET", "/apis/batch/v1/namespaces/crews/jobs")
+    ] * 2 + [("GET", "/api/v1/namespaces/crews/pods")] * 3
     assert (await backend.status(stopped, profile)).state == base.SANDBOX_STOPPED
     with pytest.raises(SandboxError):
         await backend.status(foreign, profile)

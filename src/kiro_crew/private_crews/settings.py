@@ -509,3 +509,47 @@ def install(app: web.Application, ctx: ServerContext) -> None:
 
     del app
     ctx.config_listeners.append(refresh_backends)
+    if ctx.cluster is not None:
+        _share_across_replicas(ctx, ctx.cluster)
+
+
+def _share_across_replicas(ctx: ServerContext, cluster: Any) -> None:
+    """A save on one replica reaches every replica (``cluster.py``, "Settings").
+
+    The replica that saves tells the others; each one reloads the effective
+    config (and the shared signing key, which ``admin rotate-keys`` may have
+    replaced) from the records, without telling anyone again.
+    """
+    reloading = threading.local()
+
+    def announce(old: ServerConfig, new: ServerConfig) -> None:
+        del old, new
+        if not getattr(reloading, "active", False):
+            cluster.spawn(cluster.settings_saved())
+
+    async def reload() -> None:
+        from kiro_crew.private_crews.tokens import Signer
+
+        service = settings_of(ctx)
+        config = await ctx.store.call(service.effective)
+        ctx.signer = await ctx.store.call(
+            Signer.load_or_create_shared,
+            ctx.store,
+            service.box,
+            config.public_url,
+            config.region,
+            clock=ctx.clock,
+        )
+        reloading.active = True
+        try:
+            ctx.apply_config(config)
+        finally:
+            reloading.active = False
+
+    async def serve_reload(_payload: dict[str, Any]) -> dict[str, Any]:
+        await reload()
+        return {}
+
+    ctx.config_listeners.append(announce)
+    cluster.reload_settings = reload
+    cluster.register("settings.reload", serve_reload)

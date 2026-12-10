@@ -44,9 +44,9 @@ mixed into :class:`Store`.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,10 +54,19 @@ from typing import Any, Callable, Optional, TypeVar
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
+from kiro_crew.private_crews.config import RUN_AS_OWNER, ServerConfig, group_key
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
+from kiro_crew.private_crews.store_cluster import CLUSTER_SCHEMA, ClusterRecords, prune_rules
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
+from kiro_crew.private_crews.store_engine import (
+    _PG_BUSY_STATES,
+    Connection,
+    Engine,
+    PostgresEngine,
+    SqliteEngine,
+    StoreSchemaError,
+)
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
     RUNNER_PROCESS_CREW,
     Runner,
@@ -118,6 +127,8 @@ GRANTEE_EMAIL = "email"
 WORK_STATES = ("queued", "claimed", "done", "failed")
 
 T = TypeVar("T")
+#: What ``with store._tx() as db`` enters: one atomic write transaction.
+_Transaction = contextlib.AbstractContextManager[Connection]
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -269,16 +280,25 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
-MIGRATIONS: tuple[str, ...] = (_SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,)
+MIGRATIONS: tuple[str, ...] = (
+    _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,
+    # 2: what replicas share instead of keeping it in memory (store_cluster).
+    CLUSTER_SCHEMA,
+    # 3: a Crew's next scheduled run, so a Crew stopped while idle wakes for it.
+    "ALTER TABLE crews ADD COLUMN next_wake_at REAL NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE crews ADD COLUMN woken_for REAL NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE crews ADD COLUMN idle_stopped INTEGER NOT NULL DEFAULT 0;\n",
+)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
 def is_busy(exc: BaseException) -> bool:
-    """Whether ``exc`` is SQLite giving up on a lock another connection held."""
-    if not isinstance(exc, sqlite3.OperationalError):
-        return False
-    # The primary code is the low byte of an extended one (SQLITE_BUSY_SNAPSHOT).
-    return exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    """Whether ``exc`` is the database giving up on a lock another connection held."""
+    if isinstance(exc, sqlite3.OperationalError):
+        # The primary code is the low byte of an extended one (SQLITE_BUSY_SNAPSHOT).
+        return exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    state = getattr(exc, "sqlstate", None)
+    return isinstance(state, str) and state in _PG_BUSY_STATES
 
 
 class StoreError(Exception):
@@ -369,6 +389,12 @@ class Crew:
     #: :mod:`.share_credentials`), and when; ``0`` until it first reports.
     credentials: tuple[str, ...] = ()
     credentials_at: float = 0.0
+    #: When the Crew's next cron job runs, as it last reported (``0``: none), and
+    #: the run a stopped Crew was last started for (``kiro_crew.hosted_schedule``).
+    next_wake_at: float = 0.0
+    woken_for: float = 0.0
+    #: Stopped because it sat idle, not by a person: a due schedule starts it again.
+    idle_stopped: bool = False
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -531,6 +557,9 @@ def _crew(row: sqlite3.Row) -> Crew:
         run_as=row["run_as"],
         credentials=tuple(str(c) for c in _loads(row["credentials_json"], [])),
         credentials_at=row["credentials_at"],
+        next_wake_at=row["next_wake_at"],
+        woken_for=row["woken_for"],
+        idle_stopped=bool(row["idle_stopped"]),
     )
 
 
@@ -545,7 +574,14 @@ def _share(row: sqlite3.Row) -> Share:
     )
 
 
-class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, RunnerRecords):
+class Store(
+    SettingsRecords,
+    AccountRecords,
+    CredentialRecords,
+    ShareRecords,
+    RunnerRecords,
+    ClusterRecords,
+):
     """The server's database. Thread-safe; see the module docstring."""
 
     def __init__(
@@ -554,49 +590,43 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         *,
         clock: Callable[[], float] = time.time,
         busy_timeout: float = BUSY_SECONDS,
+        engine: Optional[Engine] = None,
     ) -> None:
         self.path = Path(path)
         self.clock = clock
-        self._lock = threading.RLock()
+        self._checkpointer: Optional[Checkpointer] = None
+        if engine is not None:
+            # A shared database (cluster mode): no file, no checkpointer.
+            self._engine: Engine = engine
+            self._db: Optional[sqlite3.Connection] = None
+            engine.migrate(MIGRATIONS, str(engine))
+            return
         if str(self.path) != ":memory:":
             mkdirs_owner_only(self.path.parent)
-        self._db = sqlite3.connect(
+        db = sqlite3.connect(
             str(self.path), check_same_thread=False, isolation_level=None, timeout=busy_timeout
         )
-        self._db.row_factory = sqlite3.Row
-        self._checkpointer: Optional[Checkpointer] = None
-        with self._lock:
-            self._db.execute("PRAGMA foreign_keys = ON")
+        db.row_factory = sqlite3.Row
+        sqlite = SqliteEngine(db)
+        self._engine = sqlite
+        self._db = db
+        with sqlite.lock:
+            db.execute("PRAGMA foreign_keys = ON")
             if str(self.path) != ":memory:":
-                self._db.execute("PRAGMA journal_mode = WAL")
-            self._db.execute("PRAGMA synchronous = NORMAL")
-            self._db.execute(f"PRAGMA journal_size_limit = {WAL_SIZE_LIMIT_BYTES}")
-            self._migrate()
+                db.execute("PRAGMA journal_mode = WAL")
+            db.execute("PRAGMA synchronous = NORMAL")
+            db.execute(f"PRAGMA journal_size_limit = {WAL_SIZE_LIMIT_BYTES}")
+        try:
+            sqlite.migrate(MIGRATIONS, str(self.path))
+        except StoreSchemaError as exc:
+            raise StoreError("schema", str(exc)) from None
         if str(self.path) != ":memory:":
             restrict_file_to_owner_soft(self.path)
 
-    def _migrate(self) -> None:
-        """Take every step of :data:`MIGRATIONS` the database has not taken yet."""
-        db = self._db
-        db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        row = db.execute("SELECT value FROM meta WHERE key = 'schema'").fetchone()
-        current = int(row["value"]) if row is not None and str(row["value"]).isdigit() else 0
-        if (row is not None and not str(row["value"]).isdigit()) or current > SCHEMA_VERSION:
-            raise StoreError("schema", f"{self.path} has an unknown schema {row['value']}")
-        for version, script in enumerate(MIGRATIONS[current:], start=current + 1):
-            # executescript commits before it runs, so the step names its own
-            # transaction and the version moves with the tables it describes.
-            try:
-                db.executescript(
-                    "BEGIN IMMEDIATE;\n"
-                    + script
-                    + "\nINSERT OR REPLACE INTO meta (key, value)"
-                    + f" VALUES ('schema', '{version}');\nCOMMIT;"
-                )
-            except sqlite3.Error:
-                if db.in_transaction:
-                    db.execute("ROLLBACK")
-                raise
+    @property
+    def shared(self) -> bool:
+        """Whether other server processes share these records (a cluster's database)."""
+        return self._engine.shared
 
     @classmethod
     def open(
@@ -605,32 +635,71 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         *,
         clock: Callable[[], float] = time.time,
         busy_timeout: float = BUSY_SECONDS,
+        database_url: str = "",
+        database_schema: str = "",
     ) -> "Store":
+        """The server's records: ``state.db`` under ``home``, or the shared database
+        ``database_url`` names (``postgresql://...``) when it is set."""
+        if database_url:
+            engine = PostgresEngine(database_url, schema=database_schema)
+            try:
+                return cls(Path(home) / DB_FILE, clock=clock, engine=engine)
+            except StoreSchemaError as exc:
+                engine.close()
+                raise StoreError("schema", str(exc)) from None
+            except BaseException:
+                engine.close()
+                raise
         return cls(Path(home) / DB_FILE, clock=clock, busy_timeout=busy_timeout)
+
+    @classmethod
+    def for_config(
+        cls,
+        config: ServerConfig,
+        *,
+        clock: Callable[[], float] = time.time,
+        busy_timeout: float = BUSY_SECONDS,
+    ) -> "Store":
+        """The records ``config`` names: the cluster's shared database, or ``state.db``.
+
+        Raises :class:`~kiro_crew.private_crews.config.ConfigError` when the
+        ``cluster`` section names something that cannot be used.
+        """
+        if not config.cluster.enabled:
+            return cls.open(config.home, clock=clock, busy_timeout=busy_timeout)
+        from kiro_crew.private_crews.config_cluster import resolved
+
+        database_url, _secret, _url = resolved(config.cluster)
+        return cls.open(
+            config.home,
+            clock=clock,
+            database_url=database_url,
+            database_schema=config.cluster.database_schema,
+        )
 
     def close(self) -> None:
         self.stop_checkpointer()
-        with self._lock:
-            self._db.close()
+        self._engine.close()
 
     async def call(self, method: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         """Run one of this store's methods (or a function of a few of them) now.
 
-        Inline on the event loop, never on a thread: see the module docstring for
-        why that never waits on the disk, and for the bounded wait on another
-        connection's lock. ``method`` must stay short; one that scans every Crew
-        does not belong on a request's path, and one that reads a file or opens a
-        sealed secret runs with ``asyncio.to_thread`` instead.
+        With SQLite, inline on the event loop, never on a thread: see the module
+        docstring for why that never waits on the disk, and for the bounded wait
+        on another connection's lock. ``method`` must stay short; one that scans
+        every Crew does not belong on a request's path, and one that reads a file
+        or opens a sealed secret runs with ``asyncio.to_thread`` instead. With a
+        shared PostgreSQL database, on the engine's bounded pool of connection
+        threads, so a round trip to the database never holds the event loop.
         """
-        return method(*args, **kwargs)
+        return await self._engine.call(method, *args, **kwargs)
 
     def start_checkpointer(self, interval: float = CHECKPOINT_INTERVAL_SECONDS) -> None:
         """Move WAL checkpoints (the only step that syncs the disk) to their own thread."""
-        if str(self.path) == ":memory:" or self._checkpointer is not None:
+        if self._db is None or str(self.path) == ":memory:" or self._checkpointer is not None:
             return
         self._checkpointer = Checkpointer(self.path, interval)
-        with self._lock:
-            self._db.execute("PRAGMA wal_autocheckpoint = 0")
+        self._engine.execute("PRAGMA wal_autocheckpoint = 0")
         self._checkpointer.start()
 
     def stop_checkpointer(self) -> None:
@@ -638,25 +707,32 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         if checkpointer is None:
             return
         checkpointer.stop()
-        with self._lock:
-            self._db.execute(f"PRAGMA wal_autocheckpoint = {WAL_AUTOCHECKPOINT_PAGES}")
+        self._engine.execute(f"PRAGMA wal_autocheckpoint = {WAL_AUTOCHECKPOINT_PAGES}")
+
+    def is_busy(self, exc: BaseException) -> bool:
+        return self._engine.is_busy(exc)
 
     # -- plumbing -------------------------------------------------------------------
-    def _tx(self) -> "_Transaction":
-        return _Transaction(self)
+    def _tx(self) -> _Transaction:
+        return self._engine.transaction()
+
+    def _insert_id(self, db: Connection, sql: str, args: tuple[Any, ...]) -> int:
+        """Run an ``INSERT`` into a table keyed by an ``id`` the database assigns; that id."""
+        return self._engine.insert_id(db, sql, args)
+
+    def _json_text(self, column: str, key: str) -> str:
+        """SQL for the text at ``key`` of the JSON object in ``column``; NULL when not text."""
+        return self._engine.json_text(column, key)
 
     def _one(self, sql: str, args: tuple[Any, ...] = ()) -> Optional[sqlite3.Row]:
-        with self._lock:
-            row: Optional[sqlite3.Row] = self._db.execute(sql, args).fetchone()
-            return row
+        row: Optional[sqlite3.Row] = self._engine.execute(sql, args).fetchone()
+        return row
 
     def _all(self, sql: str, args: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-        with self._lock:
-            return list(self._db.execute(sql, args).fetchall())
+        return list(self._engine.execute(sql, args).fetchall())
 
     def _run(self, sql: str, args: tuple[Any, ...] = ()) -> int:
-        with self._lock:
-            return int(self._db.execute(sql, args).rowcount)
+        return int(self._engine.execute(sql, args).rowcount)
 
     # -- members --------------------------------------------------------------------
     def upsert_member(
@@ -898,6 +974,9 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
             "profile_id",
             "run_as",
             "credentials_at",
+            "next_wake_at",
+            "woken_for",
+            "idle_stopped",
         }
         sets: list[str] = []
         args: list[Any] = []
@@ -910,10 +989,10 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
                 args.append(json.dumps(list(value)))
             elif key in allowed:
                 sets.append(f"{key} = ?")
-                args.append(value)
+                args.append(int(value) if isinstance(value, bool) else value)
             else:
                 raise ValueError(f"not a crew field: {key}")
-        if set(fields) - {"last_activity_at", "connected_at"}:
+        if set(fields) - {"last_activity_at", "connected_at", "next_wake_at"}:
             sets.append("updated_at = ?")
             args.append(self.clock())
         if sets:
@@ -1284,53 +1363,32 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         between) until it returns ``False``.
         """
         now = self.clock()
-        expired: tuple[tuple[str, str, tuple[Any, ...]], ...] = (
-            ("web_sessions", "expires_at <= ?", (now,)),
-            ("viewer_sessions", "expires_at <= ?", (now,)),
-            ("tickets", "expires_at <= ?", (now,)),
-            ("password_links", "expires_at <= ?", (now,)),
-            ("registration_tokens", "expires_at <= ?", (now,)),
-            ("api_tokens", "expires_at != 0 AND expires_at <= ?", (now,)),
-            ("leases", "expires_at <= ?", (now,)),
-            ("audit", "at <= ?", (now - AUDIT_RETENTION_SECONDS,)),
+        # (table, its key, which rows are expired); the key, not SQLite's rowid,
+        # picks a batch, so the statement reads the same in PostgreSQL.
+        expired: tuple[tuple[str, str, str, tuple[Any, ...]], ...] = (
+            ("web_sessions", "digest", "expires_at <= ?", (now,)),
+            ("viewer_sessions", "digest", "expires_at <= ?", (now,)),
+            ("tickets", "digest", "expires_at <= ?", (now,)),
+            ("password_links", "digest", "expires_at <= ?", (now,)),
+            ("registration_tokens", "digest", "expires_at <= ?", (now,)),
+            ("api_tokens", "id", "expires_at != 0 AND expires_at <= ?", (now,)),
+            ("leases", "crew_id", "expires_at <= ?", (now,)),
+            ("audit", "id", "at <= ?", (now - AUDIT_RETENTION_SECONDS,)),
             (
                 "runner_work",
+                "id",
                 "state IN ('done', 'failed') AND created_at <= ?",
                 (now - 7 * 86400,),
             ),
+            *prune_rules(now),
         )
         more = False
         with self._tx() as db:
-            for table, where, args in expired:
+            for table, key, where, args in expired:
                 deleted = db.execute(
-                    f"DELETE FROM {table} WHERE rowid IN"
-                    f" (SELECT rowid FROM {table} WHERE {where} LIMIT ?)",
+                    f"DELETE FROM {table} WHERE {key} IN"
+                    f" (SELECT {key} FROM {table} WHERE {where} LIMIT ?)",
                     (*args, batch),
                 ).rowcount
                 more = more or deleted >= batch
         return more
-
-
-class _Transaction:
-    """``with store._tx() as db``: one ``BEGIN IMMEDIATE`` under the store's lock."""
-
-    def __init__(self, store: Store) -> None:
-        self._store = store
-
-    def __enter__(self) -> sqlite3.Connection:
-        self._store._lock.acquire()
-        try:
-            self._store._db.execute("BEGIN IMMEDIATE")
-        except BaseException:
-            self._store._lock.release()
-            raise
-        return self._store._db
-
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-        try:
-            if exc_type is None:
-                self._store._db.execute("COMMIT")
-            else:
-                self._store._db.execute("ROLLBACK")
-        finally:
-            self._store._lock.release()

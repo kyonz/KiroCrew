@@ -1,5 +1,5 @@
 # Two namespaces: the server's own, and the one its Crews run in. Keeping the
-# Crews apart means the server's service account is granted Pods, Secrets and
+# Crews apart means the server's service account is granted Jobs, Pods, Secrets and
 # claims only where Crews live, never next to its own state.
 apiVersion: v1
 kind: Namespace
