@@ -7,6 +7,7 @@ next runtime start; a running runtime never moves.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from typing import Any
 
@@ -81,6 +82,35 @@ def _profiles() -> list[dict[str, object]]:
                 )
     out.extend(_connected_computer_choices(section))
     return out
+
+
+def _runner_profiles(person: str) -> list[dict[str, object]]:
+    """The runner profiles ``person`` may choose, as picker rows; none while the
+    developer flag is off. A runner profile is placed on a runner of its pools
+    at the chat's first start (``runner_pools.orchestrator``)."""
+    from kiro_crew.config import live
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.config.paths import data_home
+    from kiro_crew.runner_pools.views import runner_picker_rows
+    from kiro_crew.session_environment import session_environments_enabled
+
+    if not session_environments_enabled():
+        return []
+    config = live.snapshot()
+    if config is None:
+        config = KiroCrewConfig.load()
+    try:
+        return runner_picker_rows(data_home(), config.session_environments, person)
+    except Exception:  # noqa: BLE001 -- an unreadable catalog offers no runner profile
+        logger.warning("runner pools: runner profiles unreadable", exc_info=True)
+        return []
+
+
+def _person_for(request: web.Request, slot: object) -> str:
+    """Whom a chat's runner use is charged to: its creator, else the caller."""
+    from kiro_crew.runner_pools.views import person_of_request, person_of_slot
+
+    return person_of_slot(slot, person_of_request(request))
 
 
 def _connected_computer_choices(section: Any) -> list[dict[str, object]]:
@@ -512,10 +542,15 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
     from kiro_crew.session_environment import remote_workspace_for, start_progress
 
     slot = request.app["state"]._slots.get(request.match_info["slot"])
+    if session_environments_enabled():
+        profiles = profiles + await asyncio.to_thread(_runner_profiles, _person_for(request, slot))
+    placement = await asyncio.to_thread(_choices().placement, key) if choice is not None else {}
     return web.json_response(
         {
             "profile": profile,
             "provider": choice[2] if choice else None,
+            # The pool and runner profile a placed chat was placed with.
+            "placement": placement or None,
             "profiles": profiles,
             "starting": start_progress(key),
             "locked": await _choice_locked(slot, key, profile),
@@ -707,9 +742,18 @@ async def apply_default_environment(
     try:
         section = (await asyncio.to_thread(KiroCrewConfig.load)).session_environments
         default = str(getattr(section, "default_profile", "") or "")
+        placement: dict[str, str] | None = None
+        providers = {p["id"]: p["provider"] for p in await asyncio.to_thread(_profiles)}
+        if not default:
+            # No environment default: the runner catalog's default runner profile,
+            # charged to the chat's creator, places every new chat on shared pools.
+            default, placement = await asyncio.to_thread(_default_runner_choice, slot)
+            if default:
+                from kiro_crew.runner_pools.orchestrator import RUNNER_PROFILE_PROVIDER_ID
+
+                providers[default] = RUNNER_PROFILE_PROVIDER_ID
         if not default or _environment_locked(slot):
             return False
-        providers = {p["id"]: p["provider"] for p in await asyncio.to_thread(_profiles)}
         if default not in providers:
             return False
         if providers[default] == "connected_computer":
@@ -738,7 +782,11 @@ async def apply_default_environment(
                 await sessions.remove(key, forget_unused_start=True)
             if getattr(slot, "_pending_reset_history_key", None) == key:
                 slot._pending_reset_history_key = None
-            await asyncio.to_thread(choices.set, key, default, str(providers[default]))
+            await asyncio.to_thread(
+                functools.partial(
+                    choices.set, key, default, str(providers[default]), placement=placement
+                )
+            )
             if isinstance(terminals, dict):
                 from kiro_crew.dashboard.handlers.terminal import retire_local_shells_of_chat
 
@@ -747,6 +795,25 @@ async def apply_default_environment(
     except Exception:  # noqa: BLE001 -- never fails the create; the chat runs locally
         logger.warning("default session environment: could not bind a new chat", exc_info=True)
         return False
+
+
+def _default_runner_choice(slot: Any) -> tuple[str, dict[str, str] | None]:
+    """The catalog's default runner profile for ``slot``'s creator, if they may use it.
+
+    No creator (a chat nobody is recorded as starting) is charged to nobody, which
+    only a pool with no member list and no per-person cap admits.
+    """
+    from kiro_crew.runner_pools.views import person_of_slot
+
+    person = person_of_slot(slot)
+    rows = _runner_profiles(person)
+    from kiro_crew.config.paths import data_home
+    from kiro_crew.runner_pools.orchestrator import load_catalog
+
+    default = load_catalog(data_home()).default_profile
+    if not default or default not in {str(r["id"]) for r in rows}:
+        return "", None
+    return default, {"person": person}
 
 
 async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
@@ -767,8 +834,18 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
             {"error": "profile must be a string or null", "code": "invalid_request"}, status=400
         )
     provider = ""
+    placement: dict[str, str] | None = None
     if profile is not None:
         known = {p["id"]: p["provider"] for p in await asyncio.to_thread(_profiles)}
+        if profile not in known:
+            slot_now = request.app["state"]._slots.get(request.match_info["slot"])
+            person = _person_for(request, slot_now)
+            runner_ids = {str(p["id"]) for p in await asyncio.to_thread(_runner_profiles, person)}
+            if profile in runner_ids:
+                from kiro_crew.runner_pools.orchestrator import RUNNER_PROFILE_PROVIDER_ID
+
+                known[profile] = RUNNER_PROFILE_PROVIDER_ID
+                placement = {"person": person}
         if profile not in known:
             return web.json_response(
                 {"error": "profile is not configured", "code": "unknown_profile"}, status=400
@@ -813,7 +890,11 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                     if profile is None:
                         await asyncio.to_thread(choices.set, key, None)
                     else:
-                        await asyncio.to_thread(choices.set, key, profile, provider)
+                        await asyncio.to_thread(
+                            functools.partial(
+                                choices.set, key, profile, provider, placement=placement
+                            )
+                        )
             except (ValueError, SessionEnvironmentUnavailable) as exc:
                 return web.json_response({"error": str(exc), "code": "choice_refused"}, status=400)
             if previous != profile:

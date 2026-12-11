@@ -48,7 +48,18 @@ PROVIDER_ID = "coder"
 #: ``connected_computers.provider.PROVIDER_ID``: an enrolled computer, not a
 #: configured profile, so it is in no ``config.session_environments`` list.
 CONNECTED_COMPUTER_PROVIDER_ID = "connected_computer"
-CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {CONNECTED_COMPUTER_PROVIDER_ID}
+#: ``runner_pools.orchestrator.RUNNER_PROFILE_PROVIDER_ID``: a chat bound to a
+#: runner profile and not yet placed. Its first start rewrites the row to name
+#: the runner it was placed on (``runner_pools.orchestrator.place_session``).
+RUNNER_PROFILE_PROVIDER_ID = "runner_profile"
+CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
+    CONNECTED_COMPUTER_PROVIDER_ID,
+    RUNNER_PROFILE_PROVIDER_ID,
+}
+#: Placement keys a row may carry beside its provider and configuration
+#: (``runner_pools.orchestrator.PLACEMENT_KEYS``), each a short string.
+_PLACEMENT_KEYS = ("pool", "runner_profile", "person")
+_PLACEMENT_VALUE_MAX = 256
 #: The provider tag of a row a chat bound to Kiro Cloud Sessions wrote. That
 #: provider was removed; such a row still reads, so the chat is refused with
 #: :data:`KIRO_CLOUD_REMOVED` instead of being moved or reported as corrupt.
@@ -298,13 +309,40 @@ class SessionEnvironmentChoices:
             self._marker(key).unlink(missing_ok=True)
             self._computer_marker(key).unlink(missing_ok=True)
 
-    def set(self, session_key: str, profile_id: Optional[str], provider: str = PROVIDER_ID) -> None:
+    def placement(self, session_key: str) -> dict[str, str]:
+        """The runner-pool placement keys on ``session_key``'s own row (empty when
+        it has none). Read without the lock; never raises on an unreadable store."""
+        try:
+            entry = self._read().get(session_key)
+        except SessionEnvironmentUnavailable:
+            return {}
+        if not isinstance(entry, dict):
+            return {}
+        return {k: entry[k] for k in _PLACEMENT_KEYS if isinstance(entry.get(k), str)}
+
+    def set(
+        self,
+        session_key: str,
+        profile_id: Optional[str],
+        provider: str = PROVIDER_ID,
+        *,
+        placement: Optional[dict[str, str]] = None,
+    ) -> None:
         """Bind a session to a profile, or clear it (None) so it runs locally.
 
         ``provider`` is the provider ``profile_id`` resolves to, recorded on the row.
+        ``placement`` adds the runner-pool keys (:data:`_PLACEMENT_KEYS`).
         """
         if not session_key or len(session_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
+        extra: dict[str, str] = {}
+        for key, value in (placement or {}).items():
+            if key not in _PLACEMENT_KEYS or not isinstance(value, str):
+                raise ValueError("placement is invalid")
+            if len(value) > _PLACEMENT_VALUE_MAX:
+                raise ValueError("placement is invalid")
+            if value:
+                extra[key] = value
         if profile_id is not None and not _PROFILE_ID_RE.match(profile_id):
             raise ValueError("profile id is invalid")
         if provider not in CHOICE_PROVIDERS:
@@ -317,7 +355,11 @@ class SessionEnvironmentChoices:
                 if profile_id is None:
                     sessions.pop(session_key, None)
                 else:
-                    sessions[session_key] = {"provider": provider, "configuration": profile_id}
+                    sessions[session_key] = {
+                        "provider": provider,
+                        "configuration": profile_id,
+                        **extra,
+                    }
                 self._write(sessions, before)
                 if profile_id is None:
                     # After the row is gone: a crash in between errs toward refusing.
@@ -583,6 +625,41 @@ async def prepare_for_session(
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)
     section = config.session_environments
+    from kiro_crew.runner_pools import orchestrator as runners
+
+    if recorded_provider == RUNNER_PROFILE_PROVIDER_ID:
+        if owner_key != session_key:
+            raise SessionEnvironmentUnavailable(
+                "this subagent's parent has not been placed on a runner yet"
+            )
+        # A runner profile, not yet placed: pick a runner now, by current load,
+        # and pin the chat to it for good.
+        person = await asyncio.to_thread(lambda: choices.placement(session_key).get("person", ""))
+        profile_id, recorded_provider = await runners.place_session(
+            home, section, choices, session_key, profile_id, person
+        )
+    else:
+        placement = await asyncio.to_thread(choices.placement, owner_key)
+        await runners.admit_placed_session(home, session_key, owner_key, profile_id, placement)
+    try:
+        return await _prepare_placed(
+            section, home, session_key, owner_key, profile_id, recorded_provider
+        )
+    except BaseException:
+        # No runtime will end to release a lease this start took.
+        await runners.release_failed_start(session_key)
+        raise
+
+
+async def _prepare_placed(
+    section: Any,
+    home: Path,
+    session_key: str,
+    owner_key: str,
+    profile_id: str,
+    recorded_provider: str,
+) -> PreparedRemoteSession:
+    """Prepare the session on its (placed) environment profile."""
     # A sprite or boxd session is prepared by its own provider; None is Coder.
     vm = await prepare_vm_session(
         section, home, session_key, owner_key, profile_id, recorded_provider

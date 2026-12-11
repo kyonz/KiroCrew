@@ -23,8 +23,17 @@ class SessionEnvironmentUnavailable(RuntimeError):
 
 # -- start progress, so the chat can tell a slow start from a hang --
 
-#: Ordered start stages: sign-in and lookup, compute, guest worker, local engine.
-START_STAGES: tuple[str, ...] = ("checking", "provisioning", "connecting", "starting_agent")
+#: Ordered start stages: sign-in and lookup, a free runner, compute, guest worker,
+#: local engine.
+#: ``waiting_for_runner`` is entered only by a chat whose runner profile waits for
+#: a free runner (``runner_pools.orchestrator``), between checking and provisioning.
+START_STAGES: tuple[str, ...] = (
+    "checking",
+    "waiting_for_runner",
+    "provisioning",
+    "connecting",
+    "starting_agent",
+)
 _START_PROGRESS_MAX = 256
 
 
@@ -111,6 +120,11 @@ def forget_remote_workspace(session_key: str | None, *, owner: object = None) ->
     _remote_workspace_owners.pop(session_key, None)
     _remote_memory.pop(session_key, None)
     _refresh_attempted.pop(session_key, None)
+    # The runner lease lives exactly as long as this placement entry: the runtime
+    # that took it has ended. A no-op for a session that holds none.
+    from kiro_crew.runner_pools.orchestrator import release_session
+
+    release_session(session_key)
     if owner is None:
         # The health read belongs to the session's placement, not one runtime: a
         # resume respawn reuses the prepared environment and registers none, so a

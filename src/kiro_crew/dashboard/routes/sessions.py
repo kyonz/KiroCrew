@@ -180,6 +180,11 @@ def register(app: web.Application) -> None:
         "/api/session-environments/templates",
         session_environment_handlers.api_session_environments_templates_get,
     )
+    # Runner pools and runner profiles (part of Session Environments): registered
+    # with the developer flag off too; each handler reports the feature off then.
+    from kiro_crew.dashboard.handlers.runner_pools import register as _runner_pools
+
+    _runner_pools(app)
     # Message pins
     app.router.add_get("/api/chat/pins", chat.api_chat_pins_list)
     app.router.add_post("/api/chat/pins", chat.api_chat_pins_create)

@@ -72,6 +72,10 @@ const BrowserPanel = lazy(() =>
 const SessionEnvironmentsCard = lazy(() =>
   import('./settings/SessionEnvironmentsCard').then(m => ({ default: m.SessionEnvironmentsCard })),
 )
+/** Lazy, beside it: runner pools and profiles share that feature preview. */
+const RunnerPoolsCard = lazy(() =>
+  import('./settings/RunnerPoolsCard').then(m => ({ default: m.RunnerPoolsCard })),
+)
 /** Lazy: the People tab (connection sources, invites, the people list) is only needed when that tab opens. */
 const PeoplePanel = lazy(() =>
   import('./settings/PeoplePanel').then(m => ({ default: m.PeoplePanel })),
@@ -472,6 +476,13 @@ export default function SettingsPage() {
           <SettingsCard>
             <Suspense fallback={<ContentSkeleton rows={6} />}>
               <SessionEnvironmentsCard />
+            </Suspense>
+          </SettingsCard>
+        )}
+        {tab === 'session-environments' && sessionEnvironmentsPreview && (
+          <SettingsCard>
+            <Suspense fallback={<ContentSkeleton rows={4} />}>
+              <RunnerPoolsCard />
             </Suspense>
           </SettingsCard>
         )}
