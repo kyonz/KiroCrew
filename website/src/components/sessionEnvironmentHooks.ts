@@ -17,6 +17,7 @@ export const START_POLL_MS = 1000
 function stageText(t: (key: string) => string, stage: SessionEnvironmentStartStage): string {
   switch (stage) {
     case 'checking': return t('sessionEnvironments.picker.stage.checking')
+    case 'waiting_for_runner': return t('sessionEnvironments.picker.stage.waiting_for_runner')
     case 'provisioning': return t('sessionEnvironments.picker.stage.provisioning')
     case 'connecting': return t('sessionEnvironments.picker.stage.connecting')
     case 'starting_agent': return t('sessionEnvironments.picker.stage.starting_agent')
@@ -145,6 +146,7 @@ export function useEnvironmentStartLabel(
   // Not attached and nothing reported yet: show the first stage.
   const pendingSetup = remote && !reconnecting && !reported && data?.attached === false
   const stageKey: SessionEnvironmentStartStage | null = reported?.stage ?? (pendingSetup ? 'checking' : null)
+  const entered = reported?.entered
   const sincePoll = Math.max(0, Date.now() - dataUpdatedAt)
   // The ONE timer: how long the current step has run (shown on that step).
   const stageMs = reported
@@ -157,19 +159,22 @@ export function useEnvironmentStartLabel(
   // Stable identity between polls for the memoized footer.
   return useMemo(() => {
     if (!stageKey || !label) return null
-    const current = START_STAGE_ORDER.indexOf(stageKey)
+    // Waiting for a free runner is shown only to a start that waited.
+    const order = START_STAGE_ORDER.filter(key => key !== 'waiting_for_runner'
+      || stageKey === key || (entered ?? []).includes(key))
+    const current = order.indexOf(stageKey)
     // Every earlier stage is done, entered or not: a skipped one still has its
     // outcome (a running workspace is started).
-    const steps = START_STAGE_ORDER.map((key, i): EnvironmentStartStep => ({
+    const steps = order.map((key, i): EnvironmentStartStep => ({
       key,
       label: stageText(t, key),
       state: i === current ? 'current' : i > current ? 'pending' : 'done',
     }))
     return { label, stage, elapsed, steps }
-  }, [label, stage, elapsed, stageKey, t])
+  }, [label, stage, elapsed, stageKey, entered, t])
 }
 
-const START_STAGE_ORDER: SessionEnvironmentStartStage[] = ['checking', 'provisioning', 'connecting', 'starting_agent']
+const START_STAGE_ORDER: SessionEnvironmentStartStage[] = ['checking', 'waiting_for_runner', 'provisioning', 'connecting', 'starting_agent']
 
 export interface EnvironmentStartStep {
   key: SessionEnvironmentStartStage

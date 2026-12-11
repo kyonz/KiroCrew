@@ -239,6 +239,17 @@ export type {
 } from './client/agents'
 export { SLASH_COMMANDS_TIMEOUT_MS } from './client/chatSlotSettings'
 export type {
+  RunnerLease,
+  RunnerPlan,
+  RunnerPlanStep,
+  RunnerPool,
+  RunnerPoolRunner,
+  RunnerProfile,
+  RunnerRule,
+  RunnersOverview,
+  RunnerStrategy,
+} from './client/chatSlotSettings'
+export type {
   WebhookFreshness,
   WebhookOutcome,
   WebhookTokenEntry,
@@ -1144,7 +1155,7 @@ export interface SessionEnvironmentWorkspace {
 }
 
 /** Provider-neutral stages of a remote session's start, in order. */
-export type SessionEnvironmentStartStage = 'checking' | 'provisioning' | 'connecting' | 'starting_agent'
+export type SessionEnvironmentStartStage = 'checking' | 'waiting_for_runner' | 'provisioning' | 'connecting' | 'starting_agent'
 
 export interface SlotEnvironment {
   /** Recorded placement survives a profile being removed or reused. */
